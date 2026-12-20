@@ -23,7 +23,7 @@ public static class Prototype
             EditorSceneManager.SaveScene(scene, ScenePath);
         }
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
-        PlayerSettings.productName = "沙场 · 街亭";
+        PlayerSettings.productName = "无限沙场";
         PlayerSettings.companyName = "Shachang";
         PlayerSettings.defaultInterfaceOrientation = UIOrientation.Portrait;
         PlayerSettings.defaultScreenWidth = 405;
@@ -35,7 +35,7 @@ public static class Prototype
         AssetDatabase.SaveAssets();
     }
 
-    [MenuItem("沙场/构建 Mac 试玩版")]
+    [MenuItem("无限沙场/构建 Mac 试玩版")]
     public static void Build()
     {
         Setup();

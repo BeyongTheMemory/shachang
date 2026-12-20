@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>无限沙场 · 开局引导设计预览</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#070c16;color:#ffefd1;display:grid;place-items:center;height:100dvh}
+main{--map:url("../../../Assets/Resources/Jieting/Pixel/Campaign.png");width:min(100vw,56.25dvh);height:min(100dvh,216vw);position:relative;overflow:hidden;isolation:isolate;container-type:size;display:grid;place-items:center;background:#080f1e}
+main:before{content:"";position:absolute;inset:0;z-index:-1;background:var(--map) center/100% 100%;opacity:.33;filter:saturate(.73)}
+main:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#060d19aa,transparent 19% 84%,#070e19ad)}
+section{position:relative;width:90cqw;height:min(168cqw,86cqh);background:linear-gradient(#172032 30%,#111c2e 76%,#101e33);box-shadow:0 3cqw 8cqw #030811cb,0 0 0 .36cqw #091222;isolation:isolate;overflow:hidden;font-family:"Songti SC","STSong","Noto Serif CJK SC",serif;animation:enter .68s ease-out both}
+.edge{position:absolute;inset:0;pointer-events:none;border:.19cqw solid #bc9458;z-index:4}
+.edge:before,.edge:after{content:"";position:absolute;inset:-.19cqw;background:linear-gradient(#ffda8b 0 0) left top/3cqw .4cqw,linear-gradient(#ffda8b 0 0) left top/.4cqw 3cqw,linear-gradient(#ffda8b 0 0) right top/3cqw .4cqw,linear-gradient(#ffda8b 0 0) right top/.4cqw 3cqw;background-repeat:no-repeat}
+.edge:after{transform:rotate(180deg)}
+.hero{position:absolute;inset:0 0 65% 0;background:url("Sunset.png") center 41%/cover;mask-image:linear-gradient(black 72%,transparent 100%)}
+.mountains{position:absolute;inset:65% 0 0;background:var(--map) center bottom/100% auto;filter:grayscale(1);mix-blend-mode:luminosity;opacity:.27;mask-image:linear-gradient(transparent 25%,#0005 65%,black)}
+.mark{position:absolute;top:34%;width:54%;left:23%;height:1.7cqw;display:flex;gap:2.2cqw;align-items:center;justify-content:center;color:#eac27b}
+.mark:before,.mark:after,.name:before,.name:after{content:"";height:.18cqw;flex:1;background:linear-gradient(90deg,transparent,currentColor)}
+.mark:after,.name:after{transform:scaleX(-1)}
+.mark b{display:block;width:1.45cqw;height:1.45cqw;transform:rotate(45deg);outline:.16cqw solid currentColor;outline-offset:.36cqw;background:currentColor}
+h1{position:absolute;inset:37% 0 46%;margin:0;display:flex;flex-direction:column;justify-content:center;align-items:center;line-height:1.38;font-size:6.6cqw;font-weight:800;text-shadow:0 .48cqw .75cqw #0008;letter-spacing:.39cqw}
+h1 span{display:block;animation:rise .74s .32s both}
+h1 span+span{font-size:7.45cqw;padding-left:2.7cqw;animation-delay:.78s}
+h1 em{color:#ffca64;font-size:8.25cqw;font-style:normal}
+.actions{position:absolute;left:8%;width:84%;height:7.8%;top:57.5%;display:flex;gap:4cqw;animation:rise .55s 1.2s both}
+button{appearance:none;position:relative;flex:1;color:#fff0d6;background:#293952;border:0;border-top:.42cqw solid #617390;box-shadow:0 .65cqw 0 #091221,inset 0 0 0 .16cqw #40516d;font:800 5.7cqw/1 "Songti SC","STSong",serif;text-shadow:0 .29cqw .2cqw #040c1877;cursor:pointer;touch-action:manipulation}
+button:first-child{background:#b74431;border-color:#ec9560;box-shadow:0 .65cqw 0 #702e26,inset 0 0 0 .16cqw #ce6341}
+button:hover{filter:brightness(1.1)}
+button:active{transform:translateY(.48cqw)}
+.reel{position:absolute;inset:68% 0 2%;overflow:hidden;mask-image:linear-gradient(transparent,#000 24% 76%,transparent);animation:rise .7s 1.5s both}
+.name{position:absolute;top:40%;left:10%;width:80%;height:20%;display:flex;align-items:center;justify-content:center;gap:2.6cqw;font-size:5.35cqw;font-weight:700;letter-spacing:.48cqw;color:#ffcd76;white-space:nowrap}
+.name:before,.name:after{opacity:var(--focus)}
+.name b{width:1.12cqw;height:1.12cqw;transform:rotate(45deg);background:currentColor;opacity:var(--focus)}
+.embers{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.embers i{position:absolute;background:#ffbe57;box-shadow:0 0 1cqw #fe6d1780;animation:drift var(--t) linear infinite}
+@keyframes enter{from{opacity:0;transform:translateY(2cqw) scale(.975)}}
+@keyframes rise{from{opacity:0;transform:translateY(1.8cqw)}}
+@keyframes drift{0%,100%{opacity:0}35%{opacity:.88}70%{opacity:.4}100%{transform:translate(-7cqw,-22cqw)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+html.still *{animation:none!important}
+</style>
+<main>
+  <div class="embers"></div>
+  <section role="dialog" aria-labelledby="question">
+    <div class="hero"></div><div class="mountains"></div>
+    <div class="embers"></div>
+    <div class="mark"><b></b></div>
+    <h1 id="question"><span>你，是否有感到</span><span><em>意难平</em>的战役？</span></h1>
+    <div class="actions"><button>是</button><button>否</button></div>
+    <div class="reel" aria-hidden="true"></div>
+    <div class="edge"></div>
+  </section>
+</main>
+<script>
+const battles = [
+  "街亭之战","襄樊之战","荆州之战","当阳长坂之战","夷陵之战",
+  "睢阳保卫战","后周攻辽河北之战","富平之战","和尚原之战","郾城之战",
+  "颍昌之战","崖山海战","萨尔浒之战","长平之战","巨鹿之战",
+  "彭城之战","垓下之战","白登之战"
+]
+const params = new URLSearchParams(location.search)
+const still = params.get('frame')
+if(params.has('alt')) document.querySelector('h1 span').textContent='你，是否也有一场'
+if(still!==null) document.documentElement.className='still'
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+const reel = document.querySelector('.reel')
+const rows = Array.from({length:6},()=>{
+  const el=document.createElement('div')
+  el.className='name'
+  el.append(document.createElement('b'),document.createTextNode(''),document.createElement('b'))
+  reel.append(el)
+  return el
+})
+function paint(index){
+  const base=Math.floor(index)
+  rows.forEach((el,i)=>{
+    const pos=base+i-2, delta=pos-index
+    const name=battles[(pos%battles.length+battles.length)%battles.length]
+    if(el.childNodes[1].data!==name) el.childNodes[1].data=name
+    const a=Math.max(0,1-Math.abs(delta)), f=a*a*(3-2*a)
+    el.style.transform='translateY('+delta*100+'%) scale('+(.79+.21*f)+')'
+    el.style.color='rgb('+(187+68*f)+' '+(201+4*f)+' '+(220-102*f)+')'
+    el.style.opacity=.85+.15*f
+    el.style.setProperty('--focus',f)
+  })
+}
+let seed=72
+function rand(){seed=seed*16807%2147483647;return seed/2147483647}
+document.querySelectorAll('.embers').forEach((box,k)=>{
+  for(let i=0;i<42;i++){
+    const e=document.createElement('i')
+    let x=rand()*100,y=rand()*100
+    if(k && y>32 && x>15 && x<85)continue
+    const size=.19+rand()*.29
+    e.style.cssText='left:'+x+'%;top:'+y+'%;width:'+size+'cqw;height:'+size*.7+'cqw;--t:'+(5+rand()*6)+'s;animation-delay:-'+rand()*10+'s;opacity:'+(rand()*.56+.15)
+    box.append(e)
+  }
+})
+let start
+function tick(t){
+  if(start===undefined) start=t
+  const p=Math.max(0,t-start-2400)/2400
+  const f=Math.max(0,(p%1-.42)/.58)
+  paint(Math.floor(p)+f*f*(3-2*f))
+  if(!reduced.matches) requestAnimationFrame(tick)
+}
+paint(Number(still)||0)
+if(still===null && !reduced.matches)requestAnimationFrame(tick)
+</script>
+</html>

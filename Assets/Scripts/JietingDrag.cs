@@ -6,14 +6,43 @@ namespace Shachang
     public sealed partial class Jieting
     {
         const float DragThreshold=20;
+        const float CardHoldDelay=.4f;
+        // A raised hand card is a visual selection, independent of aiming a drag.
+        internal int RaisedCard { get; private set; }=-1;
+        float raiseTime;
+        Card? heldCard;
+        bool heldInnate;
+        float holdTime;
         bool pointing, kitSource, dragging;
         bool FieldDrag => dragging && (kitSource ? !Discarding : !Targeting);
         int sourceIndex=-1, hoverCard=-1;
         Vector2 downPoint, aimPoint;
         Enemy hoverEnemy;
 
+        internal void BeginCardHold(Card card,Vector2 point,bool innate=false)
+        {
+            heldCard=card;
+            heldInnate=innate;
+            holdTime=0;
+            downPoint=point;
+        }
+
+        // Reward and shop cards retain their own short-click actions.
+        bool CardClick(Rect rect,Card card,bool innate=false)
+        {
+            var e=Event.current;
+            if(e.type==EventType.MouseDown && e.button==0 && rect.Contains(e.mousePosition))
+                BeginCardHold(card,e.mousePosition,innate);
+            return Click(rect);
+        }
+
         void ClearPointer()
         {
+            heldCard=null;
+            pressedDiscard=-1;
+            detailPress=null;
+            scrolling=false;
+            mapPressed=false;
             pointing=kitSource=dragging=false;
             sourceIndex=hoverCard=-1;
             hoverEnemy=null;
@@ -42,18 +71,34 @@ namespace Shachang
         // Run before any buttons. A release belongs exclusively to its original press.
         internal bool HandlePointer(EventType type,Vector2 point)
         {
+            if(EnlargedCard.HasValue) return HandleCardDetail(type,point);
+            if(ChoosingDiscard && pressedDiscard>=0 && type==EventType.MouseUp && heldCard.HasValue &&
+                (point-downPoint).sqrMagnitude<DragThreshold*DragThreshold) {
+                int choice=pressedDiscard;
+                ClearPointer();
+                RetrieveDiscard(choice);
+                return true;
+            }
+            if(heldCard.HasValue) {
+                if(type==EventType.MouseUp || type==EventType.MouseDown || type==EventType.ScrollWheel ||
+                    (type==EventType.MouseDrag && (point-downPoint).sqrMagnitude>=DragThreshold*DragThreshold))
+                    heldCard=null;
+                if(!heldCard.HasValue) pressedDiscard=-1;
+            }
             if(type==EventType.MouseDown) {
                 if(pointing) AbortPointer();
                 if(!Ready) return false;
                 if(CurrentTab==Tab.Action) {
                     sourceIndex=HandHit(point,HandTop);
+                    if(sourceIndex<0) RaisedCard=-1;
                 } else if(CurrentTab==Tab.Kits) {
                     for(int i=0;i<game.Bag.Count;i++)
                         if(KitSlot(i).Contains(point)) { sourceIndex=i; break; }
                 }
                 if(sourceIndex<0) return false;
                 kitSource=CurrentTab==Tab.Kits;
-                downPoint=point;
+                if(kitSource) downPoint=point;
+                else BeginCardHold(game.Hand[sourceIndex],point,game.IsInnate(game.Hand,sourceIndex));
                 pointing=true;
                 return true;
             }
@@ -66,9 +111,10 @@ namespace Shachang
                     dragging=selectedKit==sourceIndex;
                     if(!dragging) { ClearPointer(); return true; }
                 } else if(!ChoosingKit) {
+                    RaisedCard=-1;
                     string blocked=game.Blocked(sourceIndex);
                     if(blocked!=null) { ClearPointer(); Notify(blocked); return true; }
-                    selected=NeedsTarget(game.Hand[sourceIndex])?sourceIndex:-1;
+                    selected=NeedsTarget(game.Hand[sourceIndex],game.RulesVersion)?sourceIndex:-1;
                     until=0;
                     dragging=true;
                 }
@@ -78,8 +124,10 @@ namespace Shachang
                 if(Discarding) hoverCard=HandHit(point,HandTop);
                 else if(Targeting) {
                     hoverEnemy=null;
-                    foreach(var enemy in game.Enemies)
-                        if(enemy.Alive && TargetRect(enemy).Contains(point)) { hoverEnemy=enemy; break; }
+                    if(Arena.Contains(point)) {
+                        foreach(var enemy in game.Enemies)
+                            if(enemy.Alive && TargetRect(enemy).Contains(point)) { hoverEnemy=enemy; break; }
+                    }
                 }
             }
             if(type!=EventType.MouseUp) return true;
@@ -89,7 +137,13 @@ namespace Shachang
                 ClearPointer();
                 if(kit) {
                     if(KitSlot(index).Contains(point)) ChooseKit(index);
-                } else if(HandHit(point,HandTop)==index) Issue(index);
+                } else if(HandHit(point,HandTop)==index) {
+                    if(Discarding) UseSelectedKit(index);
+                    else if(!ChoosingKit) {
+                        RaisedCard=RaisedCard==index ? -1 : index;
+                        raiseTime=0;
+                    }
+                }
             } else if(FieldDrag) {
                 if(!Arena.Contains(point)) { AbortPointer(); return true; }
                 int index=sourceIndex;
@@ -106,9 +160,9 @@ namespace Shachang
                 ClearPointer();
                 Target(target);
             } else {
-                bool protectedBoss=hoverEnemy==game.Boss && game.Center.Alive;
+                bool protectedBoss=hoverEnemy==game.Boss && game.BossProtected;
                 AbortPointer();
-                if(protectedBoss) Notify("中军保护张郃，先击破中军");
+                if(protectedBoss) Notify(ProtectedMessage);
             }
             return true;
         }
@@ -133,7 +187,7 @@ namespace Shachang
                 Vector2 start=new Vector2(source.center.x,source.y+10);
                 Vector2 delta=aimPoint-start;
                 float length=delta.magnitude;
-                if(length>40) {
+                if(length>40 && !journal.hideAim) {
                     Vector2 bend=new Vector2(delta.y,-delta.x).normalized*Mathf.Min(68,length*.09f);
                     for(float offset=0;offset<length-16;offset+=26) {
                         float t=offset/length;
@@ -153,7 +207,7 @@ namespace Shachang
             if(kitSource) {
                 label=valid?"弃掉 "+Cards[(int)game.Hand[hoverCard]].Name:"拖至要弃的手牌";
             } else {
-                label=valid?"松开攻击 "+hoverEnemy.Name: hoverEnemy!=null?"中军保护张郃":"拖至敌军";
+                label=valid?"松开攻击 "+hoverEnemy.Name: hoverEnemy!=null?(game.ThiefEncounter?"路障保护飞贼":"中军保护主将"):"拖至敌军";
                 if(valid && !IsAttack(game.Hand[selected])) label="松开指定 "+hoverEnemy.Name;
             }
             Box(x,y,230,53,line);
@@ -179,7 +233,7 @@ namespace Shachang
                 name=KitNames[(int)game.Bag[sourceIndex]];
             } else {
                 Card card=game.Hand[sourceIndex];
-                DrawCardArt(card,icon);
+                DrawCardIcon(card,icon);
                 name=Cards[(int)card].Name;
             }
             Text(x+70,y,201,74,inside?"松开使用 "+name:"拖至战场",name.Length>3?21:24,edge,true,true);

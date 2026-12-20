@@ -1,33 +1,29 @@
 using UnityEditor;
+using UnityEngine;
 
-// Each sprite is displayed at only a fraction of the original artwork's size.
 internal sealed class TroopSheets : AssetPostprocessor
 {
     void OnPreprocessTexture()
     {
-        switch(assetPath) {
-            case "Assets/Resources/Jieting/Piles.png":
-            case "Assets/Resources/Jieting/Kits.png":
-            case "Assets/Resources/Jieting/Treasures.png":
-            case "Assets/Resources/Jieting/Status.png":
-            case "Assets/Resources/Jieting/Defeat.png":
-            case "Assets/Resources/Jieting/Commanders.png":
-            case "Assets/Resources/Jieting/Vanguard.png":
-            case "Assets/Resources/Jieting/Return.png":
-            case "Assets/Resources/Jieting/Riders.png":
-            case "Assets/Resources/Jieting/CavalryCards.png":
-            case "Assets/Resources/Jieting/GuardCard.png":
-            case "Assets/Resources/Jieting/Flanks.png":
-                var settings=(TextureImporter)assetImporter;
-                settings.alphaIsTransparency=true;
-                settings.maxTextureSize=(assetPath.EndsWith("/Status.png") || assetPath.EndsWith("/Piles.png") ||
-                    assetPath.EndsWith("/GuardCard.png")) ? 256 :
-                    (assetPath.EndsWith("/Treasures.png") || assetPath.EndsWith("/Kits.png")) ? 512 : 1024;
-                settings.npotScale=TextureImporterNPOTScale.None;
-                settings.wrapMode=UnityEngine.TextureWrapMode.Clamp;
-                settings.mipmapEnabled=true;
-                settings.filterMode=UnityEngine.FilterMode.Trilinear;
-                break;
+        if(!assetPath.StartsWith("Assets/Resources/Jieting/Pixel/")) return;
+        var sheet=(TextureImporter)assetImporter;
+        sheet.alphaIsTransparency=true;
+        sheet.textureCompression=TextureImporterCompression.Uncompressed;
+        // Reserve full resolution for effects. A 512 sheet still gives each
+        // small actor 128 pixels at source, above its typical onscreen height.
+        string name=System.IO.Path.GetFileNameWithoutExtension(assetPath);
+        if(name.EndsWith("Ranks")) name="QArmy";
+        switch(name) {
+            case "BattleFx": sheet.maxTextureSize=2048; break;
+            case "Immovable": case "LeadCharge": case "LongRaid": case "TongguanTrench": sheet.maxTextureSize=256; break;
+            case "Items": case "OpeningTreasures": case "Marks": case "Dialogs":
+            case "QArmy": case "QOutlaws": case "QCardsA": case "QCardsB": case "HuanRear":
+                sheet.maxTextureSize=512; break;
+            default: sheet.maxTextureSize=1024; break;
         }
+        sheet.npotScale=TextureImporterNPOTScale.None;
+        sheet.wrapMode=TextureWrapMode.Clamp;
+        sheet.mipmapEnabled=false;
+        sheet.filterMode=FilterMode.Point;
     }
 }

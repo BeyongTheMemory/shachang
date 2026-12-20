@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>碧蹄馆之战 · 无限沙场战术推演</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d111f;color:#fdf1d4;font:15px/1.5 "PingFang SC","Microsoft YaHei",sans-serif;min-height:100svh;display:grid;place-items:center}
+main{width:min(100%,452px,56.25svh);container-type:inline-size;background:#1c2438;box-shadow:0 0 80px #0009}
+button{font:inherit;color:inherit;border:0;cursor:pointer;padding:0;background:none;touch-action:manipulation}button:focus-visible{outline:2px dashed #fff;outline-offset:2px}button:disabled{cursor:default}
+header,.row,footer{display:flex;align-items:center;justify-content:space-between}
+header,footer{padding:2.3cqw 4cqw;color:#d3d9ec;font-size:3.2cqw}header b{color:#ffd88a;letter-spacing:.1em}
+#field{position:relative;aspect-ratio:1.12;isolation:isolate;background:#676688;overflow:hidden}
+.hero,.ill{image-rendering:pixelated}
+#field{position:relative;aspect-ratio:1;isolation:isolate;background:#ab574e url("Field.png") center/cover;overflow:hidden}
+.hero{position:absolute;bottom:1%;left:37%;width:26%;aspect-ratio:1;background:url("../../../Assets/Resources/Jieting/Pixel/Chibi.png") 0 0/400% 400%}
+.hero::before,.sprite::before{content:"";position:absolute;bottom:-4%;left:9%;width:82%;height:14%;background:#40182c78;clip-path:polygon(0 35%,10% 35%,10% 16%,24% 16%,24% 0,76% 0,76% 16%,90% 16%,90% 35%,100% 35%,100% 70%,88% 70%,88% 85%,74% 85%,74% 100%,26% 100%,26% 85%,12% 85%,12% 70%,0 70%);z-index:-1}
+.hero::before{bottom:2%;left:17%;width:60%}
+.unit{position:absolute;transform:translateX(-50%);width:31%;display:flex;align-items:center;flex-direction:column;line-height:1.26;font-size:3cqw;font-weight:700;white-space:nowrap;text-shadow:0 1px #000}
+.unit.commander{left:50%;bottom:63%;--size:23cqw}
+.unit.samurai{left:50%;bottom:29%;--size:21cqw}
+.unit.left,.unit.right{--size:17cqw}
+.unit.left{left:17%;bottom:50%}
+.unit.right{left:83%;bottom:42%}
+.banner{display:block;min-width:24cqw;border:.46cqw solid #cdd5e6;box-shadow:0 .45cqw #30182b;background:#111c36;margin-bottom:1.15cqw}
+.unit i,.unit b{padding:.32cqw 1cqw;display:block;font-style:normal}
+.unit b{color:#fff0c9;border-bottom:.28cqw solid #8798b3}
+.unit i{color:#97e3dc}.unit.hot i{color:#ffcd92;background:#522637}
+.formation{display:flex;justify-content:center;align-items:end}
+.sprite{display:block;width:var(--size);height:var(--size);position:relative}
+.sprite::after{content:"";position:absolute;inset:0;background:url("Enemy.png") 0 0/200% 200% no-repeat}
+.commander .sprite::after{background:url("Kobayakawa.png") center bottom/100% 100% no-repeat;bottom:-7%;top:auto;height:105%}
+.samurai .sprite::after{background-position:100% 0}
+.gunner .sprite{height:calc(var(--size)*.85);margin:0 -1.4cqw}
+.gunner .sprite::after{top:auto;bottom:-4%;height:var(--size);background-position:0 100%}
+.gunner.hot .sprite::after{background-position:100% 100%}
+.gunner.left.hot .sprite::after,.gunner.right:not(.hot) .sprite::after{transform:scaleX(-1)}
+.gunner .sprite:first-child{margin-bottom:1.25cqw}
+.unit.pick{cursor:crosshair}
+.unit.pick .sprite::after{filter:drop-shadow(1px 0 #ffde75) drop-shadow(-1px 0 #ffde75) drop-shadow(0 -1px #ffde75)}
+.unit.pick .banner{border-color:#ffdb74}
+.unit.pick b{background:#ffdf88;color:#311d27;text-shadow:none}
+.unit.fallen{opacity:.76}.unit.fallen .formation,.unit.fallen i{display:none}
+.unit.fallen b{border:0;color:#ddd}
+#result{z-index:2}
+#scene{position:absolute;text-align:center;inset:6% 0 auto;text-shadow:0 2px 4px #2c1736;font:600 3.3cqw/1.7 serif;letter-spacing:.15em}
+h1{font:900 9cqw/1.35 "Songti SC",serif;letter-spacing:.13em;margin:1cqw 0;color:#fff2c2}
+#scene p{margin:3cqw 0;font-size:4.25cqw;font-weight:bold;letter-spacing:.06em}
+#scene small{background:#292037c9;padding:.7cqw 2.8cqw;font-size:3cqw}
+#orders{padding:4cqw;display:grid;gap:2.4cqw;border-top:2px solid #b18854}
+.order{text-align:left;background:#29334b;border:1px solid #535877;border-left:1cqw solid #c69752;padding:2.5cqw 3cqw;box-shadow:0 .7cqw #101626}
+.order strong{font: bold 4.6cqw serif;letter-spacing:.08em;color:#ffda90}.order span{float:right;font-size:3.2cqw;color:#b4ddd6}.order p{margin:.7cqw 0 0;font-size:3.45cqw}
+.order:hover,.order:focus{background:#3b4460}
+#fight{padding:0 3cqw 3cqw}#mission{padding:1.8cqw 0;font-size:3.45cqw;color:#ffe29a;text-align:center;background:#342a3c;border-block:1px solid #986945;margin:0 -3cqw}
+.stats{margin:2.5cqw 0;font-size:3.15cqw;color:#c6d2e1}.stats b{font-size:4.2cqw;color:#fff1c3}
+#hint{min-height:10.6cqw;font-size:3.45cqw;color:#aeebeb;padding:0 .4cqw}
+#cards{display:grid;grid-template-columns:repeat(5,1fr);gap:1.3cqw;padding:3cqw 0}
+.card{border:2px solid #ac844e;background:#372433;box-shadow:0 .8cqw #0e1224;position:relative;font-size:3.4cqw;font-weight:bold}
+.card:disabled{opacity:.42;filter:grayscale(1)}.card.chosen{outline:2px solid #74e4d2;transform:translateY(-2cqw)}
+.card small{display:block;font-size:2.85cqw;color:#ffda97;margin-bottom:.6cqw}.ill{display:block;aspect-ratio:1;background:url("../../../Assets/Resources/Jieting/Pixel/ChibiCards.png") 0 0/300% 200%}
+.card em{position:absolute;left:-.9cqw;top:-1cqw;font:700 3.3cqw/5cqw sans-serif;background:#1e2949;color:white;width:5cqw;border-radius:50%;box-shadow:0 0 0 1px #fed98c}
+#end,#again{background:#e7b864;color:#312135;padding:2cqw 4cqw;font-weight:bold;box-shadow:inset 0 -3px #9f6235;font-size:3.6cqw}
+#forecast{font-size:3.35cqw}footer{background:#121827;color:#b8c3db}footer button{color:#ffe098}
+#result{position:absolute;inset:0;background:#18172cce;display:grid;place-content:center;text-align:center;font-size:4cqw;padding:6cqw}
+#result strong{font:bold 8cqw serif;color:#ffdc89}
+[hidden]{display:none!important} @media(max-width:520px){main{width:100%}}
+</style>
+<main>
+<header><b>无 限 沙 场</b><span id="meta">明 · 万历二十一年</span><button id="reset">重选军令</button></header>
+<div id="field">
+
+<div id="scene"><small>朝鲜 · 王京以北</small><h1>碧蹄馆之战</h1><p>“报！王京已空！”<br>“可前头的枪声，怎么越来越近？”</p><small>李如松回首问你，如何进兵？</small></div>
+<div class="hero"></div><div id="units"></div>
+<div id="result" hidden></div>
+</div>
+<section id="orders">
+<button class="order" data-route="0"><span>抢占田埂</span><strong>轻骑疾进</strong><p>轻骑突袭，开战时对金甲武士造成 8 点伤害。</p></button>
+<button class="order" data-route="1"><span>步卒列盾</span><strong>步骑协同</strong><p>每轮获得 3 防御，稳步破阵。</p></button>
+<button class="order" data-route="2"><span>敌军筑垒</span><strong>静候火炮</strong><p>敌中军多 3 血。第三轮初全敌受 8 伤。</p></button>
+</section>
+<section id="fight" hidden>
+<div id="mission"></div><div id="stats" class="row stats"></div>
+<div id="hint" aria-live="polite"></div><div id="cards"></div>
+<div class="row"><span id="forecast"></span><button id="end">结束回合</button></div>
+</section>
+<footer><span>固定手牌 · 士气 +2 · 阵势 +2</span><button id="help">查看军情 ＋</button></footer>
+<div id="rules" hidden style="padding:3cqw 5cqw;font-size:3.4cqw">击破中军后可攻小早川隆景。第三轮结束前击破中军，李有声生还。破阵后的下一轮粮草 +2。<br><br>奇数轮左翼开火 4，偶数轮右翼开火 5。另一翼装填，缺阵不补射。小早川在偶数轮进击 4。<br><br>点攻击牌再点目标，再点原牌可取消。选中目标下的失血指打完该牌后立即结束回合，我方中军会损失的生命。防御本轮有效。每队骑兵有 1 血，先于中军承伤，下轮初按距离 +2 攻击对位敌军。最多三队。<br><br>本页为独立设计小样，与试玩种子一样，士气 +2、阵势 +2。满血起步，固定五张基础牌，不含其他装备或局外存档。</div>
+</main>
+<script>
+const names=['左铁炮','金甲武士','右铁炮','小早川隆景'], routes=['轻骑疾进','步骑协同','静候火炮']
+const cards=['出击','防御','骑兵队','后撤','冲锋'], cost=[1,1,1,1,2]
+function start(route){
+  const s={route,round:0,hp:[6,route===2?15:12,9,24],life:20,d:0,riders:0,li:0,boost:false}
+  if(route===0)hit(s,1,8)
+  begin(s)
+  return s
+}
+function hit(s,index,n){
+  if(!s.hp[index])return
+  s.hp[index]=Math.max(0,s.hp[index]-n)
+  if(index===1&&!s.hp[1]){
+    if(!s.li)s.li=1
+    s.boost=true
+  }
+}
+function begin(s){
+  s.round++;s.used=0;s.food=3;s.guard=s.route===1?3:0
+  s.news=[]
+  if(s.boost){s.food+=2;s.boost=false;s.news.push('夺下田埂，粮草 +2')}
+  if(s.route===2&&s.round===3){s.hp.forEach((_,i)=>hit(s,i,8));s.news.push('炮击全敌，各受 8 伤')}
+  for(let i=0;i<s.riders&&s.hp[3];i++){
+    const slot=[1,0,2][i]
+    hit(s,s.hp[slot]?slot:s.hp[1]?1:3,s.d+2)
+  }
+}
+function fire(s){return s.hp.map((hp,i)=>hp?[s.round%2?4:0,2,s.round%2?0:5,s.round%2?0:4][i]:0)}
+function can(s,c){return s.life>0&&s.hp[3]>0&&!(s.used&(1<<c))&&s.food>=cost[c]}
+function play(s,c,i){
+  if(!can(s,c))return
+  if(c===0||c===4){
+    if(!s.hp[i]||(i===3&&s.hp[1]))return
+    hit(s,i,c===0?4:s.d*3+2)
+    if(c===4)s.d=0
+  }else if(c===1)s.guard+=3
+  else if(c===2)s.riders=Math.min(3,s.riders+1)
+  else s.d++
+  s.used|=1<<c;s.food-=cost[c]
+}
+function loss(s){return Math.max(0,fire(s).reduce((a,b)=>a+b,0)-s.guard-s.riders)}
+function finish(s){
+  if(s.life<=0||!s.hp[3])return
+  const n=loss(s)
+  s.riders=Math.max(0,s.riders-Math.max(0,fire(s).reduce((a,b)=>a+b,0)-s.guard))
+  s.life=Math.max(0,s.life-n)
+  if(!s.life)return
+  if(s.round===3&&!s.li)s.li=-1
+  begin(s)
+  s.news.unshift('上轮失血 '+n)
+}
+</script>
+<script>
+const el=id=>document.getElementById(id)
+let s,sel=-1
+function menu(){
+  s=null;sel=-1;el('units').replaceChildren()
+  el('orders').hidden=el('scene').hidden=false
+  el('result').hidden=el('fight').hidden=true
+  el('meta').textContent='明 · 万历二十一年'
+  el('reset').style.visibility='hidden'
+}
+function choose(route){s=start(route);sel=-1;el('scene').hidden=el('orders').hidden=el('result').hidden=true;el('fight').hidden=false;el('reset').style.visibility='visible';render()}
+function render(){
+  const over=!s.hp[3]||!s.life, shots=fire(s)
+  el('meta').textContent=routes[s.route]+' · 第 '+s.round+' 轮'
+  el('units').replaceChildren()
+  names.forEach((name,i)=>{
+    const b=document.createElement('button')
+    const pick=sel>=0&&s.hp[i]&&!(i===3&&s.hp[1])
+    b.disabled=!pick||over
+    b.className='unit '+['gunner left','samurai','gunner right','commander'][i]+(shots[i]?' hot':'')+(!s.hp[i]?' fallen':'')+(pick?' pick':'')
+    const intent=shots[i]?(i===3?'进击 ':i===1?'斩击 ':'开火 ')+shots[i]:['装填','破阵','装填',s.hp[1]?'中军掩护':'整军'][i]
+    let tag=intent
+    if(pick){
+      const test={...s,hp:[...s.hp]}
+      play(test,sel,i)
+      tag=!test.hp[3]?'破阵获胜':'打 '+(s.hp[i]-test.hp[i])+' · 失血 '+loss(test)
+    }
+    const troops='<span class="sprite"></span>'.repeat(i===0||i===2?2:1)
+    const life=s.hp[i]?' '+s.hp[i]+'/'+(i===1&&s.route===2?15:[6,12,9,24][i]):' · 破'
+    b.innerHTML='<span class="banner"><b>'+name+life+'</b><i>'+tag+'</i></span><span class="formation">'+troops+'</span>'
+    b.onclick=()=>{play(s,sel,i);sel=-1;render()}
+    el('units').append(b)
+  })
+  el('mission').textContent=(s.li===1?'李有声已归队 · 击败小早川隆景':s.li===-1?'李有声已战死':'救李有声 · 第 3 轮结束前击破金甲武士')+(s.route===2&&s.round<3&&!s.li?' ｜ 第 3 轮炮击':'')
+  el('stats').innerHTML=['生命','防御','骑兵','距离','粮草'].map((k,i)=>'<span>'+k+' <b>'+[s.life,s.guard,s.riders,s.d,s.food][i]+'</b></span>').join('')
+  const focus=s.round%2?0:2
+  const advice=names[focus]+(s.hp[focus]?'本轮开火。':'已破，本轮停火。')
+  el('hint').textContent=advice+(sel>=0?'点金色目标，失血为我方预计损失。':(s.boost?'下轮粮草 +2。':s.news.join(' · ')||'点攻击牌，再点敌军。'))
+  el('cards').replaceChildren()
+  cards.forEach((name,i)=>{
+    const b=document.createElement('button')
+    b.className='card'+(sel===i?' chosen':'')
+    b.disabled=!can(s,i)
+    b.innerHTML='<em>'+cost[i]+'</em><span class="ill" style="background-position:'+(i%3*50)+'% '+(i<3?0:100)+'%"></span>'+name+'<small>'+((s.used&(1<<i))?'已打出':['伤害 4','防御 +3','召唤 1','距离 +1','伤害 '+(3*s.d+2)][i])+'</small>'
+    b.onclick=()=>{if(i===0||i===4)sel=sel===i?-1:i;else{sel=-1;play(s,i)} render()}
+    el('cards').append(b)
+  })
+  el('forecast').textContent='现在结束 · 中军失血 '+loss(s)
+  el('end').disabled=over
+  if(over){
+    el('result').hidden=false
+    el('result').innerHTML='<strong>'+(s.life?(s.li===1?'应名归队':'碧蹄破阵'):'退守开城')+'</strong><p>'+(s.life?(s.li===1?'点到李有声时，身后有人应了声「到」。':'点到李有声时，队伍里静了下来。'):'中军溃败。再试一次，留意两翼的轮射顺序。')+'</p><button id="again">再推演一次</button>'
+    el('again').onclick=()=>choose(s.route)
+  }
+}
+el('help').onclick=()=>{el('rules').hidden=!el('rules').hidden;el('help').textContent=el('rules').hidden?'查看军情 ＋':'收起军情 −';if(!el('rules').hidden)el('rules').scrollIntoView({block:'nearest'})}
+el('reset').onclick=menu
+el('end').onclick=()=>{sel=-1;finish(s);render()}
+document.querySelectorAll('.order').forEach(b=>b.onclick=()=>choose(Number(b.dataset.route)))
+menu()
+if(/^#[123]$/.test(location.hash)) choose(Number(location.hash[1])-1)
+</script>
+</html>

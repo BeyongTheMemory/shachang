@@ -3,30 +3,87 @@ using System.Collections.Generic;
 
 namespace Shachang
 {
-    // Row-major order in CavalryCards.png.
+    // Persistent replay IDs. Append new cards and map their art in Jieting.DrawCardArt.
     public enum Card
     {
         Strike, Guard, Cavalry, Retreat, Charge,
         Wind, Dust, Counter, Tiger, Elite,
         MassCharge, Scout, Drum, FirstDrum, SecondDrum,
-        ThirdDrum, Doubt, Thunder, Supply, Draw
+        ThirdDrum, Doubt, Thunder, Supply, Draw,
+        Qingye, Wound, Fury, Weaken, Expose, Stronghold, PaperStrategy, Flood, LeadCharge, LongRaid,
+        CavalryCover, GrainRaid, Courier, ReformRanks, Plunder, Regroup,
+        ReinIn, TravelLight, SpurOn, MountedGuard, Forage, Recruit, Rescue,
+        BridgeThree, BridgeTwo, BridgeOne, Recall, SwordStrike, SwordGuard, InsightStrike, Fervor,
+        ForestStrike, FreeForestStrike, Lamplight, Relentless, Dismantle,
+        ShieldStrike, ShieldGuard, ShieldWall, ShieldSummon,
+        BowStrike, BowGuard, Conceal, Precision, SwordWave, ArrowRain, MountedArchery,
+        ShieldBash, ShieldSpikes, SideBySide, Replenish, IronWall, ShieldAdvance, Snipe, Immovable,
+        PartingShot, QuickRetreat, CloseShot, LongShot, ChaseWind,
+        HiddenBlade, CoveredStrike, ReformShields, GuardAssault, Brotherhood, Bulwark,
+        Lure, Skirmish, DoubleShot, TurningShot, Sidestep, LayAmbush,
+        RetreatGuard, Pursuit, FullDraw, HighVolley, ArmorPiercer, LastShot, CoverShot, Restock,
+        BambooBreak,
+        FlyingGeneral, MasterArcher, LightningRide, Unerring, HalberdShot,
+        Parry, Redirect, PatientDefense,
+        FieryAssault,
+        DrawBow, RetreatingShot, Calibrate, ShedGuard, BreakWind,
+        Roam, SwiftWind, Barrage, RangeGuard, ArrowMomentum, Hunt, Stockpile,
+        ReadMoves, Intimidate, ShieldReinforcements, ShieldCrash, ShedArmor, BreakRanks,
+        BitterRuse, BurnBlood, BloodShield, BackToWater, BloodValor, LivingWall, DefyDeath, DesperateCounter,
+        Unyielding, StandFirm,
+        Tumble, LightPack, TrialShot, DoubleBack, Bide, ScoutPath, QuickStep,
+        Flow, Meteor, FreeStep, Hare, HoldFire, PerfectAim, FillQuiver,
+        Swallow, ChaseMoon, FlowingSword, SwordWind, SwordChime, TenBlades,
+        TemperSword, HiddenSword, FocusSword, Rainbow, ThroatCut, SplitSky,
+        SnowStep, SwallowTurn, Shift, RippleStep, Wandering, LeaveNoTrace,
+        BackEdge, FlyingSword, SwordCall, SwallowReturn, SwordControl, SwordStorm,
+        FindGap, PierceHeart, ShadowStrike, FatalCut, BrushOff, TenSteps,
+        Breeze, SwordCourage, Sheathe, DrinkAlone, LotusSong, SwordUnity,
+        Whip, NightRide, RestHorse, FineSteed, ReadyCharge, ThousandRide,
+        Enlist, Barding, RegimentalRest, Veterans, RaidSquad, IronTorrent,
+        CheckReins, SwallowSpear, LightCharge, ReturnCharge, Comeback, SevenCharges,
+        Sling, FeignRetreat, RideShoot, Harass, Outflank, WindRider,
+        PiercingLance, Trample, ExploitWin, Breakthrough, SweepCharge, Overrun,
+        LoneStrike, LoneGuard, DismissRiders, LoneStand, UnityRide, Decapitate,
+        Straggler, Nightmare, United,
+        DrawString, Nock, SteadyBreath, FallBackDraw, HoldBreath, PullString, FeintShot,
+        MoonBow, RestDraw, SustainedDraw, StandStill, HeavyBow, CloudPiercer, TwinEagles, RelaxString, AwaitOpening, OpportunityShot,
+        CarvedBow, HeartShot, NockedArrow, SunShot
     }
+
+    public enum CardRank { Huang, Xuan, Di, Tian }
 
     public readonly struct Tactic
     {
         public readonly string Name, Text, Detail;
         public readonly int Cost;
-        public readonly bool Exhaust;
-        public Tactic(string name, int cost, string text, string detail, bool exhaust = false)
-        { Name = name; Cost = cost; Text = text; Detail = detail; Exhaust = exhaust; }
+        public const string InnateLabel="天生", InnateRule="必定出现在起手牌";
+        public const string ExhaustLabel="消失", TemporaryLabel="临时";
+        public const string ExhaustRule="打出后移除，本场战斗不再抽到。";
+        public const string TemporaryRule="本场战斗结束后移除。";
+        public readonly bool Exhaust, Temporary, Unplayable;
+        // Optional, side-effect-free condition for the card's bonus, independent of its cost.
+        readonly Func<Battle,bool> bonus;
+        public bool BonusActive(Battle battle) => bonus!=null && bonus(battle);
+        public Tactic(string name, int cost, string text, string detail, bool exhaust = false, bool temporary = false,
+            bool unplayable = false, Func<Battle,bool> bonus = null)
+        {
+            Name=name; Cost=cost; Text=text;
+            this.bonus=bonus;
+            Exhaust=exhaust; Temporary=temporary; Unplayable=unplayable;
+            Detail=detail;
+            if(exhaust) Detail+="\n【"+ExhaustLabel+"】"+ExhaustRule;
+            if(temporary) Detail+="\n【"+TemporaryLabel+"】"+TemporaryRule;
+        }
     }
 
-    public enum Phase { Command, Held, Overrun }
+    public enum Phase { Command, Held, Overrun, Escaped }
 
     // Version SC1. Keep integer overflow and sampling identical on Mono and IL2CPP.
     public sealed class RunRandom
     {
         uint state;
+        internal RunRandom Copy() => new RunRandom(unchecked((int)state));
         public RunRandom(int seed) { state=unchecked((uint)seed); }
         public int Next(int bound)
         {
@@ -50,7 +107,10 @@ namespace Shachang
         public readonly int Index, Pick;
         public RunAction(char kind,int index,int pick)
         { Kind=kind; Index=index; Pick=pick; }
-        public override string ToString() => $"{Kind}{Index}{(Pick<0?"X":Pick.ToString())}";
+        // Four decimal digits for a discard index (L) or an archer selection (V).
+        public override string ToString() => Kind=='L' || Kind=='V' ? $"{Kind}{Index}{Pick:D4}" : $"{Kind}{Index:X}{(Pick<0?"X":Pick.ToString())}";
+
+        public const int MaxCodeLength=16384;
 
         // Verify a complete transcript against the rules before replacing a live run.
         public static bool TryRead(string input,out int seed,out RunAction[] actions)
@@ -58,28 +118,110 @@ namespace Shachang
 
         public static bool TryRead(string input,out int seed,out RunAction[] actions,out string version)
         {
-            version=Battle.Version;
+            return TryRead(input,out seed,out actions,out version,out _);
+        }
+
+        public static bool TryRead(string input,out int seed,out RunAction[] actions,out string version,out int shopUnlocks)
+        {
+            return TryRead(input,out seed,out actions,out version,out shopUnlocks,out _);
+        }
+
+        internal static bool TryRead(string input,out int seed,out RunAction[] actions,out string version,out int shopUnlocks,out Campaign verified)
+        {
+            verified=null;
+            shopUnlocks=0;
+            version=Campaign.Version;
             seed=0;
             actions=Array.Empty<RunAction>();
-            if(string.IsNullOrWhiteSpace(input) || input.Length>4096) return false;
+            if(string.IsNullOrWhiteSpace(input) || input.Length>MaxCodeLength) return false;
             string[] parts=input.Trim().Split('-');
-            bool code=parts.Length==3 && (parts[0]==Battle.Version || parts[0]=="SC1");
+            bool code=parts.Length==3 && (Campaign.Supports(parts[0]) || Battle.HasSingleArmyDrums(parts[0]) || parts[0]=="SC31S" || parts[0]=="SC26S" || parts[0]=="SC22S" || parts[0]=="SC21S" || parts[0]=="SC2" || parts[0]=="SC1");
             if(!code && parts.Length!=1) return false;
             if(!int.TryParse(parts[code?1:0],out seed) || seed<0) return false;
             if(!code) return true;
             string log=parts[2];
             if(log.Length%3!=0) return false;
             version=parts[0];
-            var check=new Battle(seed,version);
-            var parsed=new RunAction[log.Length/3];
-            for(int i=0;i<parsed.Length;i++) {
-                int offset=i*3;
+            if(Campaign.HasShopUnlocks(version) && log.Length>=3 && log[0]=='U') {
+                if(log[1]<'0' || log[1]>'9' || log[2]<'0' || log[2]>'9') return false;
+                shopUnlocks=(log[1]-'0')*10+log[2]-'0';
+                if(!TumuLoot.Valid(shopUnlocks) || shopUnlocks==0) return false;
+                log=log.Substring(3);
+            }
+            bool memorial=Campaign.HasMemorial(version) && log.StartsWith("N1X",StringComparison.Ordinal);
+            if(memorial) log=log.Substring(3);
+            var starters=Campaign.HasProfessions(version) ? StarterSet.LegacyCavalry : StarterSet.Cavalry;
+            bool tutorialRun=Campaign.HasRandomOpening(version) && log.StartsWith("Q2X",StringComparison.Ordinal);
+            if(tutorialRun || (Campaign.HasProfessions(version) && log.StartsWith("Q1X",StringComparison.Ordinal))) {
+                starters=StarterSet.Cavalry;
+                log=log.Substring(3);
+            } else if(Campaign.HasProfessions(version) && log.Length>=3 && (log[0]=='G' || log[0]=='D')) {
+                if(log[2]!='X' || !Campaign.TryProfessionSet(log[0],log[1],out starters) ||
+                    (starters==StarterSet.Archer && !Campaign.HasEncounterOrders(version))) return false;
+                log=log.Substring(3);
+            } else if(log.Length>=3 && log[0]=='I') {
+                if(!Campaign.HasInfantry(version) || log[2]!='X') return false;
+                if(log[1]=='B') starters=StarterSet.Infantry;
+                else if(log[1]=='A') starters=StarterSet.InfantryBamboo;
+                else if(log[1]>='1' && log[1]<='9') starters=(StarterSet)(log[1]-'0');
+                else return false;
+                if(starters>Campaign.LatestInfantry(version)) return false;
+                log=log.Substring(3);
+            }
+            var campaign=Campaign.Supports(version) ? new Campaign(seed,version,shopUnlocks,starters,tutorialRun,memorial) : null;
+            var single=campaign==null ? new Battle(seed,version) : null;
+            var parsed=new List<RunAction>(log.Length/3);
+            for(int offset=0;offset<log.Length;offset+=3) {
                 char kind=log[offset], arg=log[offset+2];
                 int index=log[offset+1]-'0', pick=arg=='X'?-1:arg-'0';
-                if(index<0 || index>9 || (arg!='X' && (pick<0 || pick>9)) || check.State!=Phase.Command) return false;
+                // The eleventh shop slot uses A so every action remains three characters.
+                if(kind=='B' && log[offset+1]=='A') index=10;
+                else if(index<0 || index>9) return false;
+                if(arg!='X' && (pick<0 || pick>9)) return false;
+                var check=campaign?.Fight ?? single;
+                if((kind=='P' || kind=='K' || kind=='E') && check?.State!=Phase.Command) return false;
                 switch(kind) {
+                    case 'A':
+                        if(pick!=-1 || check==null || !check.Aid(index)) return false;
+                        break;
+                    case 'R':
+                        if(pick!=-1 || campaign==null || !campaign.Enter(index)) return false;
+                        break;
+                    case 'B':
+                        if(pick!=-1 || campaign==null || !campaign.Buy(index)) return false;
+                        break;
+                    case 'Y':
+                        if(pick<0 || campaign==null || !campaign.TurnIn(index*10+pick)) return false;
+                        break;
+                    case 'H':
+                        if(pick!=-1 || campaign==null || !campaign.Decide(index)) return false;
+                        break;
+                    case 'S':
+                        if(index!=0 || pick!=-1 || campaign==null || !campaign.Rest()) return false;
+                        break;
+                    case 'J':
+                        if(pick<0 || campaign==null || !campaign.ChooseVisit(index*10+pick)) return false;
+                        break;
+                    case 'T':
+                        if(pick<0 || campaign==null || !campaign.Train(index*10+pick)) return false;
+                        break;
+                    case 'C':
+                        if(pick!=-1 || campaign==null || !campaign.Continue(index)) return false;
+                        break;
                     case 'P':
                         if(pick>=check.Enemies.Count || !check.Play(index,pick<0?null:check.Enemies[pick])) return false;
+                        break;
+                    case 'V':
+                    case 'L':
+                        if(check==null || index>=check.Hand.Count || pick<0 || offset+6>log.Length ||
+                            (kind=='L')!=(check.Hand[index]==Card.Lamplight)) return false;
+                        for(int digit=3;digit<6;digit++) {
+                            int value=log[offset+digit]-'0';
+                            if(value<0 || value>9) return false;
+                            pick=pick*10+value;
+                        }
+                        if(!check.Play(index,discardIndex:pick)) return false;
+                        offset+=3;
                         break;
                     case 'K':
                         if(!check.UseKit(index,pick)) return false;
@@ -90,38 +232,431 @@ namespace Shachang
                         break;
                     default: return false;
                 }
-                parsed[i]=new RunAction(kind,index,pick);
+                parsed.Add(new RunAction(kind,index,pick));
             }
-            actions=parsed;
+            verified=campaign;
+            actions=parsed.ToArray();
             return true;
         }
     }
-    public enum Kit { Rations, Medicine, Smoke, BrickForJade }
-    public enum Treasure { Seal, Bow, Saddle }
+    public enum Kit { Rations, Medicine, Smoke, BrickForJade, Windfall, LastStand, Retain, Prepared, Feint }
+    public enum Treasure { Seal, Bow, Saddle, SupplyCart, SixTeachings, CommandFlag, FeatherFan,
+        VanguardDrum, FormationChart, Caltrops, HeartMirror, RavenWhistle, ChampionSeal, ImperialToken, Parasol, Artillery, GeshuSaber,
+        EagleEye, GooseArrow, FeatherBoots, IronBow, Quiver,
+        RedHare, HorseArmor, TigerTally, Reins, ShortBow, ArmyLance, Dilu, Wuzhui, ZhaoToken,
+        DragonString, SteelBow, ThumbRing, EagleArrow, TigerBow, YangBow }
 
     public enum Slot { Center, Left, Right, Boss }
+
+    internal enum Beast { Bear, Tiger }
+
+    public sealed class DamageStatus
+    {
+        public int WeakenedRounds { get; private set; }
+        public int ExposedRounds { get; private set; }
+        public void Weaken(int rounds) => WeakenedRounds+=Math.Max(0,rounds);
+        public void Expose(int rounds) => ExposedRounds+=Math.Max(0,rounds);
+
+        internal void EndRound()
+        {
+            if(WeakenedRounds>0) WeakenedRounds--;
+            if(ExposedRounds>0) ExposedRounds--;
+        }
+
+        // Combine all ratios before truncating. Even maximum fury fits in long
+        // after capping hits that would saturate despite weakness.
+        internal int Modify(long damage,DamageStatus defender,bool precision=false)
+        {
+            damage=Math.Min(2L*int.MaxValue,damage);
+            bool exposed=defender?.ExposedRounds>0;
+            int divisor=(WeakenedRounds>0 ? 2 : 1)*(exposed ? 2 : 1);
+            if(precision) { damage*=3; divisor*=2; }
+            return (int)Math.Min(int.MaxValue,damage*(exposed ? 3 : 1)/divisor);
+        }
+    }
+
+    internal enum EnemyRole { None, Scout, Captain, Center, Left, Right, Bandit, Wolf, WolfKing, Bear, Tiger }
+    internal enum EnemyOrder { None, Attack, Strong, WindUp, Heavy, Rest, Parry, Brace, Cover, Heal, Hunt, Hide, Claw }
 
     public sealed class Enemy
     {
         public readonly Slot Slot;
         public readonly string Name;
-        public readonly int MaxHealth;
+        public int MaxHealth { get; private set; }
         public int Health { get; internal set; }
-        public bool Alive => Health>0;
+        public bool Alive => Health>0 && !Escaped;
+        public readonly bool IsThief, IsBarricade, IsBear, IsTiger;
+        public bool IsBeast => IsBear || IsTiger;
+        public bool Escaped { get; internal set; }
+        public int EscapeRounds { get; internal set; }
         public bool Doubt { get; internal set; }
         public int Morale { get; internal set; }
-        public int Power { get; private set; }
-        public int NextPower { get; private set; }
-        public bool Attacking => Alive && !Doubt && Power>0;
-        public int Damage => Attacking ? Math.Max(0,Power+Morale) : 0;
-        public string Intent => Doubt ? "狐疑" : Power==0 ? "整备" : (Power==2?"猛攻 ":"攻击 ")+Damage;
-        public int Forecast => Doubt ? Power : NextPower;
+        // Roll only when an order is committed. Inspecting intentions never advances either RNG.
+        RunRandom orderRandom;
+        EnemyRole role;
+        EnemyOrder current, next;
+        bool pounceUsed, pouncing;
+        int counters;
+        internal bool Evading { get; private set; }
+        internal bool HasOrders => role!=EnemyRole.None;
+        internal bool Biting => IsTiger && Order!=EnemyOrder.Claw && Attacking;
+        internal void Assign(EnemyRole kind,RunRandom stream)
+        {
+            role=kind;
+            orderRandom=stream;
+            current=RollOrder(EnemyOrder.None,1);
+            next=RollOrder(current,2);
+        }
 
-        internal Enemy(Slot slot,string name,int health,RunRandom random)
+        EnemyOrder RollOrder(EnemyOrder previous,int round)
+        {
+            if(previous==EnemyOrder.WindUp) return EnemyOrder.Heavy;
+            switch(role) {
+                case EnemyRole.Bear:
+                    return previous==EnemyOrder.Heavy ? EnemyOrder.Rest :
+                        previous==EnemyOrder.Attack ? EnemyOrder.WindUp : EnemyOrder.Attack;
+                case EnemyRole.WolfKing:
+                    return round%3==0 ? EnemyOrder.Hunt : EnemyOrder.Attack;
+                case EnemyRole.Wolf: return EnemyOrder.Attack;
+            }
+            int roll=orderRandom.Next(100);
+            switch(role) {
+                case EnemyRole.Scout:
+                    return roll<25 ? EnemyOrder.WindUp : roll<63 ? EnemyOrder.Attack : EnemyOrder.Strong;
+                case EnemyRole.Captain:
+                    return roll<40 ? EnemyOrder.Attack : roll<70 ? EnemyOrder.Strong : EnemyOrder.WindUp;
+                case EnemyRole.Center:
+                    if(previous!=EnemyOrder.Brace && roll<40) return EnemyOrder.Brace;
+                    break;
+                case EnemyRole.Left:
+                    if(previous!=EnemyOrder.Cover && roll<40) return EnemyOrder.Cover;
+                    break;
+                case EnemyRole.Right:
+                    if(previous!=EnemyOrder.Heal && roll<30) return EnemyOrder.Heal;
+                    break;
+                case EnemyRole.Bandit:
+                    if(previous!=EnemyOrder.Parry && roll<25) return EnemyOrder.Parry;
+                    break;
+                case EnemyRole.Tiger:
+                    if(roll>=85 && previous!=EnemyOrder.Hide) return EnemyOrder.Hide;
+                    if(roll>=60 && roll<85) return EnemyOrder.Claw;
+                    break;
+            }
+            return EnemyOrder.Attack;
+        }
+
+        internal Enemy HealTarget {
+            get {
+                Enemy best=null;
+                foreach(var ally in gang.Enemies)
+                    if(ally!=this && ally.Alive && ally.Health<ally.MaxHealth &&
+                        (best==null || ally.Health*best.MaxHealth<best.Health*ally.MaxHealth)) best=ally;
+                return best;
+            }
+        }
+
+        EnemyOrder Available(EnemyOrder order)
+        {
+            if(order==EnemyOrder.Cover && !gang.Center.Alive ||
+               order==EnemyOrder.Heal && HealTarget==null ||
+               order==EnemyOrder.Hunt && !gang.HasBanditFollowers) return EnemyOrder.Attack;
+            return order;
+        }
+        internal EnemyOrder Order => Available(current);
+        internal bool Covering => CanAct && Order==EnemyOrder.Cover;
+        bool HuntForecast => (Doubt ? current : next)==EnemyOrder.Hunt;
+        internal bool Hunting => CanAct && !SummonPending && Order==EnemyOrder.Hunt;
+        bool PackStrike => role==EnemyRole.Wolf && gang.Boss.Hunting;
+        internal bool Supporting => CanAct && (Order==EnemyOrder.Brace || Order==EnemyOrder.Heal ||
+            Order==EnemyOrder.Hide || Order==EnemyOrder.WindUp || Order==EnemyOrder.Rest);
+        internal void Support()
+        {
+            if(Order==EnemyOrder.Brace) Guard+=2*gang.Scale;
+            else if(Order==EnemyOrder.Hide) Evading=true;
+            else if(Order==EnemyOrder.Heal) {
+                var unit=HealTarget;
+                unit.Health=Math.Min(unit.MaxHealth,unit.Health+2*gang.Scale);
+            }
+        }
+        internal void ExpireDefense()
+        {
+            Guard=0;
+            Evading=false;
+        }
+        internal bool TryEvade()
+        {
+            if(!Evading) return false;
+            Evading=false;
+            return true;
+        }
+        internal void AllyFell()
+        {
+            if(role==EnemyRole.Wolf && !pounceUsed) pouncing=true;
+        }
+        internal void AfterStrike()
+        {
+            if(pouncing) { pounceUsed=true; pouncing=false; }
+        }
+        internal bool Counter()
+        {
+            if(!CanAct || Order!=EnemyOrder.Parry || counters>=2) return false;
+            counters++;
+            return true;
+        }
+        int BaseUnits(EnemyOrder order)
+        {
+            switch(order) {
+                case EnemyOrder.Strong: return 2;
+                case EnemyOrder.Heavy: return 2*NormalUnits;
+                case EnemyOrder.Claw: return 1;
+                case EnemyOrder.Attack: return NormalUnits;
+                default: return 0;
+            }
+        }
+        int NormalUnits => role==EnemyRole.Bear || role==EnemyRole.Tiger || role==EnemyRole.WolfKing ? 2 : 1;
+        internal string ForecastText {
+            get {
+                var order=Available(Doubt ? current : next);
+                switch(order) {
+                    case EnemyOrder.WindUp: return "蓄力";
+                    case EnemyOrder.Rest: return "喘息";
+                    case EnemyOrder.Parry: return "招架";
+                    case EnemyOrder.Brace: return "架盾";
+                    case EnemyOrder.Cover: return "掩护";
+                    case EnemyOrder.Heal: return "治疗";
+                    case EnemyOrder.Hunt: return "群猎";
+                    case EnemyOrder.Hide: return "潜伏";
+                    case EnemyOrder.Claw: return "10×2";
+                    default:
+                        if(role==EnemyRole.Bandit) return gang.Scale+"×2";
+                        if(role==EnemyRole.Wolf && gang.Boss.HuntForecast) return Forecast+"+10";
+                        return Forecast.ToString();
+                }
+            }
+        }
+        string OrderIntent {
+            get {
+                switch(Order) {
+                    case EnemyOrder.WindUp: return "蓄力 → "+gang.Points(2*NormalUnits);
+                    case EnemyOrder.Heavy: return "重击 "+Damage;
+                    case EnemyOrder.Rest: return "喘息";
+                    case EnemyOrder.Parry: return counters==2 ? "招架结束" : $"招架 {gang.Scale}×{2-counters}";
+                    case EnemyOrder.Brace: return "架盾 +"+2*gang.Scale;
+                    case EnemyOrder.Cover: return "掩护中军";
+                    case EnemyOrder.Heal:
+                        var patient=HealTarget;
+                        return "治疗"+patient.Name+" +"+Math.Min(2*gang.Scale,patient.MaxHealth-patient.Health);
+                    case EnemyOrder.Hunt: return "群猎 +1击";
+                    case EnemyOrder.Hide: return "潜伏 +1闪避";
+                    case EnemyOrder.Claw: return $"利爪 {PredictedHit}×2";
+                }
+                if(pouncing) return PackStrike ? $"扑击 {PredictedHit}+{ExtraHit}" : "扑击 "+Damage;
+                if(PackStrike) return $"群猎 {PredictedHit}×2";
+                return null;
+            }
+        }
+
+        int power, nextPower;
+        int PowerUnits => Staggered ? (gang.ChargeIn(this)==0 ? 8 : 0) : gang?.ScriptedEncounter==true ? gang.EncounterPower(this,gang.Round) : HasOrders ? (pouncing ? 2 : BaseUnits(Order)) : gang?.Bitiguan==true ? gang.BitiPower(Slot,gang.Round) : gang?.Tongguan==true ? gang.PassPower(Slot,gang.Round) : power;
+        public int Power => BattleOwner.Points(PowerUnits);
+        public int NextPower => BattleOwner.Points(HasOrders ? BaseUnits(Available(next)) : nextPower);
+        public const int FortMorale=10;
+        public readonly bool ScorchedEarth;
+        public bool Fortifying { get; internal set; }
+        public int Guard { get; internal set; }
+        public const int RallyMorale=2;
+        public readonly bool IsWolf;
+        internal Battle BattleOwner { get; private set; }
+        internal void EnterBattle(Battle owner)
+        {
+            BattleOwner=owner;
+            // Zero represents an empty slot. Apply the floor once, never to wounded units.
+            if(MaxHealth>0) {
+                int baseLife=owner.EnforceEnemyHealthFloor ? Math.Max(MaxHealth,Battle.MinimumEnemyUnits) : MaxHealth;
+                Health=MaxHealth=owner.Points(baseLife);
+            }
+        }
+        Battle gang => MaxHealth>0 ? BattleOwner : null;
+        public bool IsBandit => gang?.Bandits==true;
+        public bool IsScout => gang?.ZhaoScouts==true;
+        public bool IsVanguard => gang?.ZhaoVanguard==true;
+        int scoutTurns;
+        public bool Defended => scoutTurns>0;
+        internal int ScoutTurnsLeft => (gang.ScoutPursuit ? 3 : 2)-scoutTurns;
+        public int ChargeDistance { get; private set; }
+        internal bool Staggered => IsVanguard && gang.StaggeredCharges;
+        internal int ChargeRound { get; set; }
+        internal int ReadyRound => ChargeRound+(Doubt && ChargeDistance<4 ? 1 : 0);
+        internal bool ClosingRanks => Staggered && ChargeRound>gang.Round+2;
+        internal string ChargeIntent {
+            get {
+                int wait=gang.ChargeIn(this);
+                string action=Doubt ? "狐疑" : ClosingRanks ? "整队" : ChargeDistance==4 ? "待命" : "增距";
+                if(wait==0) return "本轮冲锋 "+Damage;
+                if(wait==1) return action+" 下轮冲锋 "+gang.Points(8);
+                return action+" "+wait+"轮后冲锋";
+            }
+        }
+        public bool Piercing => gang?.Mobei==true && Slot==Slot.Right;
+        public bool Harassing => gang?.Mobei==true && Campaign.LegacyEnemyDistance(gang.RulesVersion) && Slot==Slot.Left;
+        public bool BorderRider => gang?.LiMu==true && (Slot==Slot.Left || Slot==Slot.Right);
+        public bool Ambushing => BorderRider && gang.AmbushNow;
+        public bool Capturing => gang?.EmperorPresent==true && gang.Round%2==0 && (Slot==Slot.Left || Slot==Slot.Right);
+        public bool Raiding => gang?.CampAttacker==this && gang.ThreatenedCamp>=0;
+        public bool Diverted => Capturing || Raiding;
+        public bool TargetsHuan => Ambushing && !gang.Rescuing && CanAct;
+        public bool Preparing => CanAct && !Prepared && ((IsScout && !Defended) || (IsVanguard && !ClosingRanks && ChargeDistance<4 && Power==0) || (BorderRider && !Ambushing && ChargeDistance<4));
+        public bool Prepared { get; private set; }
+        internal void Prepare()
+        {
+            Prepared=true;
+            if(IsScout) Guard+=gang.Scale;
+            else ChargeDistance+=2;
+        }
+        internal void FinishCharge()
+        {
+            ChargeDistance=0;
+            if(Staggered) {
+                gang.LastChargeRound=gang.Round;
+                ChargeRound=gang.Round+3;
+            }
+        }
+        internal bool Fleeing => CanAct && IsScout && ScoutTurnsLeft==1;
+        public bool IsRouted => gang?.Routed==true;
+        public bool SpreadingRumor => CanAct && IsRouted && Power==0;
+        public bool IsMarauder => gang?.Marauders==true;
+        public bool JustSummoned { get; internal set; }
+        internal bool Called { get; set; }
+        bool CanAct => Alive && !Doubt && !JustSummoned && !Called;
+        public bool Inspiring => IsBandit && Slot==Slot.Boss && gang.HasBanditFollowers;
+        public bool Buffing => CanAct && (Fortifying || Inspiring);
+        public int Strikes => gang?.Special==Encounter.Archers || IsBandit || Order==EnemyOrder.Claw || PackStrike ? 2 : 1;
+        public bool SummonPending { get; private set; }
+        // Re-evaluate before each contact: a preceding ally may have filled the vacancy.
+        public bool Summoning => CanAct && (SummonPending || (IsMarauder && !gang.FullRanks));
+        public bool Attacking => CanAct && EscapeRounds==0 && !Fortifying && !Inspiring && !Summoning && (Diverted || gang?.AllOutCharge==true || (BorderRider ? Ambushing || (!Prepared && ChargeDistance>=4) : Power>0));
+        public readonly DamageStatus Status=new DamageStatus();
+        // The palisade blunts a full charge, but cannot stop an ambush outside camp.
+        int BaseHit => Capturing ? 2 : Raiding ? 4 : gang?.AllOutCharge==true ? 3 : !BorderRider ? PowerUnits : Ambushing ? 3 : gang.DefendingCamp ? 6 : 8;
+        int HitAtMorale(int morale,int? units=null) => Status.Modify(
+            BattleOwner.AttackAtMorale(BattleOwner.Points(units ?? BaseHit),morale),
+            TargetsHuan || Diverted ? null : BattleOwner.Status);
+        public int AttackDamage => HitAtMorale(Morale);
+        public int HitDamage => Attacking ? AttackDamage : 0;
+        // Intent includes the chief's upcoming buff. Actual hits use current morale.
+        public int PredictedHit => !Attacking ? 0 : !IsBandit ? AttackDamage :
+            HitAtMorale(Morale+gang.PendingRally);
+        int ExtraHit => HitAtMorale(Morale,1);
+        public int Damage => PackStrike && Attacking ? PredictedHit+ExtraHit : PredictedHit*Strikes;
+        public string Intent {
+            get {
+                if(JustSummoned) return "本轮待命";
+                if(Called) return "已召唤";
+                if(IsBarricade) return "不行动";
+                if(Escaped) return "已逃走";
+                if(EscapeRounds>0) return $"{EscapeRounds} 轮后逃走";
+                if(Staggered) return ChargeIntent;
+                if(Doubt) return "狐疑";
+                if(gang?.ScriptedEncounter==true) return gang.EncounterIntent(this);
+                if(gang?.Bitiguan==true) {
+                    if(Slot==Slot.Boss) return Power==0 ? "整军" : "进击 "+Damage;
+                    if(Slot==Slot.Center) return "斩击 "+Damage;
+                    if(Power>0) return "开火 "+Damage;
+                    return gang.LegacyBiti ? (Slot==Slot.Left ? "远距 2 以上" : "近距 0～1") : "装填";
+                }
+                if(gang?.Tongguan==true) {
+                    if(gang.GuardingPass) return Slot!=Slot.Boss ? "攻击 "+Damage : Power==0 ? "擂鼓" : "冲阵 "+Damage;
+                    if(Slot==Slot.Center) return "佯退";
+                    if(Slot==Slot.Boss) return Power==0 ? "观望" : (PowerUnits==6?"火攻 ":"进击 ")+Damage;
+                    return Power==0 ? "埋伏" : (Slot==Slot.Left?"落石 ":"绕后 ")+Damage;
+                }
+                if(Capturing) return "围捕 "+Damage;
+                if(Raiding) return Battle.CampNames[gang.ThreatenedCamp]+" −"+Damage;
+                if(gang?.AllOutCharge==true) return "合围 "+Damage;
+                if(Prepared) return IsScout ? "已防御" : "距离 "+ChargeDistance;
+                if(IsScout && gang.ScoutPursuit)
+                    return !Defended ? $"防御 +{gang.Scale}" : Fleeing ? "本轮逃脱" : "准备撤离";
+                if(IsScout) return Defended ? "逃跑" : $"防御 +{gang.Scale}";
+                if(BorderRider) {
+                    if(Ambushing) return (TargetsHuan?"围杀 ":"拦截 ")+Damage;
+                    return ChargeDistance>=4 ? "冲锋 "+Damage : $"距离 {ChargeDistance} → {ChargeDistance+2}";
+                }
+                if(Attacking && Piercing) return "穿甲 "+Damage;
+                if(Attacking && Harassing) return "减距 "+Damage;
+                if(Attacking && gang?.Mobei==true && Slot==Slot.Boss) return "骑射 "+Damage;
+                if(IsVanguard) return Power>0 ? "冲锋 "+Damage : $"距离 {ChargeDistance} → {ChargeDistance+2}";
+                if(SpreadingRumor) return "流言  士气 −1";
+                if(Summoning) return IsMarauder ? "召唤流寇" : "召唤小狼";
+                if(HasOrders) {
+                    string action=OrderIntent;
+                    if(action!=null) return action;
+                }
+                if(IsTiger) return "扑咬 "+Damage;
+                if(IsBear) return "熊掌 "+Damage;
+                if(IsThief) return "窃取 "+Damage;
+                if(Fortifying) return $"全军防御 +{gang.FortGuard}";
+                if(Inspiring) return $"鼓舞 +{RallyMorale}";
+                if(IsBandit) return $"双刀 {PredictedHit}×{Strikes}";
+                if(ScorchedEarth) return "挥斧 "+Damage;
+                return Power==0 ? "整备" : (PowerUnits==2?"猛攻 ":"攻击 ")+Damage;
+            }
+        }
+        public int Forecast => Staggered ? (gang.ChargeIn(this)==1 ? gang.Points(8) : 0) : gang?.ScriptedEncounter==true ? gang.Points(gang.EncounterPower(this,gang.Round+1)) : HasOrders ? (Doubt ? Power : NextPower) : BattleOwner.Points(gang?.Bitiguan==true ? gang.BitiPower(Slot,gang.Round+1) : gang?.Tongguan==true ? gang.PassPower(Slot,gang.Round+1) : Doubt ? PowerUnits : nextPower);
+
+        internal Enemy(Slot slot,string name,int health,RunRandom random=null,bool scorchedEarth=false)
         {
             Slot=slot; Name=name; MaxHealth=Health=health;
-            Power=Roll(random);
-            NextPower=Roll(random);
+            ScorchedEarth=Fortifying=scorchedEarth;
+            if(random==null) return; // Scripted orders use the battle round.
+            power=Roll(random);
+            nextPower=Roll(random);
+        }
+
+        internal Enemy(Beast beast,int health)
+        {
+            Slot=Slot.Boss;
+            IsBear=beast==Beast.Bear;
+            IsTiger=beast==Beast.Tiger;
+            Name=IsBear ? "巨熊" : "凶虎";
+            MaxHealth=Health=health;
+            power=nextPower=2;
+        }
+
+        internal Enemy(int health,bool thief)
+        {
+            Slot=thief ? Slot.Boss : Slot.Center;
+            MaxHealth=Health=health;
+            IsThief=thief;
+            IsBarricade=!thief;
+            Name=thief ? "飞贼" : "路障";
+            power=nextPower=thief ? 1 : 0;
+        }
+
+        // Empty positions keep their slot index for targeting and replay codes.
+        internal Enemy(Slot slot,int health,Battle group=null,bool tutorialWolf=false)
+        {
+            Slot=slot;
+            MaxHealth=Health=health;
+            if(health>0 && group!=null) {
+                BattleOwner=group;
+                if(IsScout || IsVanguard) {
+                    Name=IsScout ? "斥候" : "先锋";
+                    return;
+                }
+                if(IsRouted) {
+                    Name="溃兵";
+                    power=group.RollRoutedIntent();
+                    nextPower=group.RollRoutedIntent();
+                    return;
+                }
+                Name=IsMarauder ? "流寇" : slot==Slot.Boss ? "头领" : "山贼";
+                power=nextPower=1;
+                return;
+            }
+            IsWolf=health>0;
+            SummonPending=IsWolf && slot==Slot.Boss;
+            Name=!IsWolf ? "" : SummonPending ? "狼王" : tutorialWolf ? "野狼" : "小狼";
+            power=nextPower=!IsWolf ? 0 : SummonPending ? 2 : 1;
         }
 
         int Roll(RunRandom random)
@@ -136,275 +671,2856 @@ namespace Shachang
         internal void FinishTurn(RunRandom random)
         {
             if(!Alive) return;
-            if(Doubt) { Doubt=false; return; }
-            Power=NextPower;
-            NextPower=Roll(random);
+            Called=false;
+            if(JustSummoned) { JustSummoned=false; return; }
+            if(Doubt) {
+                // A missed setup action delays readiness. A rider already at
+                // distance four retains its original place in the charge queue.
+                if(Staggered) ChargeRound=ReadyRound;
+                Doubt=false;
+                return;
+            }
+            Prepared=false;
+            if(HasOrders) {
+                counters=0;
+                current=next;
+                next=RollOrder(current,gang.Round+2);
+            }
+            if(gang?.ScriptedEncounter==true) return;
+            if(BorderRider || gang?.Bitiguan==true || gang?.Tongguan==true) return;
+            if(IsScout) { scoutTurns++; return; }
+            if(Staggered) return;
+            if(IsVanguard) {
+                power=ChargeDistance==4 ? ChargeDistance*2 : 0;
+                nextPower=ChargeDistance==2 ? (ChargeDistance+2)*2 : 0;
+                return;
+            }
+            if(IsThief || IsBarricade || IsBeast) return;
+            if(IsWolf || IsBandit || IsMarauder) { SummonPending=false; return; }
+            power=nextPower;
+            nextPower=IsRouted ? gang.RollRoutedIntent() : Roll(random);
         }
     }
 
     public sealed class Rider
     {
         public int Life { get; internal set; } = 1;
+        public bool Shield { get; internal set; }
         public bool Elite { get; internal set; }
+        internal int Armor;
+        public bool JustSummoned { get; internal set; }
         public int Multiplier => Elite ? 2 : 1;
+    }
+
+    internal enum SkirmishTier { None, Easy, Standard, Advanced }
+
+    // Chapter-specific armies are selected separately. Keep the relative weights
+    // of the remaining common groups and the existing formation IDs.
+    internal static class SkirmishPools
+    {
+        const int Wolves=0, Bandits=2, Thief=3, Marauders=4, Routed=5;
+
+        internal static SkirmishTier Tier(int number,int row)
+        {
+            if(number<=2) return SkirmishTier.Easy;
+            if(number<=4 || row<8) return SkirmishTier.Standard;
+            return SkirmishTier.Advanced;
+        }
+
+        // Preserve the original group order and roll ranges for older replays.
+        static readonly (int id,int weight)[] easy={(Routed,1),(Wolves,1)};
+        static readonly (int id,int weight)[] standard={(Routed,20),(Wolves,30),(Bandits,25)};
+        static readonly (int id,int weight)[] advanced={(Routed,10),(Wolves,20),(Bandits,20),(Thief,15),(Marauders,15)};
+
+        internal static (int group,int count) Draw(SkirmishTier tier,RunRandom random,int previous=-1)
+        {
+            var pool=tier==SkirmishTier.Easy ? easy : tier==SkirmishTier.Standard ? standard :
+                tier==SkirmishTier.Advanced ? advanced : throw new ArgumentOutOfRangeException(nameof(tier));
+            int total=0;
+            foreach(var item in pool) if(item.id!=previous) total+=item.weight;
+            int roll=random.Next(total);
+            foreach(var item in pool) {
+                if(item.id==previous) continue;
+                if(roll<item.weight) {
+                    int count=tier==SkirmishTier.Easy ? (item.id==Routed ? 1 : 2) :
+                        tier==SkirmishTier.Standard ? (item.id==Wolves ? 2+random.Next(2) : 2) :
+                        item.id==Bandits ? 2+random.Next(2) : item.id==Routed ? 2 : item.id==Thief ? 1 : 3;
+                    return (item.id,count);
+                }
+                roll-=item.weight;
+            }
+            throw new InvalidOperationException();
+        }
+
+        // Common elites and later skirmishes have equal weights. ID 1 belongs
+        // to the chapter-specific draw, so skip it after indexing the common list.
+        internal static int Uniform(bool small,RunRandom random,int previous)
+        {
+            int n=small ? 5 : 4;
+            int excluded=previous>0 ? previous-1 : previous;
+            int index=random.Next(excluded<0 ? n : n-1);
+            if(excluded>=0 && index>=excluded) index++;
+            return index==0 ? 0 : index+1;
+        }
     }
 
     // All effects resolve here, independent of rendering and animation timing.
 #if UNITY_6000_7_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 #endif
-    public sealed class Battle
+    public sealed partial class Battle
     {
+        // Rank never changes a card's replay ID, cost, or conditional bonus.
+        public static CardRank RankOf(Card card)
+        {
+            switch(card) {
+                case Card.Strike: case Card.Guard: case Card.Cavalry: case Card.Retreat: case Card.Charge:
+                case Card.SwordStrike: case Card.SwordGuard: case Card.InsightStrike: case Card.Fervor:
+                case Card.ShieldStrike: case Card.ShieldGuard: case Card.ShieldWall: case Card.ShieldSummon:
+                case Card.BowStrike: case Card.BowGuard: case Card.Conceal: case Card.Precision:
+                case Card.Qingye: case Card.Wound: case Card.Straggler: case Card.Nightmare:
+                    return CardRank.Huang;
+                case Card.DrawBow: case Card.RetreatingShot: case Card.Calibrate: case Card.ShedGuard: case Card.BreakWind:
+                case Card.Lure: case Card.Skirmish: case Card.DoubleShot: case Card.TurningShot: case Card.Sidestep: case Card.LayAmbush:
+                case Card.PartingShot: case Card.QuickRetreat: case Card.CloseShot:
+                case Card.BitterRuse: case Card.BurnBlood: case Card.BloodShield: case Card.BackToWater:
+                case Card.ReadMoves: case Card.ShieldReinforcements: case Card.ShedArmor:
+                case Card.Parry: case Card.HiddenBlade: case Card.CoveredStrike: case Card.ReformShields:
+                case Card.ShieldBash: case Card.ShieldSpikes: case Card.SideBySide: case Card.Replenish:
+                case Card.Dust: case Card.Counter: case Card.Scout: case Card.Drum:
+                case Card.Supply: case Card.Draw: case Card.Weaken: case Card.Expose:
+                case Card.CavalryCover: case Card.GrainRaid: case Card.Courier: case Card.ReformRanks:
+                case Card.Regroup: case Card.ReinIn: case Card.TravelLight: case Card.SpurOn:
+                case Card.MountedGuard: case Card.Recruit: case Card.Rescue: case Card.Relentless: case Card.Dismantle: case Card.SwordWave:
+                case Card.DrawString: case Card.Nock: case Card.SteadyBreath: case Card.FallBackDraw:
+                case Card.HoldBreath: case Card.PullString: case Card.FeintShot:
+                case Card.Tumble: case Card.LightPack: case Card.TrialShot: case Card.DoubleBack:
+                case Card.Bide: case Card.ScoutPath: case Card.QuickStep:
+                case Card.Swallow: case Card.ChaseMoon: case Card.FlowingSword: case Card.TemperSword:
+                case Card.HiddenSword: case Card.FocusSword: case Card.SnowStep: case Card.SwallowTurn:
+                case Card.Shift: case Card.BackEdge: case Card.FlyingSword: case Card.SwordCall:
+                case Card.FindGap: case Card.PierceHeart: case Card.ShadowStrike: case Card.Breeze:
+                case Card.SwordCourage: case Card.Sheathe: case Card.DrinkAlone:
+                case Card.Whip: case Card.NightRide: case Card.RestHorse:
+                case Card.Enlist: case Card.Barding: case Card.RegimentalRest:
+                case Card.CheckReins: case Card.SwallowSpear: case Card.LightCharge:
+                case Card.Sling: case Card.FeignRetreat: case Card.RideShoot:
+                case Card.PiercingLance: case Card.Trample: case Card.ExploitWin:
+                case Card.LoneStrike: case Card.LoneGuard: case Card.DismissRiders:
+                    return CardRank.Xuan;
+                case Card.Roam: case Card.SwiftWind: case Card.Barrage: case Card.RangeGuard:
+                case Card.ArrowMomentum: case Card.Hunt: case Card.Stockpile:
+                case Card.BloodValor: case Card.LivingWall: case Card.DefyDeath: case Card.DesperateCounter:
+                case Card.Intimidate: case Card.ShieldCrash: case Card.BreakRanks:
+                case Card.Redirect: case Card.PatientDefense:
+                case Card.GuardAssault: case Card.Brotherhood:
+                case Card.IronWall: case Card.ShieldAdvance: case Card.Immovable:
+                case Card.RetreatGuard: case Card.Pursuit: case Card.FullDraw: case Card.HighVolley:
+                case Card.ArmorPiercer: case Card.LastShot: case Card.CoverShot: case Card.Restock:
+                case Card.LongShot: case Card.ChaseWind: case Card.FieryAssault:
+                case Card.Snipe: case Card.ArrowRain: case Card.Wind: case Card.Tiger: case Card.Elite: case Card.MassCharge:
+                case Card.FirstDrum: case Card.SecondDrum: case Card.ThirdDrum:
+                case Card.Doubt: case Card.Thunder: case Card.LeadCharge: case Card.LongRaid:
+                case Card.Plunder: case Card.Forage: case Card.ForestStrike: case Card.FreeForestStrike: case Card.Lamplight: case Card.BambooBreak:
+                case Card.MoonBow: case Card.RestDraw: case Card.SustainedDraw: case Card.StandStill: case Card.HeavyBow:
+                case Card.CloudPiercer: case Card.TwinEagles: case Card.RelaxString: case Card.AwaitOpening: case Card.OpportunityShot:
+                case Card.Flow: case Card.Meteor: case Card.FreeStep: case Card.Hare:
+                case Card.HoldFire: case Card.PerfectAim: case Card.FillQuiver:
+                case Card.SwordWind: case Card.SwordChime: case Card.Rainbow: case Card.ThroatCut:
+                case Card.RippleStep: case Card.Wandering: case Card.SwallowReturn: case Card.SwordControl:
+                case Card.FatalCut: case Card.BrushOff: case Card.LotusSong: case Card.SwordUnity:
+                case Card.FineSteed: case Card.ReadyCharge:
+                case Card.Veterans: case Card.RaidSquad:
+                case Card.ReturnCharge: case Card.Comeback:
+                case Card.Harass: case Card.Outflank:
+                case Card.Breakthrough: case Card.SweepCharge:
+                case Card.LoneStand: case Card.UnityRide:
+                    return CardRank.Di;
+                case Card.CarvedBow: case Card.HeartShot: case Card.NockedArrow: case Card.SunShot:
+                case Card.FlyingGeneral: case Card.MasterArcher: case Card.LightningRide:
+                case Card.Unerring: case Card.HalberdShot:
+                case Card.Unyielding: case Card.StandFirm:
+                case Card.United: case Card.Bulwark: case Card.MountedArchery: case Card.Fury: case Card.Stronghold: case Card.PaperStrategy: case Card.Flood:
+                case Card.BridgeThree: case Card.BridgeTwo: case Card.BridgeOne: case Card.Recall:
+                case Card.TenBlades: case Card.SplitSky: case Card.LeaveNoTrace: case Card.SwordStorm:
+                case Card.TenSteps:
+                case Card.ThousandRide:
+                case Card.IronTorrent:
+                case Card.SevenCharges:
+                case Card.WindRider:
+                case Card.Overrun:
+                case Card.Decapitate:
+                    return CardRank.Tian;
+                default: throw new ArgumentOutOfRangeException(nameof(card));
+            }
+        }
+
         public const int HandLimit=10;
-        public const string Version="SC2";
+        public const string Version="SC57S";
+        static bool ModernSingle(string version) => version==Version || version=="SC54S";
+        static bool LegacyDrumOrder(string version) => !Campaign.HasProfessions(version) && version!="SC52" && version!="SC51" && version!="SC50" && !ModernSingle(version) && version!="SC50S";
+        internal static bool HasSingleArmyDrums(string version) => ModernSingle(version) || version=="SC50S" || version=="SC45S" || version=="SC33S";
+        bool HasModernSingleRules => HasSingleArmyDrums(RulesVersion) || RulesVersion=="SC31S" || RulesVersion=="SC26S";
+        internal bool LegacyMorale => !HasModernSingleRules && RulesVersion!="SC26" && !Campaign.HasDebuffCards(RulesVersion);
         public readonly string RulesVersion;
-        readonly System.Text.StringBuilder history=new System.Text.StringBuilder();
+        readonly System.Text.StringBuilder history;
+        readonly Campaign campaign;
         public string ReplayCode => $"{RulesVersion}-{Seed}-{history}";
-        public const int MaxGrain = 3, MaxHealth = 20, EnemyMax = 40, Limit = 8;
+        // Cards use whole layers for morale, formation, sword intent and distance.
+        // Convert those layers once, before applying ratios or mixing with actual HP/guard.
+        public const int MaxGrain=3, MaxHealth=100, Unit=10;
+        internal const int StrikeUnits=2, MinimumEnemyUnits=StrikeUnits+1, BossUnits=40;
+        public const int EnemyMax=BossUnits*Unit, StrikeDamage=StrikeUnits*Unit, MinimumEnemyHealth=MinimumEnemyUnits*Unit;
+        internal static bool ExpandedStats(string version) => Campaign.HasRoadEvents(version) || version=="SC54" || ModernSingle(version);
+        internal static int PlayerLimit(string version) => ExpandedStats(version) ? MaxHealth : 20;
+        public readonly int Scale, HealthLimit;
+        internal int Points(int units) => (int)Math.Max(int.MinValue,Math.Min(int.MaxValue,(long)units*Scale));
+        public int StrikePower => StrikeUnits*Scale;
+        public int ShieldPower => Scale;
+        public int ShieldSquadDamage => 2*Scale;
+        public int ShieldLife => 3*Scale;
+        public int FloodDamage => 7*Scale;
+        public int GuardCarryLimit => 10*Scale;
+        public int FortGuard => 5*Scale;
+        internal bool EnforceEnemyHealthFloor => HasSingleArmyDrums(RulesVersion) || Campaign.HasEnemyHealthFloor(RulesVersion);
         public const int FormationSize = 3, BagCapacity = 3, HandSize = 5;
-        public static readonly Tactic[] Cards = {
-            new Tactic("出击",1,"造成 2 点\n伤害","造成 2 点伤害。"),
-            new Tactic("防御",1,"获得 1 点\n防御","本回合获得 1 点防御。"),
-            new Tactic("骑兵队",1,"召唤 1 血\n回合初攻击","召唤一队骑兵，共享 1 血。回合初造成等同距离的伤害。"),
-            new Tactic("后撤",1,"距离 +1","与敌人距离增加 1。"),
-            new Tactic("冲锋",2,"距离 ×3 伤\n距离清零","造成距离 × 3 伤害，随后失去所有距离。"),
-            new Tactic("疾如风",1,"每次增距\n额外 +1","本战每次增加距离时额外加 1，可叠加。"),
-            new Tactic("一骑绝尘",1,"距离 +3\n消失","距离增加 3，使用后消失。",true),
-            new Tactic("回马枪",1,"伤害 1\n增距后为 3","造成 1 点伤害，若本回合增加过距离则改为 3 点。"),
-            new Tactic("虎豹骑",2,"普通骑兵\n全部升级","普通骑兵每队升至 3 血，回合初攻击两倍距离。"),
-            new Tactic("天下骁锐",1,"虎豹骑各\n攻击两次","场上所有虎豹骑立即各攻击两次。"),
-            new Tactic("骑兵队，冲锋！",2,"冲锋并齐攻\n清距·消失","造成距离 × 3 伤害，全体骑兵攻击后清空距离。本牌消失。",true),
+        internal const int MedicineUnits=3;
+        public const int ArcherDistance=3, WallBonus=3;
+        const int ForestHit=3, SwordWaveHit=2;
+        internal const string ForestEffect="弃牌堆＋0费牌";
+        public static readonly Tactic[] Cards=BuildCards(Unit,MaxHealth);
+        static readonly Tactic[] legacyCards=BuildCards(1,20);
+        internal static Tactic BackToWaterInfo(int u,int hp) =>
+            new Tactic("背水一战",1,$"防御 +{3*u}\n半血时 +{8*u}",$"获得 {3*u} 点防御。生命不高于 {hp/2} 时改为 {8*u} 点，受阵势加成。",bonus:g=>g.Health<=g.HealthLimit/2 && !g.GuardLocked);
+        internal static Tactic DesperateCounterInfo(int u,int hp) =>
+            new Tactic("绝境反击",1,$"全挡反击 {2*u}\n低血反击 {5*u}",$"本回合每次完全格挡，反击 {2*u} 点基础伤害。格挡时生命不高于 {hp/4} 则改为 {5*u} 点，受士气影响。",bonus:g=>g.Health<=g.HealthLimit/4);
+        internal static Tactic StandFirmInfo(int u,int hp) =>
+            new Tactic("死战不退",2,"生命越低\n增益越多",$"本战生命不高于 {hp*3/4} 时士气 +1，不高于 {hp/2} 时阵势 +1。回合初生命不高于 {hp/4} 时粮草 +1，等于 1 时再加 {5*u} 防御。",exhaust:true);
+        static Tactic[] BuildCards(int u,int hp)
+        {
+            string forestText=$"伤害 {ForestHit*u}＋{ForestHit*u}\n"+ForestEffect;
+            string forestDetail=$"对同一目标连击两剑，每剑造成 {ForestHit*u} 点伤害。将一张 0 费「其徐如林」加入弃牌堆。副本仅本场有效，也能生成新副本。";
+            return new Tactic[] {
+            new Tactic("出击",1,$"造成 {2*u} 点\n伤害",$"造成 {2*u} 点伤害。"),
+            new Tactic("防御",1,$"获得 {u} 点\n防御",$"本回合获得 {u} 点防御。"),
+            new Tactic("骑兵队",1,$"召唤 {u} 血\n回合初攻击",$"召唤一队骑兵，共享 {u} 血。回合初造成距离 ×{u} 的伤害。"),
+            new Tactic("后撤",1,"距离 +1","与敌人距离增加 1。",bonus:g=>g.WindBonus(1)>0),
+            new Tactic("冲锋",2,$"距离 ×{3*u} 伤\n距离清零",$"造成距离 × {3*u} 伤害，随后失去所有距离。"),
+            new Tactic("其疾如风",1,"每次增距\n额外 +1","本战每次增加距离时额外加 1，可叠加。"),
+            new Tactic("一骑绝尘",1,"距离 +3","距离增加 3。",true,bonus:g=>g.WindBonus(3)>0),
+            new Tactic("回马枪",1,$"伤害 {u}\n增距后为 {3*u}",$"造成 {u} 点伤害，若本回合增加过距离则改为 {3*u} 点。",bonus:g=>g.GainedDistance),
+            new Tactic("虎豹骑",2,"普通骑兵\n全部升级",$"普通骑兵每队升至 {3*u} 血，回合初攻击为距离 ×{2*u}。"),
+            new Tactic("天下骁锐",1,"骑兵队各\n攻击两次","所有可出击的骑兵队立即对目标各攻击两次。"),
+            new Tactic("骑兵队，冲锋！",2,"冲锋并齐攻\n距离清零",$"造成距离 × {3*u} 伤害，骑兵齐攻后清空距离。",true),
             new Tactic("斥候",1,"预看下轮\n持续 3 轮","持续 3 轮，额外预告各敌人下轮的基础攻击。"),
             new Tactic("擂鼓",1,"士气 +1\n持续 2 回合","己方士气增加 1，持续 2 回合。"),
-            new Tactic("一鼓作气",1,"士气 +1\n消失·续鼓","士气加 1 持续 1 回合。消失，抽牌库加入再而衰。",true),
-            new Tactic("再而衰",1,"己 +1 敌 −2\n消失·续鼓","士气己方加 1、目标减 2，持续 1 回合。消失，加入三而竭。",true),
-            new Tactic("三而竭",1,"己 +5 敌 −5\n2 回合·消失","双方士气分别 +5 和 −5，持续 2 回合。本牌消失。",true),
+            new Tactic("一鼓作气",1,"全军士气 +1\n续鼓","本回合我方全军士气 +1，随机将再而衰插入抽牌堆。",true),
+            new Tactic("再而衰",1,"己 +1 敌 −2\n全体 · 续鼓","本回合我方全军士气 +1，全体敌军士气 −2。随机将三而竭插入抽牌堆。",true),
+            new Tactic("三而竭",1,"己 +5 敌 −5\n全体 2 回合","我方全军士气 +5，全体敌军士气 −5，持续 2 回合。",true),
             new Tactic("难知如阴",2,"狐疑 1 轮\n敌人停手","使目标狐疑，跳过一次行动，下一轮继续原行动。"),
             new Tactic("动如雷霆",3,"获得额外\n一个回合","结束回合后再行动一回合，期间敌人不会行动。"),
             new Tactic("粮草先行",1,"粮草 +2","支付 1 粮草后获得 2 粮草，可超过 3。"),
-            new Tactic("无中生有",1,"抽 2 张牌","立即抽 2 张牌。")
-        };
-        public static readonly string[] KitNames = { "军粮", "金疮药", "烟幕", "抛砖引玉" };
-        public static readonly string[] KitEffects = { "粮草 +1", "恢复 3 生命", "距离 +1", "弃 1 张手牌，抽 3 张牌" };
-        public static string KitDescription(Kit kit) => KitNames[(int)kit]+"  ·  "+KitEffects[(int)kit];
+            new Tactic("无中生有",1,"抽 2 张牌","立即抽 2 张牌。"),
+            new Tactic("清野",2,"在手牌时\n粮草 −1","在手占 1 粮草，离手释放。打出消耗 2 粮草。",temporary:true),
+            new Tactic("受伤",0,"无法打出\n在手士气 −1","无法打出。每张在手时士气 −1，离手即恢复。",temporary:true,unplayable:true),
+            new Tactic("怒发冲冠",1,"下次伤害\n翻倍可叠加","下次造成伤害翻倍。可跨回合叠加，两层为四倍。多段攻击仅首个有效命中生效。"),
+            new Tactic("力竭",1,"目标 2 轮\n伤害减半","使一个敌人力竭 2 轮，造成的伤害减少 50%。再次施加延长轮数。"),
+            new Tactic("破绽",1,"目标 2 轮\n承伤 +50%","使一个敌人露出破绽 2 轮，受到的伤害增加 50%。再次施加延长轮数。"),
+            new Tactic("坚壁清野",2,$"防御 +{5*u}\n敌军力竭 1 轮",$"本回合防御 +{5*u}，受阵势加成。\n全体敌军力竭 1 轮，伤害减半。",exhaust:true),
+            new Tactic("纸上谈兵",1,"抽 2 士气 +3\n己方破绽 1 轮","抽 2 张牌，本回合士气 +3。\n己方破绽 1 轮，受到的伤害增加 50%。",exhaust:true),
+            new Tactic("水淹七军",2,$"敌军全体\n{7*u} 点伤害",$"对所有敌人造成 {7*u} 点固定伤害，含受保护的主将。防御可抵扣。",exhaust:true),
+            new Tactic("一骑当先",2,"全军士气 +2\n本回合","本回合我方全军士气 +2。"),
+            new Tactic("长途奔袭",1,"距离 ×2","当前距离翻倍。距离大于 0 时，额外获得「其疾如风」的增距加成。",bonus:g=>g.WindBonus(g.Distance)>0),
+            new Tactic("游骑掩护",1,"按距离防御\n距离不变",$"本回合获得当前距离 ×{u} 的防御，受阵势加成。距离不变。"),
+            new Tactic("轻骑劫粮",0,"粮草 +1\n增距后 +2","获得 1 粮草。本回合增加过距离，改为获得 2 粮草。",exhaust:true,bonus:g=>g.GainedDistance),
+            new Tactic("飞骑传书",1,"抽 1 张牌\n有骑兵抽 3","抽 1 张牌。场上有我方骑兵队时改为抽 3 张，包括刚召唤的骑兵队。",bonus:g=>g.CavalryCount>0),
+            new Tactic("回马列阵",1,$"防御 +{2*u}\n冲锋后增距",$"本回合获得 {2*u} 点防御，受阵势加成。本回合冲锋过则额外增加 1 点距离，受「其疾如风」加成。",bonus:g=>g.ChargedThisTurn),
+            new Tactic("趁势夺粮",0,"冲锋后使用\n粮草 +2","本回合冲锋消耗过距离才能打出。获得 2 粮草。所有同名牌每回合合计限用一次。",bonus:g=>g.PlunderBlock==null),
+            new Tactic("重整旗鼓",1,"取回后撤\n再抽 2 张","从弃牌堆取回一张「后撤」，然后抽 2 张牌。没有「后撤」也可抽牌。",bonus:g=>g.Discard.Contains(Card.Retreat)),
+            new Tactic("勒马拒敌",1,$"消耗距离\n每点防御 +{3*u}",$"消耗 1 至 2 点距离，优先消耗 2 点。每点换取 {3*u} 防御，合计后受一次阵势加成。"),
+            new Tactic("轻装疾行",0,"距离 −2\n粮草 +2","消耗 2 点距离，获得 2 粮草。粮草可以超过上限。"),
+            new Tactic("快马加鞭",0,"距离 −1\n抽 2 张牌","消耗 1 点距离，抽 2 张牌。"),
+            new Tactic("铁骑护主",1,$"防御 +{2*u}\n每队再 +{u}",$"本回合获得 {2*u} 防御。每有一队我方骑兵，额外获得 {u} 防御。阵势加成计算一次。",bonus:g=>g.CavalryCount>0 && g.MountedGuardValue>0),
+            new Tactic("以战养战",0,"每队粮草 +1\n每回合一次","场上每有一队我方骑兵，获得 1 粮草。至少需要一队骑兵。所有同名牌每回合合计限用一次。",bonus:g=>g.ForageBlock==null),
+            new Tactic("招兵买马",1,"抽 2 张牌\n无骑兵招 1","抽 2 张牌。若场上没有我方骑兵，额外召唤一队普通骑兵。",bonus:g=>g.CavalryCount==0 && g.RiderCapacity>0),
+            new Tactic("舍身救主",1,"替桓齮承伤\n持续一轮","仅在围杀桓齮时可用。伤害先由我方防御抵消，再由骑兵和自身依次承受。",exhaust:true,temporary:true),
+            new Tactic("架桥",3,"抽牌堆加入\n2 费架桥","将一张消耗 2 粮草的「架桥」加入抽牌堆。",true,true),
+            new Tactic("架桥",2,"抽牌堆加入\n1 费架桥","将一张消耗 1 粮草的「架桥」加入抽牌堆。",true,true),
+            new Tactic("架桥",1,"抽牌堆加入\n鸣金归关","将一张 0 粮草的「鸣金归关」加入抽牌堆。",true,true),
+            new Tactic("鸣金归关",0,"立即撤退\n保全三军","立即撤退，保留军功、牌库和物品。本战无选牌奖励。",true,true),
+            new Tactic("攻击",1,$"伤害 {u}＋{u}\n连续两剑","对同一目标连续攻击两次。士气只计算一次，奇数伤害第一剑多 1 点。"),
+            new Tactic("防御",1,$"获得 {u} 点\n防御",$"本回合获得 {u} 点防御。"),
+            new Tactic("看破一击",2,$"伤害 {u}＋{u}\n再破绽 2 轮","先按「攻击」连击两次，再施加 2 轮破绽。目标承伤 +50%，重复施加延长轮数。"),
+            new Tactic("激昂",1,"下回合\n士气 +2","下回合开始时士气 +2，仅持续该回合。",exhaust:true),
+            new Tactic("其徐如林",3,forestText,forestDetail),
+            new Tactic("其徐如林",0,forestText,forestDetail,temporary:true),
+            new Tactic("挑灯看剑",1,"从弃牌堆\n选 1 张入手","从弃牌堆选择 1 张牌加入手牌。保留该牌的费用和临时效果。"),
+            new Tactic("连绵不绝",1,"每回合首张\n连击牌＋1剑","本场战斗每回合打出的第一张连击牌多攻击 1 次，伤害与第二剑相同。可叠加。",exhaust:true),
+            new Tactic("过河拆桥",1,"随机消耗弃牌\n至多 3 张","随机消耗弃牌堆中的至多 3 张牌。被消耗的牌本场战斗不再抽到。"),
+            new Tactic("攻击",1,$"造成 {u} 点\n伤害",$"对目标造成 {u} 点伤害。"),
+            new Tactic("防御",1,$"获得 {3*u} 点\n防御",$"本回合获得 {3*u} 点防御，受阵势加成。"),
+            new Tactic("盾阵",1,$"本回合\n阵势 +{WallBonus}",$"本回合阵势 +{WallBonus}。此后每张防御牌额外获得 {WallBonus*u} 点防御。"),
+            new Tactic("盾兵召唤",1,$"召唤 {3*u} 血\n回合初防 +{u}",$"召唤一队 {3*u} 血盾兵，替我方主将承伤。下回合起每回合初提供 {u} 点防御，不受阵势影响，不自动攻击。满员替换最早一队。"),
+            new Tactic("攻击",1,$"伤害 {u} 或 {3*u}\n距离 −1",$"造成 {u} 点伤害，距离大于 2 时改为 {3*u} 点。攻击后距离 −1，最低为 0。",bonus:g=>g.LongShot),
+            new Tactic("防御",1,$"获得 {u} 点\n防御",$"本回合获得 {u} 点防御，受阵势加成。"),
+            new Tactic("隐蔽",1,"距离 +1","与敌人距离增加 1。",bonus:g=>g.WindBonus(1)>0),
+            new Tactic("精准",2,"本回合下次\n攻击 ×1.5","本回合下一张攻击牌造成 1.5 倍伤害，向下取整。"),
+            new Tactic("剑气纵横",1,$"伤害 {SwordWaveHit*u}×2\n连击后免费",$"对同一目标连击两次，每次造成 {SwordWaveHit*u} 点伤害。若本回合已打出过任意连击牌，此牌消耗 0 粮草。",bonus:g=>g.ComboPlayedThisTurn),
+            new Tactic("箭雨",2,$"全体伤害 {2*u}\n距离3至5增强",$"对所有敌人造成 {2*u} 点伤害，距离为 3 至 5 时改为 {5*u} 点。可命中受保护的主将，不消耗距离。",bonus:g=>g.InArrowRange),
+            new Tactic("骑射",2,$"每回合初\n距离重置为 {ArcherDistance}",$"本场战斗从下回合起，每个回合开始时将距离重置为 {ArcherDistance}，包括额外回合。",exhaust:true),
+            new Tactic("盾击",1,"防御转伤害\n清空防御","消耗全部防御，对目标造成等量固定伤害。仍抵扣敌方防御。"),
+            new Tactic("盾刺",1,$"防御 +{2*u}\n每击反伤 {u}",$"获得 {2*u} 点防御，受阵势加成。本回合我方每受一击，对攻击者造成 {u} 点固定伤害。完全格挡也触发，可叠加。"),
+            new Tactic("并肩作战",1,$"每队盾兵\n防御 +{2*u}",$"每有一队我方盾兵，获得 {2*u} 点防御。合计后计算一次阵势。"),
+            new Tactic("补充兵员",1,$"盾兵各回 {2*u} 血\n无盾兵召 1",$"每队盾兵恢复 {2*u} 点生命，不超过上限。没有盾兵时，改为召唤一队满血盾兵。",bonus:g=>g.CanReplenishBySummoning),
+            new Tactic("铜墙铁壁",2,"本场战斗\n阵势 +1","本场战斗阵势 +1，立即生效，可叠加。",exhaust:true),
+            new Tactic("盾墙推进",1,"全体盾兵\n各攻击一次",$"所有盾兵立即对指定目标各攻击一次，包括刚召唤的盾兵。每队基础伤害 {2*u}，受士气影响。"),
+            new Tactic("狙杀",3,$"任意敌人 {3*u} 或 {6*u}\n距离 +1",$"可越过中军和路障，选择任意一名敌人。造成 {3*u} 点伤害，距离为 3 至 5 时改为 {6*u} 点。攻击后距离 +1。",bonus:g=>g.InArrowRange),
+            new Tactic("不动如山",2,$"每回合保留\n至多 {10*u} 防御",$"本场战斗每回合结束时，保留至多 {10*u} 点剩余防御到下回合。额外回合也生效，上限不叠加。",exhaust:true),
+            new Tactic("边退边射",1,$"伤害 {2*u}\n距离 +1",$"对一名敌人造成 {2*u} 点伤害，攻击后距离 +1。"),
+            new Tactic("急退",1,"距离 +2\n近身抽 1 张","距离 +2。若出牌前距离小于 3，额外抽 1 张牌。",bonus:g=>g.Distance<3),
+            new Tactic("贴身短射",1,$"伤害 {2*u}\n近身时为 {5*u}",$"对一名敌人造成 {2*u} 点伤害，距离小于 3 时改为 {5*u} 点。",bonus:g=>g.Distance<3),
+            new Tactic("百步穿杨",2,$"距离 ×{2*u} 伤害\n距离 −3",$"至少需要 3 点距离。对一名敌人造成当前距离 {2*u} 倍的伤害，攻击后距离 −3。",bonus:g=>g.Distance>=3),
+            new Tactic("追风",1,"本回合增距\n抽 1 张","本回合每次增加距离时抽 1 张牌，最多抽 3 张。重复打出不叠加。"),
+            new Tactic("藏锋",0,$"消耗 {2*u} 防御\n抽 2 张牌",$"消耗 {2*u} 点防御，抽 2 张牌。防御不足时无法打出。"),
+            new Tactic("掩护突击",1,$"伤害 {2*u}\n有盾兵为 {4*u}",$"对目标造成 {2*u} 点伤害。若我方场上有盾兵，改为 {4*u} 点。刚召唤的盾兵也生效。",bonus:g=>g.ShieldCount>0),
+            new Tactic("重整盾阵",1,"取回防御\n再抽 1 张","从弃牌堆取回一张「防御」，再抽 1 张牌。没有「防御」也可抽牌。",bonus:g=>g.Discard.Contains(Card.ShieldGuard)),
+            new Tactic("以守为攻",2,"防御转伤害\n保留防御","对目标造成等同当前防御的固定伤害，不消耗防御。敌方防御可抵扣。"),
+            new Tactic("同袍之义",1,"盾兵阵亡时\n士气 +2","本场战斗每阵亡一队我方盾兵，士气 +2。替换队伍不触发。可叠加。",exhaust:true),
+            new Tactic("万夫莫开",2,$"每队回合初\n额外防御 +{2*u}",$"本场战斗从下回合起，每回合开始时每队我方盾兵额外提供 {2*u} 点防御，合计每队 {3*u} 点。含额外回合，不受阵势影响。",exhaust:true),
+            new Tactic("诱敌",0,"距离 −2\n粮草 +1","消耗 2 点距离，获得 1 粮草。本场战斗消失。",exhaust:true),
+            new Tactic("游击",1,$"防御 +{2*u}\n距离 +1",$"获得 {2*u} 点防御，受阵势影响。距离 +1。"),
+            new Tactic("连珠箭",1,$"伤害 {2*u} ×2\n每箭距离 −1",$"向同一名敌人连续射两箭，每箭造成 {2*u} 点伤害，命中后距离 −1，最低为 0。目标阵亡后停射。"),
+            new Tactic("回身箭",1,$"伤害 {2*u}\n减距后为 {5*u}",$"对一名敌人造成 {2*u} 点伤害。若本回合已减少过距离，改为 {5*u} 点。",bonus:g=>g.LostDistance),
+            new Tactic("侧移",0,"奇增偶减\n抽 1 张","距离为奇数时 +1，偶数时 −1，最低为 0。随后抽 1 张牌。"),
+            new Tactic("埋伏",1,"下回合初\n距离 +3","下个玩家回合开始时距离 +3，包含额外回合。可叠加。"),
+            new Tactic("以退为进",1,$"本回合增距\n每点防御 +{u}",$"本回合每增加 1 点距离，获得 {u} 点防御。可叠加，不受阵势影响。"),
+            new Tactic("乘胜追击",1,$"本回合减距\n每点追击 {u}",$"本回合每减少 1 点距离，对随机一名存活敌人造成 {u} 点固定伤害。可叠加。"),
+            new Tactic("满弓",1,"距离 −2\n下次攻击 ×2","消耗 2 点距离。下一张攻击牌伤害翻倍，可以留到下回合。重复打出不叠加。"),
+            new Tactic("抛射",2,"全敌距离伤害\n距离清零",$"对所有敌人各造成当前距离 ×{u} 的伤害。结算后距离清零。"),
+            new Tactic("破甲箭",2,$"伤害 {4*u}\n远程穿甲 {8*u}",$"造成 {4*u} 点伤害。距离至少为 6 时改为 {8*u} 点，并无视目标防御。",bonus:g=>g.Distance>=6),
+            new Tactic("绝地反击",1,$"伤害 {7*u}\n距离 +3",$"仅距离为 0 时可打出。对一名敌人造成 {7*u} 点伤害，随后距离 +3。",bonus:g=>g.Distance==0),
+            new Tactic("伏射",1,$"距离 ×{u}\n防御",$"获得当前距离 ×{u} 的防御，受阵势影响。距离不变。"),
+            new Tactic("整备箭囊",1,"取回 2 攻击\n距离 −2","随机取回弃牌堆中至多 2 张攻击牌，然后距离 −2。至少需要 2 点距离。"),
+            new Tactic("势如破竹",2,$"伤害 {u}×3\n每张连击＋1",$"对同一目标连击 3 次，每次造成 {u} 点伤害。本回合在此牌之前，每打出一张连击牌就多斩一剑。",bonus:g=>g.ComboPlayedThisTurn),
+            new Tactic("飞将",2,"每回合首攻\n保留距离","本场战斗每回合第一张攻击牌不消耗距离。连珠箭两箭均生效，百步穿杨仍需至少 3 点距离。",exhaust:true),
+            new Tactic("神射",2,"最佳射程\n扩至 2 至 6","本场战斗最佳射程由 3 至 5 扩大到 2 至 6。影响箭雨、狙杀和箭无虚发。",exhaust:true),
+            new Tactic("风驰电掣",2,"每回合首增距\n粮草 +1","本场战斗每回合第一次增加距离时获得 1 粮草。一次增加多点距离也只获得 1 粮草。",exhaust:true),
+            new Tactic("箭无虚发",2,"首次进入射程\n抽 2 张牌","本场战斗每回合首次从最佳射程外移入射程时抽 2 张牌。增距或减距均可触发。",exhaust:true),
+            new Tactic("辕门射戟",3,$"距离 ×{6*u} 伤害\n距离清零",$"可越过中军和路障，任选一名敌人，造成当前距离 {6*u} 倍的伤害，随后消耗全部距离。",exhaust:true),
+            new Tactic("格挡反击",1,$"防御 +{3*u}\n全挡反击 {2*u}",$"获得 {3*u} 点防御，受阵势加成。本回合每次完全格挡，对攻击者反击一次，基础伤害 {2*u}，受士气影响。可叠加。"),
+            new Tactic("借力打力",1,"完全格挡\n反弹一半","本回合完全格挡时，将该击伤害的一半反弹给攻击者。每击单独向下取整，不受士气影响，不叠加。"),
+            new Tactic("后发制人",2,"完全格挡\n士气 +1","本场战斗每次完全格挡后，士气 +1，持续到战斗结束。可叠加。",exhaust:true),
+            new Tactic("侵略如火",2,$"每耗 1 距离\n本回合伤害 +{u}",$"本场战斗每消耗 1 点距离，本回合攻击牌伤害 +{u}。逐箭生效，回合结束时加成清零。重复打出不叠加。",exhaust:true),
+            new Tactic("引弓",0,"距离 +1","距离增加 1。",exhaust:true,bonus:g=>g.WindBonus(1)>0),
+            new Tactic("且战且退",1,$"伤害 {2*u}\n近身距离 +2",$"对一名敌人造成 {2*u} 点伤害。距离不足 3 时，命中后距离 +2。",bonus:g=>g.Distance<3),
+            new Tactic("校准",1,"距离调至 4\n抽 1 张","将距离重置为 4，抽 1 张牌。重置不算增加或消耗距离。"),
+            new Tactic("弃守",0,$"清空防御\n每 {2*u} 防换 1 距",$"清空自身防御，每失去 {2*u} 点防御获得 1 点距离。不足 {2*u} 点的部分舍去。",exhaust:true),
+            new Tactic("破风",1,"消耗 1 距离\n抽 2 张","消耗 1 点距离，抽 2 张牌。至少需要 1 点距离。"),
+            new Tactic("游弋",1,"本回合减距\n抽 1 张限 3 次","本回合每次减少距离抽 1 张牌，一次减少多点也只抽 1 张。重复打出共用 3 张上限。"),
+            new Tactic("其疾如风",2,"每回合首增距\n额外 +2","本场战斗每回合首次增加距离时，额外增加 2 点距离。重复打出不叠加。",exhaust:true),
+            new Tactic("万箭齐发",3,$"每距 1 箭\n随机伤害 {3*u}",$"至少需要 1 点距离。按出牌时的距离逐箭射击，每箭随机对一名存活敌人造成 {3*u} 点伤害，随后消耗 1 点距离。可命中受保护的主将。"),
+            new Tactic("以远制近",2,$"距离 ×{2*u} 防御\n距离 −2",$"获得当前距离 {2*u} 倍的防御，受阵势加成。随后距离 −2，最低为 0。"),
+            new Tactic("箭势如虹",1,$"本回合每攻击\n后续伤害 +{u}",$"本回合此后每打出一张攻击牌，后续攻击牌伤害 +{u}，逐张累积。多段攻击只计一张。重复打出不叠加。"),
+            new Tactic("围猎",2,$"全体伤害 {3*u}\n击杀距离 +2",$"对所有存活敌人造成 {3*u} 点伤害。结算后，每击杀一名敌人，距离增加 2。"),
+            new Tactic("蓄势待发",1,"每留 2 距离\n下回合粮草 +1","本回合结束时，每保留 2 点距离，下回合额外获得 1 粮草，最多 3 粮草。包括额外回合，重复打出共用上限。"),
+            new Tactic("见招拆招",1,$"防御 +{3*u}\n全挡下轮抽牌",$"获得 {3*u} 点防御，受阵势加成。本回合每完全格挡一击，下回合多抽 1 张牌，合计最多 2 张。重复打出只增加防御。"),
+            new Tactic("震慑",1,"完全格挡\n敌下轮力竭","本回合完全格挡时，使攻击者下回合力竭，伤害减半。同一敌人只触发一次。"),
+            new Tactic("增援",2,$"召唤两队\n{3*u} 血盾兵",$"召唤两队各 {3*u} 血的盾兵。满员时依次替换最早的队伍。每队下回合起回合初提供 {u} 点防御。"),
+            new Tactic("盾墙冲撞",2,$"每队盾兵\n全敌伤害 {2*u}",$"每队盾兵对所有敌人各造成 {2*u} 点基础伤害，受士气影响。刚召唤的盾兵也能出击。"),
+            new Tactic("卸甲",0,$"消耗 {3*u} 防御\n粮草 +1",$"消耗 {3*u} 点防御，获得 1 点粮草。防御不足时无法打出。"),
+            new Tactic("破阵",1,"消耗全防\n半数伤害全敌",$"消耗全部防御，对所有敌人造成消耗量一半的固定伤害，向下取整。至少需要 {2*u} 点防御。"),
+            new Tactic("苦肉计",0,$"失去 {u} 生命\n抽 2 张牌",$"自身失去 {u} 点生命，抽 2 张牌。"),
+            new Tactic("燃血",0,$"失去 {2*u} 生命\n下张牌免费",$"自身失去 {2*u} 点生命。本回合下一张打出的牌消耗 0 粮草。"),
+            new Tactic("以血筑墙",0,$"失去 {u} 生命\n防御 +{5*u}",$"自身失去 {u} 点生命，随后获得 {5*u} 点防御，受阵势加成。"),
+            BackToWaterInfo(u,hp),
+            new Tactic("浴血奋战",2,"每次失血\n士气 +1","本场战斗中，自身每次失去生命，士气 +1。一次失去多点只触发一次。可叠加。",exhaust:true),
+            new Tactic("血肉长城",1,"每失去 1 血\n防御 +2","本场战斗中，自身每失去 1 点生命，获得 2 点防御。不受阵势影响，可叠加。",exhaust:true),
+            new Tactic("向死而生",2,"已损生命\n转为伤害","对一名敌人造成等同于自身已损失生命的固定伤害。",exhaust:true),
+            DesperateCounterInfo(u,hp),
+            new Tactic("不屈",1,"首次阵亡\n复活至 1 血","本战首次阵亡时复活至 1 生命，免疫本回合剩余伤害。主动失血也能触发。",exhaust:true),
+            StandFirmInfo(u,hp),
+            new Tactic("腾挪",0,"距离 +1\n抽 1 张","距离增加 1，抽 1 张牌。",exhaust:true),
+            new Tactic("轻装",0,"弃 1 张\n抽 2 张","选择 1 张其他手牌弃掉，再抽 2 张牌。",exhaust:true),
+            new Tactic("试射",1,$"伤害 {2*u}\n抽 1 张",$"对一名敌人造成 {2*u} 点伤害，抽 1 张牌。"),
+            new Tactic("折返",1,"抽 1 张\n增减距抽 3 张","抽 1 张牌。若本回合既增加过距离又减少过距离，改为抽 3 张牌。",bonus:g=>g.MovedBothWays),
+            new Tactic("伺机",0,"抽 1 张\n贴身多抽 1 张","抽 1 张牌。距离为 0 时额外抽 1 张牌。",exhaust:true,bonus:g=>g.Distance==0),
+            new Tactic("探路",1,"查看顶牌 3 张\n取 2 弃余","查看抽牌堆顶 3 张牌，选择 2 张加入手牌，其余弃掉。牌或手牌空位不足时尽量取。查看后必须确认。"),
+            new Tactic("疾步",1,"距离 +2\n抽 1 弃 1","距离增加 2，抽 1 张牌，随后选择 1 张手牌弃掉。查看新牌后必须确认。"),
+            new Tactic("行云流水",2,"每回合增减距\n抽 2 张","本场战斗每回合首次既增加过距离又减少过距离时，抽 2 张牌。先后不限，重复打出不叠加。",exhaust:true),
+            new Tactic("箭如流星",1,"本回合攻击\n抽 1 张限 3 次","本回合此后每打出一张攻击牌，抽 1 张牌。多段攻击计一次，重复打出共用 3 张上限。"),
+            new Tactic("进退自如",1,"距离 ±2\n抽 2 张","选择距离增加 2 或减少 2，最低为 0。随后抽 2 张牌。"),
+            new Tactic("动如脱兔",0,"贴身距离 +3\n抽 2 张","仅距离为 0 时可用。距离增加 3，抽 2 张牌。",exhaust:true),
+            new Tactic("引而不发",1,"弃几抽几\n每弃 2 距离 +1","选择任意数量的其他手牌弃掉，抽取等量的牌。每弃掉 2 张牌，距离增加 1。"),
+            new Tactic("百发百中",2,"每回合首杀\n抽 2 粮草 +1","本场战斗每回合首次击杀敌人时，抽 2 张牌并获得 1 粮草。重复打出不叠加。",exhaust:true),
+            new Tactic("箭囊充盈",1,"抽牌堆随机取\n2 张攻击牌","从抽牌堆随机取出 2 张攻击牌加入手牌。攻击牌或空位不足时尽量取。"),
+            new Tactic("飞燕",0,$"伤害{u}×2",$"对同一目标连续攻击两次，每剑造成 {u} 点伤害。",exhaust:true),
+            new Tactic("流星赶月",1,$"伤害{u}×2\n连击后抽1",$"对同一目标连击两次，每剑造成 {u} 点伤害。若本回合已打出过连击牌，再抽 1 张牌。",bonus:g=>g.ComboPlayedThisTurn),
+            new Tactic("行云流水",0,"两张连击后\n抽2张","本回合已打出至少两张连击牌时，抽 2 张牌。",exhaust:true,bonus:g=>g.CombosThisTurn>=2),
+            new Tactic("其疾如风",1,"抽2张\n连击减费","抽 2 张牌。其中的连击牌本回合少花 1 粮草。",exhaust:true),
+            new Tactic("剑鸣",1,"每3张连击\n抽1张","本战从现在起，每打出 3 张连击牌就抽 1 张牌。跨回合累计。",exhaust:true),
+            new Tactic("剑落星沉",2,$"每命中10剑\n追加{10*u}伤害",$"本战从现在起，每累计命中 10 剑，对该目标追加 {10*u} 点固定伤害。跨回合累计。",exhaust:true),
+            new Tactic("养剑",1,"剑意＋3",$"获得 3 层剑意。每层使下一张攻击牌的第一剑伤害＋{u}，跨回合保留。"),
+            new Tactic("剑隐于鞘",1,$"防御＋{2*u}\n剑意＋2",$"获得 {2*u} 点防御和 2 层剑意。每层剑意使下一张攻击牌的第一剑伤害＋{u}。"),
+            new Tactic("凝神",0,"弃1张\n剑意＋2","选择一张其他手牌弃掉，获得 2 层剑意。"),
+            new Tactic("长虹贯日",2,$"伤害{6*u}\n无视防御",$"造成 {6*u} 点伤害，无视目标的防御，保留其防御值。"),
+            new Tactic("一剑封喉",2,$"伤害{4*u}\n剑意翻倍",$"造成 {4*u} 点伤害。每层剑意额外增加 {2*u} 点伤害，随后清空剑意。",bonus:g=>g.SwordIntent>0),
+            new Tactic("一剑开天",3,$"伤害{8*u}\n三倍剑意",$"造成 {8*u} 点伤害。每层剑意额外增加 {3*u} 点伤害，随后清空剑意。",exhaust:true,bonus:g=>g.SwordIntent>0),
+            new Tactic("踏雪无痕",1,"闪避＋1","获得 1 层闪避。每层避开一次来袭，连击逐段计算。敌方行动结束后失效。"),
+            new Tactic("燕子回身",1,$"伤害{2*u}\n防御后闪避",$"造成 {2*u} 点伤害。本回合已打出过防御牌时，获得 1 层闪避。",bonus:g=>g.DefendedThisTurn),
+            new Tactic("移形换影",0,$"防御−{2*u}\n闪避＋1",$"消耗 {2*u} 点防御，获得 1 层闪避。防御不足时无法打出。"),
+            new Tactic("凌波微步",2,"闪避＋2\n抽1张","获得 2 层闪避，抽 1 张牌。"),
+            new Tactic("逍遥游",1,"每次闪避\n下回合多抽1","本场战斗每成功闪避一次，下回合多抽 1 张牌。",exhaust:true),
+            new Tactic("千里不留行",2,"闪避全攻击\n下回合粮＋1","闪避本回合所有对自身的攻击，下回合粮草＋1。",exhaust:true),
+            new Tactic("回锋",1,$"伤害{2*u}\n攻击牌置顶",$"造成 {2*u} 点伤害。随机将弃牌堆一张攻击牌放至抽牌堆顶。",bonus:g=>g.DiscardAttacks>0),
+            new Tactic("飞剑",0,$"伤害{2*u}\n放回牌底",$"造成 {2*u} 点伤害，随后将此牌放回抽牌堆底。"),
+            new Tactic("剑引",1,"随机取2张\n连击牌","从抽牌堆随机选取至多 2 张连击牌加入手牌。手牌满时停止。"),
+            new Tactic("燕去燕归",1,"取回上次攻击\n本回合免费","将本回合上一张打出的攻击牌从弃牌堆取回，该牌本回合免费。",exhaust:true,bonus:g=>g.CanReturnAttack),
+            new Tactic("以气御剑",1,"弃牌入手\n本回合减费","本场战斗中，从弃牌堆直接加入手牌的牌当回合少花 1 粮草。",exhaust:true),
+            new Tactic("万剑归宗",3,$"每张弃置攻击\n随机伤害{2*u}",$"弃牌堆每有一张攻击牌，便对随机存活敌人出剑一次，每剑造成 {2*u} 点伤害。",exhaust:true),
+            new Tactic("寻隙",0,"破绽1轮","给予目标 1 轮破绽，使其受到的伤害增加 50%。",exhaust:true),
+            new Tactic("穿心",1,$"伤害{2*u}\n破绽时为{4*u}",$"造成 {2*u} 点伤害。目标已有破绽时，基础伤害改为 {4*u}，仍受破绽加成。"),
+            new Tactic("绝影",1,$"伤害{3*u}\n任意敌人",$"可越过前排攻击任意一名敌人，造成 {3*u} 点伤害。"),
+            new Tactic("见血封喉",2,$"伤害{5*u}\n击杀返2粮",$"造成 {5*u} 点伤害。若击杀目标，返还 2 粮草。"),
+            new Tactic("拂衣去",0,"击杀后抽2\n闪避＋1","本回合已击杀敌人时，抽 2 张牌并获得 1 层闪避。",exhaust:true,bonus:g=>g.KilledThisTurn),
+            new Tactic("十步杀一人",2,$"任意敌人{8*u}\n击杀免费回手",$"攻击任意敌人，造成 {8*u} 点伤害。击杀后此牌返回手牌，本回合免费。"),
+            new Tactic("清风徐来",0,"抽1张\n无攻击抽2","抽 1 张牌。打出时若手中没有攻击牌，改为抽 2 张牌。",exhaust:true,bonus:g=>g.NoAttacksInHand),
+            new Tactic("剑胆",1,"士气＋2\n半血以下＋4","本回合士气＋2。若自身生命低于上限的一半，改为＋4。",bonus:g=>g.Health*2<g.HealthLimit),
+            new Tactic("收剑入鞘",0,$"防御＋{u}\n连击后抽1",$"获得 {u} 点防御。本回合已打出过连击牌时，抽 1 张牌。",bonus:g=>g.ComboPlayedThisTurn),
+            new Tactic("独酌",1,"弃光手牌\n多抽1张","弃掉其余所有手牌，再抽取比弃掉数量多 1 张的牌。"),
+            new Tactic("青莲剑歌",2,$"伤害{u}×4\n击杀转移",$"连击 4 次，每剑造成 {u} 点伤害。击杀后剩余剑数自动转向下一名可攻击的敌人。"),
+            new Tactic("人剑合一",2,"每回合首攻\n少花1粮","本场战斗每回合第一张攻击牌少花 1 粮草，最低为 0。",exhaust:true),
+            new Tactic("扬鞭",0,"距离＋1","距离增加1。",exhaust:true,bonus:g=>g.WindBonus(1)>0),
+            new Tactic("星夜兼程",1,"距离＋2\n下回合少抽1","距离增加2，下回合少抽1张牌。"),
+            new Tactic("养精蓄锐",1,$"防御＋{3*u}\n不冲锋增距",$"获得{3*u}防御。若本回合未冲锋，下回合开始时距离＋2。"),
+            new Tactic("宝马良驹",2,"每回合初\n距离＋1","本战从下回合起，每回合开始时距离＋1。",exhaust:true),
+            new Tactic("蓄势待击",1,"取冲锋牌\n本回合减1","从抽牌堆顶向下取首张冲锋牌，没有则取最近弃掉的冲锋牌。本回合少花1粮草。"),
+            new Tactic("千里奔袭",3,$"冲锋×{5*u}\n距10再加{15*u}",$"冲锋，造成距离×{5*u}伤害。距离至少10时，基础伤害再加{15*u}。",exhaust:true,bonus:g=>g.Distance>=10),
+            new Tactic("募骑",0,"召唤1队\n普通骑兵","召唤一队普通骑兵。满员时替换最早一队。",exhaust:true),
+            new Tactic("披甲",1,$"全骑兵生命\n及上限＋{u}",$"所有骑兵队当前生命与生命上限各＋{u}。"),
+            new Tactic("整军",1,$"每队回复{2*u}\n每队防御＋{u}",$"每队骑兵恢复{2*u}点生命。每有一队骑兵，获得{u}防御，阵势只计算一次。"),
+            new Tactic("精兵强将",1,$"骑兵每击\n伤害＋{u}",$"本战所有骑兵队每击伤害＋{u}，包括后续召唤的骑兵。可叠加。",exhaust:true),
+            new Tactic("骁骑突袭",1,"召唤1队\n立即攻击2次","召唤一队普通骑兵，该队立即攻击目标两次。满员时替换最早一队。"),
+            new Tactic("铁骑洪流",3,"满编虎豹骑\n全军齐攻","补满空位，所有普通骑兵升级为虎豹骑。每队立即攻击指定目标一次。",exhaust:true),
+            new Tactic("勒马",0,"冲锋后使用\n距离＋2","本回合冲锋过才能使用。距离＋2。",exhaust:true,bonus:g=>g.ChargedThisTurn),
+            new Tactic("燕回枪",1,$"伤害{3*u}\n冲后抽1距1",$"造成{3*u}点伤害。本回合冲锋过则距离＋1，抽1张牌。",bonus:g=>g.ChargedThisTurn),
+            new Tactic("轻骑冲锋",1,$"冲锋×{2*u}\n距离清零",$"冲锋，造成距离×{2*u}伤害。"),
+            new Tactic("回马再战",1,"取回冲锋牌\n本回合免费","从弃牌堆取回最近一张冲锋牌，本回合免费。",exhaust:true),
+            new Tactic("卷土重来",2,"首次冲锋\n耗距后＋2","本战每回合首次消耗距离的冲锋结算后，距离＋2。",exhaust:true),
+            new Tactic("七进七出",2,$"冲锋抽1防{2*u}\n第2次回2粮",$"本战每次冲锋抽1张牌，获得{2*u}防御。每回合第二次冲锋再获2粮草。",exhaust:true),
+            new Tactic("飞石",0,$"距离−1\n伤害{3*u}",$"消耗1距离，造成{3*u}点伤害。"),
+            new Tactic("佯退",1,"距离＋1\n力竭1轮","距离＋1，使目标力竭1轮。"),
+            new Tactic("走马射敌",1,$"消耗至多3距\n每点伤害{2*u}",$"消耗至多3距离，每点对目标造成{2*u}点伤害，分次结算。"),
+            new Tactic("袭扰",1,$"每次增距\n随机固定伤{2*u}",$"本战每次增距，对随机可攻击敌人造成{2*u}点固定伤害。可叠加。",exhaust:true),
+            new Tactic("迂回穿插",1,$"非冲锋耗距\n随机固定伤{3*u}",$"本战非冲锋耗距时，对随机可攻击敌人造成{3*u}点固定伤害。",exhaust:true),
+            new Tactic("来去如风",2,"每3次机动\n抽1粮＋1","本战每累计机动3次，抽1张牌、获得1粮草。跨回合累计，每回合至多触发3次。",exhaust:true),
+            new Tactic("破甲枪",1,$"先破{5*u}防\n伤害{3*u}",$"先移除目标至多{5*u}防御，再造成{3*u}点伤害。"),
+            new Tactic("踏阵",1,$"伤害{3*u}\n击杀增距2",$"造成{3*u}点伤害。击杀目标时距离＋2。"),
+            new Tactic("乘胜",0,"击杀后抽2\n粮草＋1","本回合击杀过敌人才能使用。抽2张牌，获得1粮草。",exhaust:true,bonus:g=>g.KilledThisTurn),
+            new Tactic("摧锋陷阵",1,"每回合首杀\n增距2粮＋1","本战每回合首次击杀敌人时，距离＋2，获得1粮草。",exhaust:true),
+            new Tactic("横扫千军",2,$"冲锋×{2*u}\n全体前排",$"冲锋，对所有存活的敌方前排各造成距离×{2*u}伤害。"),
+            new Tactic("长驱直入",2,"冲锋击杀\n溢伤转移","本战主将冲锋击杀时，剩余伤害依次转向存活的中军、左翼、右翼和主将，逐一扣防。",exhaust:true),
+            new Tactic("独闯敌阵",1,$"伤害{3*u}\n孤骑伤害{6*u}",$"造成{3*u}点伤害，孤骑时改为{6*u}点。",bonus:g=>g.Lone),
+            new Tactic("单骑护身",1,$"防御＋{2*u}\n孤骑防御{5*u}",$"获得{2*u}防御，孤骑时改为{5*u}防御。",bonus:g=>g.Lone),
+            new Tactic("遣散部众",0,"遣散骑兵\n每队抽1粮1","遣散所有骑兵队，每队抽1张牌、获得1粮草。",exhaust:true),
+            new Tactic("单骑当关",1,$"孤骑首击\n伤害＋{3*u}",$"本战孤骑时，主将每张攻击牌的首击伤害＋{3*u}。可叠加。",exhaust:true),
+            new Tactic("人马合一",2,"回合初孤骑\n抽1增距1","本战从下回合起，回合开始时若为孤骑，多抽1张牌，距离＋1。",exhaust:true),
+            new Tactic("万军取首",2,$"孤骑冲锋\n{8*u}＋距离×{3*u}",$"仅孤骑可用。向任意敌人冲锋，造成{8*u}＋距离×{3*u}伤害。",exhaust:true,bonus:g=>g.Lone),
+            new Tactic("溃兵",0,"无法打出\n士气 −1","无法打出。在手时士气 −1，离手即恢复。战后保留，可在营地移除。",unplayable:true),
+            new Tactic("梦魇",0,"无法打出\n抽到失去3血","无法打出。每次抽到时失去 3 点生命。战后保留，可在营地移除。",unplayable:true),
+            new Tactic("众志成城",1,"防御＋30\n阵势＋2","获得 30 点防御，受阵势加成。随后本场战斗阵势 +2。",exhaust:true),
+            new Tactic("张弓",1,"弓力 +3",$"获得 3 点弓力。每点弓力使下张单体攻击首击伤害 +{u}，跨回合保留。满弦时首击无视防御。"),
+            new Tactic("搭箭",0,"弓力 +1\n抽 1 张","获得 1 点弓力，抽 1 张牌。",exhaust:true),
+            new Tactic("凝息",1,$"弓力 +2\n防御 +{2*u}",$"获得 2 点弓力和 {2*u} 点防御，防御受阵势加成。"),
+            new Tactic("后撤蓄力",1,"距离 +1\n弓力 +2","距离增加 1，获得 2 点弓力。"),
+            new Tactic("屏息",1,"弓力 +2\n未攻再加 2","获得 2 点弓力。回合结束时，若本回合没有打出攻击牌，再获得 2 点弓力。",bonus:g=>!g.attackedThisTurn),
+            new Tactic("引弦",0,"消耗 1 距离\n弓力 +3","消耗 1 点距离，获得 3 点弓力。至少需要 1 点距离。",exhaust:true),
+            new Tactic("虚发",1,$"伤害 {2*u}\n保留弓力",$"对一名敌人造成 {2*u} 点伤害。本箭不获得弓力或满弦加成，保留全部弓力。"),
+            new Tactic("弓如满月",2,"弓力 +6","获得 6 点弓力。达到弓力上限时进入满弦。",bonus:g=>!g.AtFullTension && g.PowerAfterGain(6)==g.BowLimit),
+            new Tactic("养精蓄锐",1,"回合结束\n每粮弓力 +3","本回合结束时，每剩余 1 粮草获得 3 点弓力。"),
+            new Tactic("蓄而待发",2,"每回合初\n弓力 +2","本战从下回合起，每回合开始时获得 2 点弓力。重复打出不叠加。",exhaust:true),
+            new Tactic("静若处子",1,"未攻弓力 +5\n下轮多抽 2","回合结束时，若本回合没有打出攻击牌，获得 5 点弓力，下回合多抽 2 张牌。",bonus:g=>!g.attackedThisTurn),
+            new Tactic("百石强弓",2,"本战弓力\n上限 +5","本场战斗弓力上限增加 5，可叠加。达到新上限才算满弦。",exhaust:true),
+            new Tactic("穿云箭",2,$"伤害 {3*u}\n弓力加倍",$"对一名敌人造成 {3*u} 点伤害。每点弓力额外造成 {2*u} 点伤害。",bonus:g=>g.BowPower>0),
+            new Tactic("一箭双雕",2,$"伤害 {3*u}\n再中一敌",$"对一名敌人造成 {3*u} 点伤害，另随机对一名存活敌人造成相同的格挡前伤害。弓力只结算一次。"),
+            new Tactic("松弦",0,"清空弓力\n每 2 抽 1","消耗全部弓力，每消耗 2 点抽 1 张牌。",exhaust:true,bonus:g=>g.BowPower>=2),
+            new Tactic("待机而动",1,$"防御\n弓力 ×{u}",$"每点弓力获得 {u} 点防御，受阵势加成。不消耗弓力。"),
+            new Tactic("伺隙而射",1,$"伤害 {3*u}\n击杀返弓力",$"对一名敌人造成 {3*u} 点伤害。若本箭击杀敌人，返还本次消耗的弓力。"),
+            new Tactic("力挽雕弓",2,"本战获得\n弓力翻倍","本场战斗获得的弓力翻倍，返还的弓力除外。重复打出不叠加。",exhaust:true),
+            new Tactic("一箭穿心",3,$"弓力 ×{3*u}\n无视防御",$"消耗全部弓力，对一名敌人造成弓力 ×{3*u} 点伤害，无视防御。"),
+            new Tactic("箭在弦上",2,"每回合首攻\n弓力耗一半","本场战斗每回合第一张攻击牌若消耗弓力，只消耗一半，向上取整。明确消耗全部弓力的牌除外。",exhaust:true),
+            new Tactic("后羿射日",3,$"满弦全敌\n弓力 ×{2*u}",$"仅满弦时可用。消耗全部弓力，对所有敌人造成弓力 ×{2*u} 点伤害，无视防御。",bonus:g=>g.AtFullTension)
+            };
+        }
+        internal static readonly Tactic LegacyShieldSummon = new Tactic("盾兵召唤",1,"召唤 3 血\n回合初攻 2","召唤一队 3 血盾兵，替我方主将承伤。下回合起每回合开始攻击一次，基础伤害 2，与距离无关。满员替换最早一队。");
+        static readonly Tactic LegacyElite = new Tactic("天下骁锐",1,"虎豹骑各\n攻击两次","场上所有虎豹骑立即各攻击两次。");
+        static readonly Tactic TopFirstDrum = new Tactic("一鼓作气",1,"全军士气 +1\n续鼓","本回合我方全军士气 +1，再而衰放到抽牌堆顶。",true);
+        static readonly Tactic TopSecondDrum = new Tactic("再而衰",1,"己 +1 敌 −2\n全体 · 续鼓","本回合我方全军士气 +1，全体敌军士气 −2。三而竭放到抽牌堆顶。",true);
+        static readonly Tactic LegacySecondDrum = new Tactic("再而衰",1,"己 +1 敌 −2\n续鼓","本回合士气己方 +1、目标 −2，加入三而竭。",true);
+        static bool AllRidersStrikeTwice(string version) => HasSingleArmyDrums(version) || version=="SC31S" || Campaign.HasAllRiders(version);
+        static bool SingleTargetDrum(string version) => !HasSingleArmyDrums(version) && !Campaign.HasArmyDrums(version);
+        internal static Tactic CardInfo(Card card,string version) =>
+            card==Card.SecondDrum && SingleTargetDrum(version) ? LegacySecondDrum :
+            card==Card.FirstDrum && LegacyDrumOrder(version) ? TopFirstDrum :
+            card==Card.SecondDrum && LegacyDrumOrder(version) ? TopSecondDrum :
+            card==Card.Elite && !AllRidersStrikeTwice(version) ? LegacyElite : (ExpandedStats(version) ? Cards : legacyCards)[(int)card];
+
+        public const int OriginalKitCount=4;
+        public static readonly string[] KitNames = { "军粮", "金疮药", "烟幕", "抛砖引玉",
+            "锦上添花", "破釜沉舟", "刻舟求剑", "以逸待劳", "声东击西" };
+        public static readonly string[] KitEffects = { "粮草 +1", $"恢复 {MedicineUnits*Unit} 生命", "距离 +1", "弃 1 张手牌，抽 3 张牌",
+            "随机获得 2 个其他锦囊", "抽 3 张，粮草 +3，本回合士气 +3，下回合粮草 −1",
+            "本回合结束时保留手牌", "本回合阵势 +5", "本回合可越过中军攻击主将" };
+        internal static string KitEffect(Kit kit,string version) =>
+            kit==Kit.Medicine && !ExpandedStats(version) ? "恢复 3 生命" : KitEffects[(int)kit];
+        public static string KitDescription(Kit kit,string version=Version) => KitNames[(int)kit]+"  ·  "+KitEffect(kit,version);
         public const string FormationLabel = "阵势";
-        public static readonly string[] TreasureNames = { "将印  ·  "+FormationLabel+" +1", "强弓  ·  士气 +1", "马鞍  ·  每回合开始获得 1 点基础防御" };
-        public static bool IsAttack(Card card) => card==Card.Strike || card==Card.Counter ||
-            card==Card.Charge || card==Card.Elite || card==Card.MassCharge;
-        public static bool NeedsTarget(Card card) => IsAttack(card) || card==Card.Doubt || card==Card.SecondDrum;
+        public const int OriginalTreasureCount=3;
+        public static readonly string[] TreasureTitles = { "将印", "强弓", "马鞍", "辎重车", "六韬", "五色令旗", "羽扇",
+            "先锋鼓", "八阵图", "铁蒺藜", "护心镜", "黑鸦哨", "冠军侯印", "御赐金令", "万民伞", "神机营", "哥舒军刀",
+            "鹰眼", "雁翎箭", "轻羽靴", "玄铁弓", "箭囊",
+            "赤兔马", "重装马铠", "虎符", "回马缰", "蒙古短弓", "破军枪", "的卢", "乌骓马", "赵氏兵符",
+            "龙筋弦", "铁胎弓", "扳指", "鹰羽箭", "虎筋弓", "养由基之弓" };
+        public static readonly string[] TreasureEffects=BuildTreasureEffects(Unit);
+        static readonly string[] legacyTreasureEffects=BuildTreasureEffects(1);
+        internal static string TreasureEffect(Treasure item,string version) =>
+            (ExpandedStats(version) ? TreasureEffects : legacyTreasureEffects)[(int)item];
+        static string[] BuildTreasureEffects(int u) => new string[] { FormationLabel+" +1", "士气 +1", "每回合开始时距离 +1",
+            "首回合粮草 +2", "首回合多抽 2 张牌", "每回合第 5 张牌免费", "诸葛亮所赠，暂无战斗效果",
+            "首回合士气 +1", "首回合阵势 +1", $"首回合结束时防御 +{5*u}", "每战免疫首次破防伤害", "半血时黑骑奇袭，每战一次", "每战首次冲锋保留距离，抽 1 张牌",
+            "首轮粮草、抽牌各 +2，首牌免费", "开战时召唤一队骑兵", "第三轮全军齐射，敌军力竭", $"每战首次击破敌方前排，粮草 +1，防御 +{2*u}",
+            "每战开场距离额外 +2", $"距离至少 6 时攻击伤害 +{2*u}", "每回合首次降至 0 距离时距离 +2",
+            $"距离为 5 时攻击伤害 +{3*u}", "每回合首次增距抽 1 张",
+            "每战首次增距额外＋3", $"新召唤的骑兵生命及上限＋{u}", "每战首队召唤的普通骑兵升为虎豹骑",
+            "每战首次冲锋回手减1费，消失牌除外", $"每回合首次主动耗距，随机固定伤害{4*u}",
+            "每回合首次击杀抽1张", $"回合初孤骑时防御＋{2*u}", "每战首次受伤至半血时距离＋3，下回合粮草＋2",
+            "每战首次受伤至半血或以下，获得 50 点固定防御并抽 2 张牌",
+            "弓力上限 +5", "每场战斗开始时获得 3 点弓力", "每回合首次获得弓力时额外 +1",
+            "单次消耗至少 5 点弓力后抽 2 张牌", "回合结束时若本回合未打出攻击牌，弓力 +2", "满弦攻击伤害翻倍" };
+        internal static bool IsCavalryTreasure(Treasure item) => item>=Treasure.RedHare && item<=Treasure.Wuzhui;
+        internal static bool IsCavalrySchool(Card card) => card>=Card.Whip && card<=Card.Decapitate;
+        internal static bool IsPowerTreasure(Treasure item) => item>=Treasure.DragonString && item<=Treasure.YangBow;
+        internal static bool IsArcherTreasure(Treasure item) => IsPowerTreasure(item) || (item>=Treasure.EagleEye && item<=Treasure.Quiver);
+        public static readonly string[] TreasureNames = Array.ConvertAll((Treasure[])Enum.GetValues(typeof(Treasure)),
+            item=>TreasureTitles[(int)item]+"  ·  "+TreasureEffects[(int)item]);
+        public bool DistanceSaddle => HasModernSingleRules || RulesVersion=="SC22S" || RulesVersion=="SC21S" || Campaign.HasDistanceSaddle(RulesVersion);
+        public bool LegacyLoot => !HasModernSingleRules && RulesVersion!="SC22S" && !Campaign.HasBattleDrops(RulesVersion);
+        public string TreasureLabel(Treasure item) => item==Treasure.Saddle && !DistanceSaddle
+            ? "马鞍  ·  每回合开始获得 1 点基础防御" : TreasureTitles[(int)item]+"  ·  "+TreasureEffect(item,RulesVersion);
+        public static bool IsCavalryExclusive(Card card) => IsCavalrySchool(card) ||
+            card==Card.Strike || card==Card.Guard || card==Card.Cavalry || card==Card.Retreat || card==Card.Charge ||
+            card==Card.Wind || card==Card.Dust || card==Card.Counter || card==Card.Tiger ||
+            card==Card.Elite || card==Card.MassCharge || card==Card.Thunder || card==Card.LeadCharge ||
+            card==Card.LongRaid || card==Card.CavalryCover || card==Card.GrainRaid || card==Card.Courier ||
+            card==Card.ReformRanks || card==Card.Plunder || card==Card.Regroup ||
+            card==Card.ReinIn || card==Card.TravelLight || card==Card.SpurOn ||
+            card==Card.MountedGuard || card==Card.Forage || card==Card.Recruit;
+
+        public bool Infantry => campaign?.Infantry==true;
+        public bool Shield => campaign?.Shield==true;
+        internal bool LegacyShieldAttack => campaign?.LegacyShieldAttack==true;
+        internal int ShieldOpeningGuard { get; private set; }
+        public bool Archer => campaign?.Archer==true;
+        bool LegacyInfantryOpening => Infantry && campaign.Starters<StarterSet.InfantryFive;
+        internal static bool IsForestStrike(Card? card) => card==Card.ForestStrike || card==Card.FreeForestStrike;
+        internal static bool IsSwordSchool(Card card) => card>=Card.Swallow && card<=Card.SwordUnity;
+        internal static bool SingleSword(Card? card) => card==Card.Rainbow || card==Card.ThroatCut || card==Card.SplitSky ||
+            card==Card.SwallowTurn || card==Card.BackEdge || card==Card.FlyingSword || card==Card.PierceHeart ||
+            card==Card.ShadowStrike || card==Card.FatalCut || card==Card.TenSteps;
+        internal static bool SwordAction(Card? card) => SingleSword(card) || card==Card.SwordStorm || IsSwordAttack(card);
+        public static bool IsSwordAttack(Card? card) => card==Card.Swallow || card==Card.ChaseMoon || card==Card.LotusSong ||
+            card==Card.SwordStrike || card==Card.InsightStrike || card==Card.SwordWave || card==Card.BambooBreak || IsForestStrike(card);
+        public static bool IsInfantryExclusive(Card card) => IsSwordSchool(card) || IsSwordAttack(card) || card==Card.SwordGuard || card==Card.Fervor || card==Card.Lamplight || card==Card.Relentless;
+        static bool IsShieldStarter(Card card) => card>=Card.ShieldStrike && card<=Card.ShieldSummon;
+        internal static bool IsResolveTactic(Card card) => card>=Card.BitterRuse && card<=Card.DesperateCounter;
+        internal int LifeCost(Card card) => card==Card.BurnBlood ? 2*Scale :
+            card==Card.BitterRuse || card==Card.BloodShield ? Scale : 0;
+        internal static bool IsShieldExclusive(Card card) => IsShieldStarter(card) || card==Card.Immovable || (card>=Card.ShieldBash && card<=Card.ShieldAdvance) ||
+            (card>=Card.HiddenBlade && card<=Card.Bulwark) || (card>=Card.Parry && card<=Card.PatientDefense) ||
+            (card>=Card.ReadMoves && card<=Card.BreakRanks) || (card>=Card.BitterRuse && card<=Card.StandFirm);
+        static bool IsArcherStarter(Card card) => card>=Card.BowStrike && card<=Card.Precision;
+        internal static bool IsArcherExclusive(Card card) => IsArcherStarter(card) || card==Card.ArrowRain || card==Card.MountedArchery || card==Card.Snipe ||
+            (card>=Card.PartingShot && card<=Card.ChaseWind) || (card>=Card.Lure && card<=Card.Restock) ||
+            (card>=Card.FlyingGeneral && card<=Card.HalberdShot) || card==Card.FieryAssault ||
+            (card>=Card.DrawBow && card<=Card.Stockpile) || (card>=Card.Tumble && card<=Card.FillQuiver) ||
+            (card>=Card.DrawString && card<=Card.SunShot);
+        internal static bool IsStarter(Card card) => IsArcherStarter(card) || IsShieldStarter(card) || card<=Card.Charge || (card>=Card.SwordStrike && card<=Card.Fervor);
+        internal static bool BypassesProtection(Card? card) => card==Card.Decapitate || card==Card.ShadowStrike || card==Card.TenSteps || card==Card.Snipe || card==Card.HalberdShot;
+        internal static bool IsBowAttack(Card? card) => card==Card.FeintShot || card==Card.CloudPiercer || card==Card.TwinEagles ||
+            card==Card.OpportunityShot || card==Card.HeartShot || card==Card.TrialShot || card==Card.Barrage || card==Card.RetreatingShot || card==Card.BowStrike || card==Card.Snipe || card==Card.HalberdShot ||
+            card==Card.PartingShot || card==Card.CloseShot || card==Card.LongShot ||
+            card==Card.DoubleShot || card==Card.TurningShot || card==Card.ArmorPiercer || card==Card.LastShot;
+        internal static bool IsVolley(Card? card) => card==Card.SunShot || card==Card.ArrowRain || card==Card.HighVolley || card==Card.Hunt;
+        internal static bool IsAreaAttack(Card? card) => card==Card.SweepCharge || IsVolley(card) || card==Card.ShieldCrash || card==Card.BreakRanks;
+        public static bool IsAttack(Card card) => card==Card.DefyDeath || card==Card.CoveredStrike || card==Card.GuardAssault || card==Card.ShieldBash || card==Card.ShieldAdvance || IsAreaAttack(card) || IsBowAttack(card) || SwordAction(card) || card==Card.ShieldStrike || card==Card.Strike || card==Card.Counter ||
+            IsCharge(card) || card==Card.Elite || IsSquadOrder(card) || card==Card.SwallowSpear || card==Card.Sling ||
+            card==Card.RideShoot || card==Card.PiercingLance || card==Card.Trample || card==Card.LoneStrike;
+        public static bool NeedsTarget(Card card,string version=Version) => (IsAttack(card) && !IsAreaAttack(card) && card!=Card.Barrage && card!=Card.SwordStorm) || card==Card.FeignRetreat || card==Card.FindGap || card==Card.Doubt ||
+            (card==Card.SecondDrum && SingleTargetDrum(version)) || card==Card.Weaken || card==Card.Expose;
 
         public readonly int Seed;
-        readonly RunRandom random;
+        RunRandom random;
         public int Round { get; private set; } = 1;
-        public int Health { get; private set; } = MaxHealth;
+        public int Health { get; private set; }
+        readonly Enemy[] formation;
+        readonly int wolfHealth;
+        public bool WolfPack => wolfHealth>0;
+        public readonly bool TutorialWolf;
+        bool NewOrders => Campaign.HasEncounterOrders(RulesVersion);
+        internal Enemy Recipient(Enemy target)
+        {
+            if(target==Center && formation[(int)Slot.Left].Covering) return formation[(int)Slot.Left];
+            return target;
+        }
+
+        void AssignOrders(int group,bool small)
+        {
+            // A separate stream keeps intent rolls out of card shuffles and campaign rewards.
+            var stream=new RunRandom(random.Copy().Next(int.MaxValue));
+            foreach(var unit in Enemies) {
+                if(!unit.Alive) continue;
+                bool boss=unit==Boss;
+                if(unit.IsWolf) unit.Assign(boss ? EnemyRole.WolfKing : EnemyRole.Wolf,stream);
+                else if(unit.IsBear) unit.Assign(EnemyRole.Bear,stream);
+                else if(unit.IsTiger) unit.Assign(EnemyRole.Tiger,stream);
+                else if(Bandits && !boss) unit.Assign(EnemyRole.Bandit,stream);
+                else if(group==1 && !ZhaoTroops) {
+                    var role=small ? EnemyRole.Scout : boss ? EnemyRole.Captain :
+                        unit==Center ? EnemyRole.Center : unit.Slot==Slot.Left ? EnemyRole.Left : EnemyRole.Right;
+                    unit.Assign(role,stream);
+                }
+            }
+        }
+        public bool Bandits { get; }
+        public bool Marauders { get; }
+        public bool Routed { get; }
+        // A zero roll means a rumor. A one means a one-damage attack.
+        internal int RollRoutedIntent() => random.Next(2);
+        public const string RumorRule="每名溃兵每轮独立选择流言或攻击，各占一半。流言使我方士气 −1，可叠加至本战结束。";
+        public bool ZhaoScouts { get; }
+        public bool ZhaoVanguard { get; }
+        public bool ZhaoTroops => ZhaoScouts || ZhaoVanguard;
+        public bool ScoutFlightPending => ZhaoScouts && (Center.Fleeing ||
+            Enemies[(int)Slot.Left].Fleeing || Enemies[(int)Slot.Right].Fleeing);
+        public bool ScoutPenalty { get; }
+        internal bool ScoutPursuit => ZhaoScouts && Campaign.HasScoutPursuit(RulesVersion);
+        internal int ScoutTeams { get; }
+        internal int ScoutEscapes { get; private set; }
+        internal int ScoutKills {
+            get {
+                int kills=0;
+                foreach(var unit in Enemies) if(unit.IsScout && !unit.Alive && !unit.Escaped) kills++;
+                return kills;
+            }
+        }
+        internal int ScoutTurnsLeft {
+            get {
+                int next=4;
+                foreach(var unit in Enemies) if(unit.Alive && unit.IsScout)
+                    next=Math.Min(next,unit.ScoutTurnsLeft+(unit.Doubt ? 1 : 0));
+                return next;
+            }
+        }
+        // Partial interceptions keep the escape outcome. Only an actual wipe is a victory.
+        internal bool EarnsRewards => State==Phase.Held || (State==Phase.Escaped && ScoutPursuit && ScoutKills>0);
+        internal int ScoutMerit => ScoutKills==ScoutTeams ? (ScoutTeams==3 ? 30 : 25) : 10*ScoutKills;
+        internal string ScoutRule => ScoutPursuit ?
+            "首轮防御 +10，次轮整队，第三轮末撤离。每逃走一队，后续多一战开局阵势 −1。" : ScoutWarning;
+        internal string ScoutResult => ScoutEscapes==0 ? $"全歼 {ScoutTeams} 队斥候" :
+            $"拦下 {ScoutKills}/{ScoutTeams} 队，逃走 {ScoutEscapes} 队";
+        public const string ScoutWarning="斥候首轮防御，次轮逃跑。任一队逃脱，本战无奖励，接下来三战开局阵势 −1。";
+        internal bool StaggeredCharges => ZhaoVanguard && Campaign.HasEncounterPacing(RulesVersion);
+        internal int LastChargeRound { get; set; }
+
+        // At most three riders. Forecast and execution use the same queue.
+        // Enemies are in center/left/right order, which also breaks ties.
+        internal int ChargeIn(Enemy target)
+        {
+            if(!target.Alive) return -1;
+            int used=0;
+            for(int turn=LastChargeRound==Round ? Round+1 : Round;turn<=Round+6;turn++) {
+                Enemy first=null;
+                for(int i=0;i<3;i++) {
+                    var unit=Enemies[i];
+                    if(!unit.Alive || (used & (1<<i))!=0 || unit.ReadyRound>turn || (turn==Round && unit.Doubt)) continue;
+                    if(first==null || unit.ReadyRound<first.ReadyRound) first=unit;
+                }
+                if(first==null) continue;
+                if(first==target) return turn-Round;
+                used|=1<<(int)first.Slot;
+            }
+            return -1;
+        }
+        public string VanguardRule=> StaggeredCharges ?
+            $"中军第 3 轮先冲锋，侧翼依次晚一轮。每轮至多一队冲锋，基础伤害 {8*Scale}。冲锋后重新拉开距离。" :
+            $"每队独立计算距离，前两轮各增加 2，第三轮冲锋造成距离 ×{2*Scale} 的伤害，随后重新拉开距离。";
+        internal bool FullRanks => Center.Alive && Enemies[(int)Slot.Left].Alive && Enemies[(int)Slot.Right].Alive;
+        const int MarauderHealth=2;
+        public bool ThiefEncounter => Boss.IsThief;
+        public const int EscapeDelay=3;
+        public Card? StolenCard { get; private set; }
+        public string StolenName => StolenCard.HasValue ? Cards[(int)StolenCard.Value].Name : "";
+        public bool Leaderless => Boss.MaxHealth==0;
+        internal bool HasBanditFollowers => Center.Alive || Enemies[(int)Slot.Left].Alive || Enemies[(int)Slot.Right].Alive;
+        internal int PendingRally => !BetweenAttacks && Boss.Buffing && Boss.Inspiring ? Enemy.RallyMorale : 0;
+        public Slot? SummonedSlot { get; private set; }
         public IReadOnlyList<Enemy> Enemies { get; }
         public Enemy Center => Enemies[(int)Slot.Center];
         public Enemy Boss => Enemies[(int)Slot.Boss];
+        internal Enemy FrontTarget => Center.Alive ? Center : Boss.Alive ? Boss :
+            Enemies[(int)Slot.Left].Alive ? Enemies[(int)Slot.Left] : Enemies[(int)Slot.Right];
+        bool Cleared => Leaderless ? !FrontTarget.Alive : !Boss.Alive;
         public Enemy PendingTarget { get; private set; }
         public readonly Slot?[] OpeningTargets=new Slot?[FormationSize];
         public int Guard { get; private set; }
-        public int Grain { get; private set; }
+        public readonly DamageStatus Status=new DamageStatus();
+        int grain;
+        public int TurnGrain { get; private set; }
+        public int SwordIntent { get; private set; }
+        public int Dodges { get; private set; }
+        public bool DodgeAll { get; private set; }
+        public bool LastDodged { get; private set; }
+        public int DodgeDraw { get; private set; }
+        public bool DefendedThisTurn { get; private set; }
+        public bool KilledThisTurn => killedThisTurn;
+        public bool NoAttacksInHand => !Hand.Exists(IsAttack);
+        public bool SwordUnityActive { get; private set; }
+        public bool SwordControlActive { get; private set; }
+        public bool WanderingActive { get; private set; }
+        public bool SwordChimeActive { get; private set; }
+        public int ChimeCount { get; private set; }
+        public bool TenBladesActive { get; private set; }
+        public int BladeCount { get; private set; }
+        int nextSwordGrain, lastAttackIndex=-1;
+        public int DiscardAttacks {
+            get {
+                int count=0;
+                foreach(Card card in Discard) if(IsAttack(card)) count++;
+                return count;
+            }
+        }
+        public bool CanReturnAttack => lastAttackIndex>=0 && lastAttackIndex<Discard.Count;
+        // Discounts belong to a particular copy, even if the hand has identical cards.
+        int[] handDiscount;
+        public int CostAt(int index) => Math.Max(0,Cost(Hand[index])-
+            (handDiscount!=null && index<handDiscount.Length ? handDiscount[index] : 0));
+        void DiscountAt(int index,int discount)
+        {
+            if(discount<=0) return;
+            if(handDiscount==null) handDiscount=new int[HandLimit];
+            handDiscount[index]=discount;
+        }
+        // At most five markers, tracked by pile and position. Card values alone
+        // cannot distinguish two copies of the same tactic.
+        sealed class InnateMark
+        {
+            internal List<Card> Pile;
+            internal int Slot;
+        }
+        InnateMark[] innate;
+        bool stolenInnate;
+        InnateMark pendingInnate;
+        void PlacePlayedMark(List<Card> pile,int slot)
+        {
+            if(pendingInnate==null) return;
+            pendingInnate.Pile=pile;
+            pendingInnate.Slot=slot;
+            pendingInnate=null;
+        }
+        internal bool IsInnate(List<Card> pile,int index)
+        {
+            if(innate!=null) foreach(var mark in innate)
+                if(mark.Pile==pile && mark.Slot==index) return true;
+            return false;
+        }
+        void MoveMark(List<Card> from,int index,List<Card> to=null,bool remove=true)
+        {
+            if(innate==null) return;
+            foreach(var mark in innate) {
+                if(mark.Pile!=from) continue;
+                if(mark.Slot==index) {
+                    mark.Pile=to;
+                    mark.Slot=to==null ? -1 : to.Count;
+                } else if(remove && mark.Slot>index) mark.Slot--;
+            }
+        }
+        void InsertDraw(int index,Card card)
+        {
+            if(innate!=null) foreach(var mark in innate)
+                if(mark.Pile==Deck && mark.Slot>=index) mark.Slot++;
+            Deck.Insert(index,card);
+        }
+        void SwapDraw(int i,int j)
+        {
+            if(innate!=null) foreach(var mark in innate)
+                if(mark.Pile==Deck) mark.Slot=mark.Slot==i?j:mark.Slot==j?i:mark.Slot;
+            Card card=Deck[i];
+            Deck[i]=Deck[j];
+            Deck[j]=card;
+        }
+        bool RemoveFromPile(List<Card> pile,Card card,List<Card> to=null)
+        {
+            int index=pile.IndexOf(card);
+            if(index<0) return false;
+            MoveMark(pile,index,to);
+            pile.RemoveAt(index);
+            return true;
+        }
+        void RemoveHand(int index,List<Card> to=null)
+        {
+            MoveMark(Hand,index,to);
+            Hand.RemoveAt(index);
+            if(handDiscount==null) return;
+            Array.Copy(handDiscount,index+1,handDiscount,index,HandLimit-index-1);
+            handDiscount[HandLimit-1]=0;
+        }
+        Card RemoveDiscard(int index,List<Card> to=null)
+        {
+            var card=Discard[index];
+            MoveMark(Discard,index,to);
+            Discard.RemoveAt(index);
+            if(lastAttackIndex==index) lastAttackIndex=-1;
+            else if(lastAttackIndex>index) lastAttackIndex--;
+            return card;
+        }
+        void Retrieve(int index,bool free=false)
+        {
+            var card=RemoveDiscard(index,Hand);
+            Hand.Add(card);
+            DiscountAt(Hand.Count-1,free ? BaseCost(card) : SwordControlActive ? 1 : 0);
+        }
+
+        public int RelentlessStacks { get; private set; }
+        public int CombosThisTurn { get; private set; }
+        public bool ComboPlayedThisTurn => CombosThisTurn>0;
+        public int SwordHitCount => SwordHitsFor(Card.SwordStrike);
+        public int SwordHitsFor(Card card) =>
+            (card==Card.BambooBreak ? 3+CombosThisTurn : card==Card.LotusSong ? 4 : 2)+(ComboPlayedThisTurn ? 0 : RelentlessStacks);
+        internal int PendingSwordHits { get; private set; }
+        public int CardsPlayedThisTurn { get; private set; }
+        public bool BloodFree { get; private set; }
+        public bool UnyieldingReady { get; private set; }
+        public bool Revived { get; private set; }
+        internal bool WineUsed { get; private set; }
+        internal bool WineReady => campaign?.FamilyWine==true && !WineUsed;
+        int WineLife => Math.Min(HealthLimit,31);
+        public bool RevivalProtection { get; private set; }
+        public bool StandFirmActive { get; private set; }
+        public int MoralePerLoss { get; private set; }
+        public int GuardPerLife { get; private set; }
+        public int DesperateCounters { get; private set; }
+        public int DesperatePower => (Health<=HealthLimit/4 ? 5 : 2)*Scale;
+        public int MissingLife => HealthLimit-Health;
+        public int BackToWaterGuard => GuardLocked ? 0 : GuardFor(Health<=HealthLimit/2 ? 8 : 3);
+        public int BloodShieldGuard => GuardLocked ? 0 : Points(Adjust(5,FormationBonusAt(Math.Max(1,Health-Scale))));
+        public bool TokenFree => !tokenSpent && Treasures.Contains(Treasure.ImperialToken);
+        bool tokenSpent;
+        public int ParasolLevel => Treasures.Contains(Treasure.Parasol) ? Math.Max(1,campaign?.ParasolLevel??1) : 0;
+        public bool FifthCardFree => CardsPlayedThisTurn==4 && Treasures.Contains(Treasure.CommandFlag);
+        public int Grain {
+            get {
+                int available=grain;
+                foreach(var card in Hand) if(card==Card.Qingye) available--;
+                return Math.Max(0,available);
+            }
+        }
         public int Distance { get; private set; }
         public int Wind { get; private set; }
         public bool GainedDistance { get; private set; }
+        public bool ChargedThisTurn { get; private set; }
+        public bool SpentDistanceThisTurn { get; private set; }
+        public bool PlunderedThisTurn { get; private set; }
+        public bool ForagedThisTurn { get; private set; }
+        string ForageBlock => ForagedThisTurn ? "本回合已使用以战养战" :
+            CavalryCount==0 ? "需要至少一队我方骑兵" : null;
+        string PlunderBlock => PlunderedThisTurn ? "本回合已使用趁势夺粮" :
+            !SpentDistanceThisTurn ? "须先冲锋消耗距离" : null;
         public int ScoutRounds { get; private set; }
         public int ExtraTurns { get; private set; }
         public bool IsExtraTurn { get; private set; }
+        public bool Stunned { get; private set; }
+        bool stunNextTurn;
+        public const string StunNotice="击晕 · 本回合无法出牌，可用锦囊";
         public Phase State { get; private set; }
         public Card? Pending { get; private set; }
-        public readonly List<Card> Hand = new List<Card>(), Deck = new List<Card>(),
-            Discard = new List<Card>(), Exhausted = new List<Card>();
+        public List<Card> Hand { get; private set; } = new List<Card>();
+        public List<Card> Deck { get; private set; } = new List<Card>();
+        public List<Card> Discard { get; private set; } = new List<Card>();
+        public readonly List<Card> Exhausted = new List<Card>();
+        // Both types share arrival order, formation slots and damage interception.
         public readonly List<Rider> Riders = new List<Rider>();
-        public readonly List<Kit> Bag = new List<Kit>(BagCapacity) { Kit.BrickForJade };
+        public int ShieldCount => Riders.Count-CavalryCount;
+        public bool ImmovableActive { get; private set; }
+        public bool BulwarkActive { get; private set; }
+        public int ShieldMoraleOnDeath { get; private set; }
+        public int CoveredStrikeBase => (ShieldCount>0 ? 4 : 2)*Scale;
+        public int Spikes { get; private set; }
+        public int LastRetaliation { get; private set; }
+        public int ParryStacks { get; private set; }
+        public bool ReadMovesActive { get; private set; }
+        public bool IntimidateActive { get; private set; }
+        public int NextBlockDraw { get; private set; }
+        public bool LastBlockDraw { get; private set; }
+        public bool LastIntimidated { get; private set; }
+        int intimidatedSlots;
+        public bool RedirectActive { get; private set; }
+        public int MoralePerBlock { get; private set; }
+        public int LastBlockMorale { get; private set; }
+        public bool Countered { get; private set; }
+        public bool CanReplenishBySummoning => ShieldCount==0 && RiderCapacity>0;
+        public int ReplenishLife {
+            get {
+                int life=0;
+                foreach(var squad in Riders) if(squad.Shield) life+=Math.Min(2*Scale,ShieldLife-squad.Life);
+                return life;
+            }
+        }
+        public int CavalryCount {
+            get {
+                int count=0;
+                foreach(var squad in Riders) if(!squad.Shield) count++;
+                return count;
+            }
+        }
+        public readonly List<Kit> Bag = new List<Kit>(BagCapacity);
         public readonly List<Treasure> Treasures = new List<Treasure>();
         public string Loot { get; private set; }
-        public string Report { get; private set; } = "魏军已至山口。击败张郃，或守住八轮。";
+        public const int HoldRounds=8;
+        public bool LiMu { get; }
+        public bool Bitiguan { get; }
+        public bool CannonOrder => Bitiguan && campaign.Advance==BitiOrder.Cannon;
+        int ridgeRound;
+        public bool RidgePending => ridgeRound>0 && ridgeRound==Round;
+        public bool LiFallen { get; private set; }
+        public bool LiSaved => Bitiguan && !LiFallen && (!Center.Alive || State==Phase.Held);
+        public bool LegacyBiti => Bitiguan && RulesVersion=="SC51";
+        internal int BitiPower(Slot slot,int round)
+        {
+            if(LegacyBiti) return LegacyBitiPower(slot,round,Distance);
+            return VolleyPower(slot,round,round%2==1);
+        }
+        static int LegacyBitiPower(Slot slot,int round,int distance) => VolleyPower(slot,round,distance>=2);
+        static int VolleyPower(Slot slot,int round,bool left)
+        {
+            switch(slot) {
+                case Slot.Left: return left ? 4 : 0;
+                case Slot.Right: return left ? 0 : 5;
+                case Slot.Center: return 2;
+                default: return round%2==0 ? 4 : 0;
+            }
+        }
+        public int BitiLoss(Card card,Enemy target)
+        {
+            if(!Bitiguan || ExtraTurns>0 || RevivalProtection || DodgeAll) return 0;
+            int damage=PreviewAttack(card,target);
+            bool legacyCharge=LegacyBiti && IsCharge(card) &&
+                (ChampionUsed || !Treasures.Contains(Treasure.ChampionSeal));
+            bool killed=damage>=target.Health+(card==Card.Rainbow ? 0 : target.Guard);
+            int dodges=Dodges+(card==Card.SwallowTurn && DefendedThisTurn ? 1 : 0);
+            if(killed && target==Boss) return 0;
+            long block=Guard+(caltropsReady?5L*Scale:0L);
+            if(killed && !SaberUsed && Treasures.Contains(Treasure.GeshuSaber)) block+=2*Scale;
+            bool mirror=MirrorReady, token=!ZhaoTokenUsed && Treasures.Contains(Treasure.ZhaoToken);
+            int life=Health, reserve=0;
+            bool wine=WineReady;
+            foreach(var rider in Riders) reserve+=rider.Life;
+            int bossLife=Boss.Health-(target==Boss?damage:0);
+            for(int i=4;i<AttackOrder.Length;i++) {
+                var enemy=Enemies[(int)AttackOrder[i]];
+                if(!enemy.Alive || enemy.Doubt || (target==enemy && killed)) continue;
+                int power=legacyCharge ? LegacyBitiPower(enemy.Slot,Round,0) : enemy.Power;
+                if(power==0) continue;
+                int incoming=enemy.Status.Modify(AttackAtMorale(power,enemy.Morale),Status);
+                if(incoming>0 && dodges>0) { dodges--; continue; }
+                int blocked=(int)Math.Min(block,incoming);
+                block-=blocked;
+                incoming-=blocked;
+                if(incoming==0) continue;
+                if(mirror) { mirror=false; continue; }
+                int absorbed=Math.Min(reserve,incoming);
+                reserve-=absorbed;
+                if(absorbed==incoming) continue;
+                int loss=Math.Min(life,incoming-absorbed);
+                life-=loss;
+                if(life<=0) {
+                    if(UnyieldingReady) return Health-1;
+                    if(!wine) return Health;
+                    wine=false;
+                    life=WineLife;
+                }
+                if(!GuardLocked) block+=(long)GuardPerLife*loss;
+                if(token && life<=HealthLimit/2) { token=false; block+=50; }
+                if(!WhistleUsed && life<=HealthLimit/2 && bossLife<=10*Scale && Treasures.Contains(Treasure.RavenWhistle)) break;
+            }
+            return Health-life;
+        }
+        public bool Tongguan { get; }
+        public bool GuardingPass => Tongguan && campaign.HoldPass==true;
+        public bool Sortie => Tongguan && !GuardingPass;
+        public bool Withdrew { get; private set; }
+        internal readonly bool EscortingLetter;
+        internal bool DeliveredLetter => EscortingLetter && State==Phase.Held && !Withdrew && Cleared;
+        internal int FerryTurns { get; private set; }
+        public bool SaberUsed { get; private set; }
+        public int Trenches { get; private set; }
+        int trenchBlocked, pursuitRound;
+        public bool Pursuit => Round==pursuitRound && pursuitRound>0;
+        public bool TriggersPursuit(Card card,Enemy target) => Sortie && Round<=3 && pursuitRound==0 &&
+            IsCharge(card) && target==Boss && !BossProtected;
+
+        // Resolve in the same order as TakeHit. A guard card may save a trench for a later attack.
+        internal bool StopsAtTrench(Enemy target,int extraGuard=0)
+        {
+            int guard=Adjust(Guard,extraGuard), left=Trenches;
+            for(int i=4;i<AttackOrder.Length && left>0;i++) {
+                var enemy=Enemies[(int)AttackOrder[i]];
+                int damage=enemy.Damage;
+                bool stopped=damage>guard;
+                if(target==enemy) return stopped;
+                if(stopped) left--;
+                guard=Math.Max(0,guard-damage);
+            }
+            return false;
+        }
+
+        internal int PassPower(Slot slot,int round)
+        {
+            bool even=round%2==0;
+            if(GuardingPass) return slot==Slot.Boss ? (even?6:0) : slot==Slot.Center?1:2;
+            switch(slot) {
+                case Slot.Left: return even || round==pursuitRound ? 4 : 0;
+                case Slot.Right: return (!even && round>=3) || round==pursuitRound ? 5 : 0;
+                case Slot.Boss: return round<4 ? 0 : even ? 6 : 3;
+                default: return 0;
+            }
+        }
+        public bool DefendingCamp => LiMu && campaign.Order==YianOrder.GuardCamp;
+        public int HuanLife { get; private set; }
+        public bool Mobei { get; }
+        public const int HuoLastRound=6, EscapeLimit=16;
+        public int HuoStrike => 18*Scale;
+        public bool Escort => Mobei && campaign.MarchOrder==MobeiOrder.Escort;
+        public bool GuardLocked => Mobei && campaign.MarchOrder==MobeiOrder.Vanguard && Round<=2;
+        public bool HuoPresent => Mobei && Round>=(Escort?3:1) && Round<=HuoLastRound;
+        public bool SealedSummit => HuoPresent && State==Phase.Held;
+        public int HuoDistance { get; private set; }
+        public int HuoImpact { get; private set; }
+        public int Flight { get; private set; }
+        public bool ChampionUsed { get; private set; }
+        public bool AllyPresent => HuanLife>0 || HuoPresent || EmperorPresent || ZhangPresent;
+        public readonly bool Tumu;
+        public bool Both => Tumu && campaign.RescueOrder==TumuOrder.Both;
+        public bool DefendingArmy => Tumu && campaign.RescueOrder!=TumuOrder.Emperor;
+        public int EmperorLife { get; private set; }
+        public int ZhangLife { get; private set; }
+        public bool EmperorPresent => EmperorLife>0 && breakoutRound==0;
+        public bool ZhangPresent => ZhangLife>0 && (!Both || breakoutRound>0);
+        public bool EmperorSaved => State==Phase.Held && EmperorLife>0 && (!Both || breakoutRound>0);
+        public static readonly string[] CampNames={"五军营","三千营","神机营"};
+        readonly int[] campHp=new int[3];
+        public int CampLife(int index) => campHp[index];
+        public int Rescued { get; private set; }
+        public int SavedCount { get; private set; }
+        public bool Saved(int index) => (Rescued & (1<<index))!=0;
+        public int ThreatenedCamp { get; private set; }=-1;
+        public Enemy CampAttacker { get; private set; }
+        int aidRound, breakoutRound;
+        public bool AllOutCharge => breakoutRound>0 && Round>breakoutRound && (Round-breakoutRound)%2==0;
+
+        public string AidBlocked(int index)
+        {
+            if(!DefendingArmy || index<0 || index>=3 || State!=Phase.Command || Pending.HasValue || BetweenAttacks) return "无法驰援";
+            if(Saved(index)) return "已接应"+CampNames[index];
+            if(campHp[index]==0) return "该营已覆灭";
+            if(aidRound==Round) return "每轮只能驰援一次";
+            if(Stunned) return "眩晕中";
+            return Grain<1 || Distance<2 ? "驰援需要 1 粮草和 2 距离" : null;
+        }
+
+        // A standing order beside the flags. It never displaces a card in a full hand.
+        public bool Aid(int index)
+        {
+            if(AidBlocked(index)!=null) return false;
+            history.Append(new RunAction('A',index,-1));
+            grain--;
+            LoseDistance(2);
+            aidRound=Round;
+            Rescued|=1<<index;
+            SavedCount++;
+            if(index==ThreatenedCamp) ThreatenedCamp=-1;
+            if(Health==0) Finish(Phase.Overrun);
+            else if(Cleared) Finish(Phase.Held);
+            return true;
+        }
+
+        void PrepareTumu()
+        {
+            if(EmperorPresent) ChangeMorale(2);
+            if(!DefendingArmy) return;
+            if(Saved(0)) Guard+=3*Scale;
+            if(Saved(1)) GainDistance(2);
+            if(Saved(2)) foreach(var unit in Enemies) if(unit.Alive) ApplyHit(unit,3*Scale);
+            if(ZhangPresent && !Cleared) ApplyHit(FrontTarget,4*Scale);
+            CheckBreakout();
+            ThreatenedCamp=-1;
+            CampAttacker=null;
+            for(int i=0;i<3;i++) {
+                int target=(Round-1+i)%3;
+                if(campHp[target]<=0 || Saved(target)) continue;
+                ThreatenedCamp=target;
+                break;
+            }
+            if(ThreatenedCamp<0) return;
+            // Reserve the two wings for the imperial escort on capture rounds.
+            for(int i=0;i<4;i++) {
+                var unit=Enemies[(Round-1+i)%4];
+                if(!unit.Alive || unit.Capturing) continue;
+                CampAttacker=unit;
+                break;
+            }
+        }
+
+        void CheckBreakout()
+        {
+            if(!Both || breakoutRound!=0 || Center.Alive) return;
+            breakoutRound=Round;
+            if(ZhangPresent && Riders.Count>RiderCapacity) Riders.RemoveAt(0);
+            if(!Boss.Alive) return;
+            Boss.Morale+=10;
+            for(int i=1;i<=2;i++) {
+                if(formation[i].Alive) continue;
+                var wing=new Enemy((Slot)i,"瓦剌精骑",10,random);
+                wing.EnterBattle(this);
+                foreach(var buff in buffs) if(buff.Target==null) wing.Morale+=buff.Penalty;
+                formation[i]=wing;
+            }
+        }
+
+        void RaidCamp(int damage)
+        {
+            if(ZhangLife>0 && damage>=campHp[ThreatenedCamp])
+                ZhangLife=Math.Max(0,ZhangLife-damage);
+            else campHp[ThreatenedCamp]=Math.Max(0,campHp[ThreatenedCamp]-damage);
+        }
+        public bool HuanSurvived => LiMu && (AllyPresent || (DefendingCamp && Round<6));
+        public int HuanDamage => HuanLife==0 ? 0 : (HuanLife<=2*Scale ? 12 : HuanLife<=4*Scale ? 8 : 5)*Scale;
+        public bool Rescuing { get; private set; }
+        public bool WhistleUsed { get; private set; }
+        public int RiderCapacity => FormationSize-Trenches-(AllyPresent?1:0);
+        public int RiderFile(int index) => GuardingPass && index<2 ? 1-index : AllyPresent && index==1 ? (int)Slot.Right : index;
+        int FirstAmbush => DefendingCamp ? 7 : campaign.Order==YianOrder.Follow ? 2 : 3;
+        public bool AmbushNow => HuanLife>0 && (Round-FirstAmbush)%3==0;
+        public bool AmbushNext => HuanLife>0 && (Round+1-FirstAmbush)%3==0;
+        public bool CanAmbush => Enemies[(int)Slot.Left].Alive || Enemies[(int)Slot.Right].Alive;
+        public bool HuanActs => HuanLife>0 && ExtraTurns==0 && !BetweenAttacks && State==Phase.Command;
+        bool afterHuan, whistleReported;
+        public bool ZhangHe { get; }
+        public bool JinGeneral { get; }
+        public bool CutOff { get; }
+        public bool HeldSummit => CutOff && State==Phase.Held && Boss.Alive;
+        public int FuryStacks { get; private set; }
+        public bool PrecisionReady { get; private set; }
+        public bool MountedArcheryActive { get; private set; }
+        public bool LongShot => Distance>2;
+        public int BowDamage => (LongShot ? 3 : 1)*Scale;
+        public bool FlyingGeneralActive { get; private set; }
+        public bool MasterArcherActive { get; private set; }
+        public bool LightningRideActive { get; private set; }
+        public bool UnerringActive { get; private set; }
+        public bool EnteredRangeThisTurn { get; private set; }
+        bool attackedThisTurn, killedThisTurn;
+        public bool MovedBothWays => GainedDistance && LostDistance;
+        public bool FlowActive { get; private set; }
+        public bool PerfectAimActive { get; private set; }
+        public bool MeteorActive { get; private set; }
+        public int MeteorDrawsLeft { get; private set; }
+        public bool KeepAttackDistance => FlyingGeneralActive && !attackedThisTurn;
+        public bool InArrowRange => MasterArcherActive ? Distance>=2 && Distance<=6 : Distance>=3 && Distance<=5;
+        public int ArrowRainBase => (InArrowRange ? 5 : 2)*Scale;
+        public int SnipeBase => (InArrowRange ? 6 : 3)*Scale;
+        public bool ChasingWind { get; private set; }
+        public int WindDrawsLeft { get; private set; }
+        public bool LostDistance { get; private set; }
+        public bool BootsUsed { get; private set; }
+        public bool FullDrawReady { get; private set; }
+        public int AmbushDistance { get; private set; }
+        public int RetreatGuardStacks { get; private set; }
+        public int PursuitStacks { get; private set; }
+        public bool FieryAssaultActive { get; private set; }
+        public int FieryAssaultBonus { get; private set; }
+        public bool Roaming { get; private set; }
+        public int RoamDrawsLeft { get; private set; }
+        public bool SwiftWindActive { get; private set; }
+        public bool MomentumActive { get; private set; }
+        public int MomentumBonus { get; private set; }
+        public bool Stockpiling { get; private set; }
+        public int ReserveGrain => Math.Min(3,Distance/2);
+        int nextReserve;
+        internal int ArrowsLeft { get; private set; }
+        public int RangeGuardValue => GuardLocked ? 0 : Adjust(ScaledDistance(2),Points(FormationBonus));
+        public int BowPower { get; private set; }
+        public int BowLimit => Adjust(10+ (Treasures.Contains(Treasure.DragonString)?5:0),extraBowLimit);
+        public bool AtFullTension => BowPower>=BowLimit;
+        public bool SustainedDrawActive { get; private set; }
+        public bool CarvedBowActive { get; private set; }
+        public bool NockedArrowActive { get; private set; }
+        public bool HalfDrawReady => NockedArrowActive && !attackedThisTurn;
+        public int PowerGuard => GuardLocked || BowPower==0 ? 0 : GuardFor(BowPower);
+        public int NextStillDraw { get; private set; }
+        public int QuietPower => attackedThisTurn ? 0 : breathBonus+5*stillStacks+(Treasures.Contains(Treasure.TigerBow)?2:0);
+        public int SavedGrainPower => savedGrainStacks*3*Grain;
+        int extraBowLimit, breathBonus, stillStacks, savedGrainStacks;
+        bool gainedPower, firstArrow;
+        public int PowerAfterGain(int amount)
+        {
+            if(amount<=0) return BowPower;
+            long gain=amount;
+            if(!gainedPower && Treasures.Contains(Treasure.ThumbRing)) gain++;
+            return (int)Math.Min(BowLimit,BowPower+gain*(CarvedBowActive?2:1));
+        }
+
+        void GainPower(int amount)
+        {
+            int next=PowerAfterGain(amount);
+            if(next>BowPower) gainedPower=true;
+            BowPower=next;
+        }
+
+        int SpendPower(bool all)
+        {
+            int spent=all || !HalfDrawReady ? BowPower : BowPower-BowPower/2;
+            BowPower-=spent;
+            return spent;
+        }
+
+        void EagleDraw(int spent)
+        {
+            if(spent>=5 && Treasures.Contains(Treasure.EagleArrow)) Draw(2);
+        }
+
+        void EndBowTurn()
+        {
+            GainPower(SavedGrainPower);
+            GainPower(QuietPower);
+            if(!attackedThisTurn) NextStillDraw=2*stillStacks;
+            breathBonus=stillStacks=savedGrainStacks=0;
+        }
+
+        internal static bool UsesPower(Card? card) => card==Card.SunShot || (IsBowAttack(card) && card!=Card.FeintShot);
+        int PowerMultiplier(Card card) => card==Card.HeartShot ? 3 : card==Card.CloudPiercer || card==Card.SunShot ? 2 : 1;
+        int PowerFury(Card card) => UsesPower(card) && AtFullTension && Treasures.Contains(Treasure.YangBow) ? 1 : 0;
+        public bool PiercesGuard(Card card) => card==Card.HeartShot || (card==Card.ArmorPiercer && Distance>=6) ||
+            (UsesPower(card) && AtFullTension);
+
+        // The first hit alone takes the stored power. Previewing never consumes it.
+        public int ArrowDamage(Card card,Enemy target=null)
+        {
+            int bonus=UsesPower(card) ? Points((int)Math.Min(int.MaxValue,(long)BowPower*PowerMultiplier(card))) : 0;
+            return Damage(Adjust(BowBase(card),bonus),target,FuryStacks+PowerFury(card));
+        }
+
+        internal Enemy SecondEagleTarget { get; private set; }
+        void Shoot(Card card,Enemy target)
+        {
+            bool release=firstArrow && UsesPower(card);
+            int damage=firstArrow ? ArrowDamage(card,target) : Damage(BowBase(card),target);
+            bool pierce=firstArrow && PiercesGuard(card);
+            firstArrow=false;
+            int spent=release ? SpendPower(card==Card.HeartShot) : 0;
+            if(damage>0 && target.Alive && (card==Card.Barrage || BypassesProtection(card) || target!=Boss || !BossProtected)) {
+                FuryStacks=0;
+                var victim=Recipient(target);
+                ApplyHit(target,damage,pierce);
+                if(card==Card.OpportunityShot && !victim.Alive) BowPower=Adjust(BowPower,spent);
+                if(card==Card.TwinEagles) {
+                    SecondEagleTarget=RandomLivingEnemy(victim);
+                    if(SecondEagleTarget!=null) ApplyHit(SecondEagleTarget,damage,pierce);
+                }
+            }
+            EagleDraw(spent);
+        }
+
+        bool secondArrow;
+        public int VolleyBase(Card card) => card==Card.SunShot ? Points(BowPower*PowerMultiplier(card)) : card==Card.HighVolley ? Points(Distance) : card==Card.Hunt ? 3*Scale : ArrowRainBase;
+        public int SkirmishGuard => BaseTwoGuard;
+        public int BowBase(Card card)
+        {
+            switch(card) {
+                case Card.HeartShot: return 0;
+                case Card.OpportunityShot: case Card.CloudPiercer: case Card.TwinEagles: return 3*Scale;
+                case Card.FeintShot: case Card.TrialShot: return 2*Scale;
+                case Card.BowStrike: return BowDamage;
+                case Card.Snipe: return SnipeBase;
+                case Card.HalberdShot: return ScaledDistance(6);
+                case Card.PartingShot: case Card.DoubleShot: case Card.RetreatingShot: return 2*Scale;
+                case Card.Barrage: return 3*Scale;
+                case Card.TurningShot: return (LostDistance ? 5 : 2)*Scale;
+                case Card.ArmorPiercer: return (Distance>=6 ? 8 : 4)*Scale;
+                case Card.LastShot: return 7*Scale;
+                case Card.CloseShot: return (BonusActive(card) ? 5 : 2)*Scale;
+                case Card.LongShot: return ScaledDistance(2);
+                default: throw new ArgumentOutOfRangeException(nameof(card));
+            }
+        }
+        public string Objective => GuardingPass ? "守住六轮或击败崔乾祐" : Sortie ? "击败崔乾祐或鸣金归关" : DefendingCamp ? "守住八轮或击败李牧" : CutOff ? "守住八轮或击败张郃" : TutorialWolf ? "击败野狼" : Leaderless ? $"击败所有{Center.Name}" : $"击败{Boss.Name}";
+        public string Report { get; private set; }
         public int LastRiderDamage { get; private set; }
+        // One visual impact per target, even if several squads converge on it.
+        internal struct RiderImpact { public int Lost, Blocked, Hits; }
+        internal readonly RiderImpact[] RiderImpacts=new RiderImpact[4];
         public int Incoming {
             get {
                 int total=0;
-                foreach(var enemy in Enemies) total+=enemy.Damage;
+                foreach(var enemy in Enemies) if(!enemy.TargetsHuan && !enemy.Diverted) total+=enemy.Damage;
                 return total;
             }
         }
-        public bool EnemyActs {
+        // Attack order is independent of targeting indices and the intent RNG order.
+        // Buffs resolve first. The second pass retains the usual left-to-right order.
+        static readonly Slot[] AttackOrder={Slot.Boss,Slot.Left,Slot.Center,Slot.Right,
+            Slot.Left,Slot.Center,Slot.Right,Slot.Boss};
+        bool BuffsFirst => Campaign.HasBandits(RulesVersion);
+        int actualIncoming;
+        int attackCursor, strikesDone, blockedThisRound, absorbedThisRound, lostThisRound, rumorsThisRound;
+        internal bool BetweenAttacks => afterHuan || attackCursor>0;
+        int NextAttackIndex {
             get {
-                if(ExtraTurns>0) return false;
-                foreach(var enemy in Enemies) if(enemy.Attacking) return true;
-                return false;
+                if(State!=Phase.Command || ExtraTurns>0 || Pending.HasValue) return -1;
+                for(int i=attackCursor;i<AttackOrder.Length;i++) {
+                    var unit=Enemies[(int)AttackOrder[i]];
+                    if(i<Enemies.Count ? BuffsFirst && unit.Buffing : unit.Attacking || unit.Summoning || unit.Preparing || unit.Supporting || unit.SpreadingRumor) return i;
+                }
+                return -1;
             }
         }
-        public int Morale { get; private set; }
-        public int FormationBonus { get; private set; }
+        internal Enemy NextAttacker {
+            get {
+                int i=NextAttackIndex;
+                return i<0 ? null : Enemies[(int)AttackOrder[i]];
+            }
+        }
+        public bool EnemyActs => NextAttacker!=null;
+        int morale;
+        public int NextMoraleBonus { get; private set; }
+        public int Morale {
+            get {
+                int total=morale+(StandFirmActive && Health<=HealthLimit*3/4 ? 1 : 0);
+                foreach(var card in Hand) if(card==Card.Wound || card==Card.Straggler) total--;
+                return total;
+            }
+        }
+        int formationBonus,turnFormation;
+        int FormationBonusAt(int health) => formationBonus+turnFormation+(StandFirmActive && health<=HealthLimit/2 ? 1 : 0);
+        public int FormationBonus => FormationBonusAt(Health);
+        public int NextGrainPenalty { get; private set; }
+        public bool RetainHand { get; private set; }
+        public bool BypassCenter { get; private set; }
+        public bool BossProtected => Center.Alive && !BypassCenter;
+        public string KitResult { get; private set; }
 
         struct Buff { public int Ally, Penalty, Turns; public Enemy Target; }
         readonly List<Buff> buffs = new List<Buff>();
 
         public Battle(int seed,string version=Version)
+            : this(seed,version,new RunRandom(seed),new System.Text.StringBuilder(),Room.Boss,3) {}
+
+        internal Battle(int seed,string version,RunRandom random,System.Text.StringBuilder history,Room room,int act,Campaign campaign=null)
         {
             RulesVersion=version;
-            Seed = seed;
-            random = new RunRandom(seed);
-            for(int i=0;i<HandSize;i++) Deck.Add((Card)i);
-            Shuffle();
-            // Guarantee a playable example of every starter in the first hand.
-            for(int i=HandSize-1;i>=0;i--) Deck.Add((Card)i);
-            Enemies=Array.AsReadOnly(new[] {
-                new Enemy(Slot.Center,"中军",6,random),
-                new Enemy(Slot.Left,"左军",4,random),
-                new Enemy(Slot.Right,"右军",4,random),
-                new Enemy(Slot.Boss,"张郃",EnemyMax,random)
-            });
+            Scale=ExpandedStats(version) ? Unit : 1;
+            Health=HealthLimit=campaign?.HealthLimit ?? PlayerLimit(version);
+            Seed=seed;
+            this.random=random;
+            this.history=history;
+            bool small=room==Room.Skirmish, elite=room==Room.Elite;
+            int center=small?0:elite?3:6, flank=small?0:elite?2:4;
+            int leader=small?4+2*act:elite?10+2*act:BossUnits;
+            string name=small?"斥候":elite?"先锋":campaign?.BossName ?? "张郃";
+            this.campaign=campaign;
+            Bitiguan=room==Room.Boss && campaign?.Bitiguan==true;
+            if(LegacyBiti) Distance=campaign.Advance==BitiOrder.Cavalry ? 3 : CannonOrder ? 0 : 1;
+            Tongguan=room==Room.Boss && campaign?.Tongguan==true;
+            if(GuardingPass) Trenches=3;
+            Tumu=room==Room.Boss && campaign?.Tumu==true;
+            if(Tumu) {
+                leader=65;
+                center=15;
+                flank=10;
+                if(campaign.RescueOrder!=TumuOrder.Army) EmperorLife=8*Scale;
+                if(DefendingArmy) {
+                    ZhangLife=12*Scale;
+                    for(int i=0;i<3;i++) campHp[i]=10*Scale;
+                }
+            }
+            Mobei=room==Room.Boss && campaign?.Mobei==true;
+            if(Mobei) {
+                leader=80;
+                center=15;
+                flank=10;
+            }
+            LiMu=room==Room.Boss && campaign?.Yian==true;
+            if(LiMu) {
+                flank=8;
+                center=4;
+                if(DefendingCamp) ChangeMorale(-3);
+                else if(campaign.Order==YianOrder.Unite) {
+                    HuanLife=6*Scale;
+                    Riders.Add(new Rider { Life=Scale });
+                    Riders.Add(new Rider { Life=Scale });
+                } else {
+                    HuanLife=4*Scale;
+                    Status.Expose(2);
+                }
+            }
+            ZhangHe=room==Room.Boss && campaign?.Jieting==true;
+            JinGeneral=room==Room.Boss && campaign?.NorthernExpedition==true;
+            CutOff=ZhangHe && campaign.Summit==true;
+            if(CutOff) ChangeMorale(-5);
+            if(campaign!=null) {
+                if(Campaign.HasCampChoices(version)) Health=campaign.Health;
+                EscortingLetter=campaign.CarryLetter;
+                FerryTurns=campaign.FerryArmor?2:0;
+                int proclamation=campaign.ProclaimedVictory && room==Room.Boss ? 3 : 0;
+                ChangeMorale(campaign.AttackBonus+campaign.PermanentMorale+campaign.NextMorale+(campaign.VillageBattles>0?1:0)+proclamation);
+                ScoutPenalty=campaign.ScoutPenaltyBattles>0;
+                ChangeFormationBonus(campaign.GuardBonus+campaign.PermanentFormation-(ScoutPenalty?1:0));
+                foreach(var item in campaign.Equipment) Acquire(item);
+                Bag.InsertRange(0,campaign.Supplies);
+            }
+            if(LegacyLoot) Bag.Add(Kit.BrickForJade);
+            var cards=campaign?.Deck ?? StarterDeck(version);
+            // Only the tutorial and pre-SC57 recordings reserve cards before shuffling.
+            if((Campaign.HasRandomOpening(version) || version==Version) && campaign?.TutorialOpening!=true) {
+                Deck.AddRange(cards);
+                if(campaign!=null && campaign.InnateCount>0) {
+                    innate=new InnateMark[campaign.InnateCount];
+                    int n=0;
+                    for(int i=0;i<cards.Count;i++) if(campaign.IsInnate(i))
+                        innate[n++]=new InnateMark { Pile=Deck, Slot=i };
+                }
+                if(LiMu) Deck.Add(Card.Rescue);
+                Shuffle();
+            } else PrepareFixedOpening(cards);
+            // SC11 had only wolves (0) and troops (1). SC12 adds bandits (2).
+            TutorialWolf=small && campaign?.TutorialOpening==true && Campaign.HasTutorialWolf(version);
+            int group=1, poolCount=0;
+            if((small || elite) && campaign?.ChapterEncounters==true) {
+                Special=campaign.PickEncounter(small,TutorialWolf?0:random.Next(100),TutorialWolf);
+                // Preserve common group IDs (0,2,3,4,5). Slot 1 is now chapter-specific.
+                if(TutorialWolf) group=0;
+                else if(small && campaign.CurrentSkirmishTier!=SkirmishTier.None) {
+                    if(Special==Encounter.None)
+                        (group,poolCount)=SkirmishPools.Draw(campaign.CurrentSkirmishTier,random,campaign.PreviousGroup(true));
+                    else if(Special==Encounter.ZhaoCharge)
+                        poolCount=campaign.CurrentSkirmishTier==SkirmishTier.Advanced ? 3 : 2;
+                } else if(Special==Encounter.None) {
+                    group=SkirmishPools.Uniform(small,random,campaign.PreviousGroup(small));
+                }
+                campaign.RecordGroup(small,Special==Encounter.None ? group : -1);
+                ZhaoScouts=Special==Encounter.ZhaoScout;
+                ZhaoVanguard=Special==Encounter.ZhaoCharge;
+            } else if(TutorialWolf) group=0;
+            else if(small || elite) {
+                if(elite && Campaign.HasTiger(version)) group=random.Next(5);
+                else if(elite && Campaign.HasBear(version)) group=random.Next(4);
+                else if(small && Campaign.HasRouted(version)) group=random.Next(6);
+                else if(small && Campaign.HasMarauders(version)) group=random.Next(5);
+                else if(small && version=="SC14") group=random.Next(4);
+                else if(Campaign.HasBandits(version)) group=random.Next(3);
+                else if(version=="SC11") group=random.Next(2);
+            }
+            // In Changping the generic troop slot fields Zhao cavalry.
+            if(small && campaign?.Changping==true && !campaign.ChapterEncounters && Campaign.HasZhao(version)) {
+                ZhaoScouts=campaign.ScoutRoom(campaign.Row,campaign.Column(campaign.Row));
+                ZhaoVanguard=!ZhaoScouts && group==1;
+                if(ZhaoScouts) group=1;
+            }
+            Bandits=group==2;
+            Marauders=small && group==4;
+            Routed=small && group==5;
+            if(ScriptedEncounter) formation=EncounterFormation(small,leader,act);
+            else if(Marauders) {
+                formation=new[] {
+                    new Enemy(Slot.Center,MarauderHealth,this),
+                    new Enemy(Slot.Left,MarauderHealth,this),
+                    new Enemy(Slot.Right,MarauderHealth,this),
+                    new Enemy(Slot.Boss,0)
+                };
+            } else if(elite && (group==3 || group==4)) {
+                formation=new[] {
+                    new Enemy(Slot.Center,0),
+                    new Enemy(Slot.Left,0),
+                    new Enemy(Slot.Right,0),
+                    group==3 ? new Enemy(Beast.Bear,leader+4) : new Enemy(Beast.Tiger,leader+2)
+                };
+            } else if(group==3) {
+                formation=new[] {
+                    new Enemy(4,thief:false),
+                    new Enemy(Slot.Left,0),
+                    new Enemy(Slot.Right,0),
+                    new Enemy(leader,thief:true)
+                };
+            } else if(group==0 || Bandits || ZhaoTroops || Routed) {
+                wolfHealth=group==0 ? 2+act : 0;
+                int hp=ZhaoVanguard || Routed ? 3 : group==0 ? wolfHealth : 2;
+                int count=TutorialWolf ? 1 : poolCount>0 ? poolCount : (small && !Routed?2:1)+random.Next(2);
+                if(ZhaoScouts) ScoutTeams=count;
+                bool left=count==3 || (count==2 && random.Next(2)==0);
+                bool right=count==3 || (count==2 && !left);
+                Battle gang=group==0 ? null : this;
+                formation=new[] {
+                    new Enemy(Slot.Center,hp,gang,TutorialWolf),
+                    new Enemy(Slot.Left,left?hp:0,gang),
+                    new Enemy(Slot.Right,right?hp:0,gang),
+                    new Enemy(Slot.Boss,elite?leader:0,gang)
+                };
+            } else if(Bitiguan) {
+                formation=new[] {
+                    new Enemy(Slot.Center,"金甲武士",CannonOrder?15:12),
+                    new Enemy(Slot.Left,"左铁炮",6),
+                    new Enemy(Slot.Right,"右铁炮",9),
+                    new Enemy(Slot.Boss,name,24)
+                };
+            } else if(Tongguan) {
+                formation=new[] {
+                    new Enemy(Slot.Center,Sortie?"诱兵":"步卒",Sortie?3:6),
+                    new Enemy(Slot.Left,Sortie?"山伏":"轻骑",Sortie?8:5),
+                    new Enemy(Slot.Right,Sortie?"同罗骑":"轻骑",Sortie?8:5),
+                    new Enemy(Slot.Boss,name,Sortie?48:40)
+                };
+            } else {
+                formation=new[] {
+                    new Enemy(Slot.Center,Tumu?"怯薛亲卫":Mobei?"王庭亲卫":"中军",center,random),
+                    new Enemy(Slot.Left,Tumu?"瓦剌精骑":Mobei?"匈奴游骑":LiMu?"赵国边骑":ZhangHe?"虎豹骑":"左军",flank,random),
+                    new Enemy(Slot.Right,Tumu?"瓦剌精骑":Mobei?"匈奴弓骑":LiMu?"赵国边骑":ZhangHe?"虎豹骑":"右军",flank,random),
+                    new Enemy(Slot.Boss,name,leader,random,room==Room.Boss && campaign?.FortifiedBoss==true)
+                };
+            }
+            foreach(var unit in formation) unit.EnterBattle(this);
+            Enemies=Array.AsReadOnly(formation);
+            if(StaggeredCharges) {
+                int firstCharge=3;
+                foreach(var unit in Enemies) if(unit.Alive) unit.ChargeRound=firstCharge++;
+            }
+            if(NewOrders && !ScriptedEncounter && (small || elite)) AssignOrders(group,small);
+            string detail=Routed ? RumorRule : ZhaoScouts ? ScoutRule : ZhaoVanguard ? VanguardRule : Boss.IsTiger ? "扑咬击伤我方主将会将两张受伤随机插入抽牌堆。" :
+                Boss.IsBear ? "熊掌击伤我方主将后，下回合无法出牌，仍可使用锦囊。" :
+                Marauders ? "不足三人时，流寇会召唤同伴。新援本轮待命。" :
+                ThiefEncounter ? "先破路障。飞贼击伤我方主将会偷牌，得手后停手三轮再逃走。" : Bandits ? (small ? "每名山贼连砍两刀。" : "头领先鼓舞全体，每刀都受士气加成。") :
+                Boss.Summoning ? "狼王首轮召唤一只小狼。" : campaign==null ? "魏军已至山口。" : "";
+            if(NewOrders && Bandits) detail="山贼会双刀或招架，招架时受击可反击两次。";
+            if(ScriptedEncounter) detail=EncounterRule;
+            Report=detail+Objective+"即可获胜。";
             Begin();
+        }
+
+        void PrepareFixedOpening(IReadOnlyList<Card> cards)
+        {
+            var opening=new List<Card>(HandSize+2);
+            int attacksLeft=LegacyInfantryOpening ? 3 : 2, guardsLeft=LegacyInfantryOpening || Shield ? 2 : 1;
+            if(campaign?.HasUnyielding==true) guardsLeft=1;
+            foreach(Card card in cards) {
+                if(Shield && card==Card.Unyielding && !opening.Contains(card)) {
+                    opening.Insert(0,card);
+                    continue;
+                }
+                bool reserve=Archer ?
+                    (card==Card.BowStrike ? attacksLeft-- > 0 : IsArcherStarter(card) && !opening.Contains(card)) :
+                    Shield ?
+                    (card==Card.ShieldGuard ? guardsLeft-- > 0 : IsShieldStarter(card) && !opening.Contains(card)) :
+                    Infantry ?
+                    (card==Card.SwordStrike && attacksLeft-- > 0) || (card==Card.SwordGuard && guardsLeft-- > 0) ||
+                    ((card==Card.InsightStrike || card==Card.Fervor) && !opening.Contains(card)) :
+                    IsStarter(card) && !opening.Contains(card);
+                if(!reserve) Deck.Add(card);
+                else opening.Add(card);
+            }
+            if(LiMu) Deck.Add(Card.Rescue);
+            Shuffle();
+            for(int i=opening.Count-1;i>=0;i--) Deck.Add(opening[i]);
+        }
+
+        internal static List<Card> StarterDeck(string version=Version,StarterSet starters=StarterSet.Cavalry)
+        {
+            if(Campaign.IsArcher(starters)) return new List<Card> {
+                Card.BowStrike, Card.BowGuard, Card.BowStrike, Card.Conceal, Card.Precision,
+                Card.BowStrike, Card.BowGuard, Card.BowStrike, Card.BowStrike
+            };
+            if(Campaign.IsShield(starters)) return new List<Card> {
+                Card.ShieldStrike, Card.ShieldGuard, Card.ShieldGuard, Card.ShieldWall, Card.ShieldSummon,
+                Card.ShieldStrike, Card.ShieldGuard, Card.ShieldStrike, Card.ShieldGuard, Card.ShieldGuard
+            };
+            if(starters!=StarterSet.Cavalry && starters!=StarterSet.LegacyCavalry) {
+                int basicCount=starters>=StarterSet.InfantryTwelve ? 10 : 13;
+                var swords=new List<Card>(basicCount+2);
+                for(int i=0;i<basicCount;i++) swords.Add(i%2==0 ? Card.SwordStrike : Card.SwordGuard);
+                if(starters>=StarterSet.InfantryInsight) swords.Add(Card.InsightStrike);
+                if(starters>=StarterSet.InfantryFervor) swords.Add(Card.Fervor);
+                return swords;
+            }
+            // Keep the first copy of each tactic in opening-hand order.
+            var cards=new List<Card> {
+                Card.Strike, Card.Guard, Card.Cavalry, Card.Retreat, Card.Charge,
+                Card.Strike, Card.Guard, Card.Cavalry, Card.Retreat
+            };
+            if(ModernSingle(version) || version=="SC50S" || version=="SC45S" || Campaign.HasExpandedDeck(version))
+                cards.AddRange(new[]{Card.Strike, Card.Guard, Card.Strike, Card.Guard});
+            else cards.Add(Card.Charge);
+            return cards;
         }
 
         void Shuffle()
         {
             for(int i=Deck.Count-1;i>0;i--) {
                 int j=random.Next(i+1);
-                Card card=Deck[i];
-                Deck[i]=Deck[j];
-                Deck[j]=card;
+                SwapDraw(i,j);
             }
         }
 
         void Refill()
         {
             if(Deck.Count!=0 || Discard.Count==0) return;
+            if(innate!=null) foreach(var mark in innate)
+                if(mark.Pile==Discard) mark.Pile=Deck;
             Deck.AddRange(Discard);
             Discard.Clear();
+            lastAttackIndex=-1;
             Shuffle();
+        }
+
+        bool TakeTop(List<Card> to,out Card card)
+        {
+            Refill();
+            if(Deck.Count==0) { card=default; return false; }
+            card=Deck[Deck.Count-1];
+            MoveMark(Deck,Deck.Count-1,to);
+            Deck.RemoveAt(Deck.Count-1);
+            Refill();
+            return true;
         }
 
         public void Draw(int count)
         {
-            for(int i=0;i<count && Hand.Count<HandLimit;i++) {
-                Refill();
-                if(Deck.Count==0) break;
-                Hand.Add(Deck[Deck.Count-1]);
-                Deck.RemoveAt(Deck.Count-1);
-                Refill();
+            while(count-->0 && Health>0 && Hand.Count<HandLimit && TakeTop(Hand,out Card card)) {
+                Hand.Add(card);
+                if(card==Card.Nightmare) LoseLife(3);
             }
+        }
+
+        void FetchAttacks(List<Card> source,bool combosOnly=false)
+        {
+            for(int pick=0;pick<2 && Hand.Count<HandLimit;pick++) {
+                int remaining=0;
+                foreach(var move in source) if(combosOnly ? IsSwordAttack(move) : IsAttack(move)) remaining++;
+                if(remaining==0) break;
+                int chosen=random.Next(remaining);
+                for(int i=0;i<source.Count;i++) if((combosOnly ? IsSwordAttack(source[i]) : IsAttack(source[i])) && chosen--==0) {
+                    if(source==Discard) Retrieve(i);
+                    else { MoveMark(source,i,Hand); Hand.Add(source[i]); source.RemoveAt(i); }
+                    break;
+                }
+            }
+        }
+
+        List<Card> ScoutCards()
+        {
+            var cards=new List<Card>(3);
+            while(cards.Count<3 && TakeTop(cards,out Card card)) cards.Add(card);
+            return cards;
+        }
+
+        void TakeQuickStep() { GainDistance(2); Draw(1); }
+
+        internal static bool RequiresChoice(Card card) => card==Card.FocusSword || card==Card.LightPack || card==Card.QuickStep ||
+            card==Card.ScoutPath || card==Card.HoldFire || card==Card.FreeStep;
+
+        // Only simulate draws and movement. Do not advance the campaign RNG while
+        // showing choices or validating a replay, even if a shuffle is needed.
+        internal List<Card> ChoiceCards(int index)
+        {
+            var cards=new List<Card>(Hand);
+            Card card=cards[index];
+            cards.RemoveAt(index);
+            if(card!=Card.ScoutPath && card!=Card.QuickStep) return cards;
+            var preview=(Battle)MemberwiseClone();
+            preview.previewDraw=true;
+            preview.innate=null; // Never move real markers in a simulated draw.
+            preview.random=random.Copy();
+            preview.Hand=cards;
+            preview.Deck=new List<Card>(Deck);
+            preview.Discard=new List<Card>(Discard);
+            if(card==Card.ScoutPath) return preview.ScoutCards();
+            preview.TakeQuickStep();
+            return cards;
+        }
+
+        internal static int SelectionCount(int mask)
+        {
+            int count=0;
+            while(mask>0) { count++; mask&=mask-1; }
+            return count;
+        }
+
+        internal int RequiredPicks(Card card,int available) => card==Card.HoldFire ? -1 :
+            card==Card.ScoutPath ? Math.Min(2,Math.Min(available,HandLimit-Hand.Count+1)) : 1;
+
+        bool ValidChoice(int index,int pick)
+        {
+            Card card=Hand[index];
+            if(card==Card.Lamplight) return pick>=0 && pick<Discard.Count;
+            if(!RequiresChoice(card)) return pick==-1;
+            if(pick<0) return false;
+            if(card==Card.FreeStep) return pick<=1; // 0 retreat, 1 advance
+            int available=ChoiceCards(index).Count;
+            int required=RequiredPicks(card,available);
+            return (pick>>available)==0 && (required<0 || SelectionCount(pick)==required);
+        }
+
+        int DiscardChosen(int mask)
+        {
+            int count=0;
+            for(int i=0;mask>0;mask>>=1) {
+                if((mask&1)==0) i++;
+                else { DiscardAt(i); count++; }
+            }
+            return count;
         }
 
         public void DiscardAt(int index)
         {
-            Discard.Add(Hand[index]);
-            Hand.RemoveAt(index);
+            Card card=Hand[index];
+            RemoveHand(index,Discard);
+            Discard.Add(card);
         }
 
         // SC1 replays, including manual takeover, keep their original grain costs.
-        public int Cost(Card card) => RulesVersion=="SC1" && card==Card.Cavalry ? 2 : Cards[(int)card].Cost;
+        public int Cost(Card card) =>
+            (BloodFree || TokenFree || FifthCardFree || (card==Card.SwordWave && ComboPlayedThisTurn)) &&
+            !Cards[(int)card].Unplayable ? 0 : Math.Max(0,BaseCost(card)-(SwordUnityActive && !attackedThisTurn && IsAttack(card) ? 1 : 0));
+        public int BaseCost(Card card) => RulesVersion=="SC1" && card==Card.Cavalry ? 2 : Cards[(int)card].Cost;
+        public int DistanceCost(Card card) => card==Card.Sling ? 1 : card==Card.RideShoot ? Math.Max(1,Math.Min(3,Distance)) : card==Card.LongShot ? 3 :
+            card==Card.Lure || card==Card.FullDraw || card==Card.Restock || card==Card.TravelLight ? 2 :
+            card==Card.ReinIn ? (Distance>=2 ? 2 : 1) : card==Card.SpurOn || card==Card.BreakWind || card==Card.PullString || card==Card.Barrage ? 1 : 0;
+        public int ReinGuard => GuardLocked ? 0 : GuardFor(3*DistanceCost(Card.ReinIn));
 
         public string Blocked(int index)
         {
-            if(State!=Phase.Command || Pending.HasValue || index<0 || index>=Hand.Count) return "当前无法出牌";
-            return Grain<Cost(Hand[index]) ? "粮草不足" : null;
+            if(State!=Phase.Command || BetweenAttacks || Pending.HasValue || index<0 || index>=Hand.Count) return "当前无法出牌";
+            if(Stunned) return StunNotice;
+            if(Hand[index]==Card.SunShot && !AtFullTension) return "需要满弦";
+            if(Cards[(int)Hand[index]].Unplayable) return Hand[index]==Card.Nightmare ?
+                "梦魇无法打出 · 抽到时失去 3 点生命" : Cards[(int)Hand[index]].Name+"无法打出 · 在手时士气 −1";
+            if((Hand[index]==Card.Cavalry || Hand[index]==Card.ShieldSummon || Hand[index]==Card.ShieldReinforcements) && RiderCapacity==0) return "三险占位，暂无空位";
+            if(IsCavalrySchool(Hand[index])) {
+                var reason=CavalryBlock(Hand[index]);
+                if(reason!=null) return reason;
+            }
+            int cost=LifeCost(Hand[index]);
+            if(cost>0 && Health<=cost && !UnyieldingReady) return "生命不足 · 需先打出不屈";
+            if(Hand[index]==Card.Unyielding && (UnyieldingReady || Revived)) return "不屈每战只能生效一次";
+            if(Hand[index]==Card.StandFirm && StandFirmActive) return "死战不退已生效";
+            if(Hand[index]==Card.DefyDeath && MissingLife==0) return "自身生命已满";
+            if(Hand[index]==Card.FlowingSword && CombosThisTurn<2) return "本回合需先打出两张连击牌";
+            if(Hand[index]==Card.BrushOff && !killedThisTurn) return "本回合尚未击杀敌人";
+            if(Hand[index]==Card.SwallowReturn && !CanReturnAttack) return "上一张攻击牌不在弃牌堆中";
+            if(Hand[index]==Card.SwordStorm && DiscardAttacks==0) return "弃牌堆中没有攻击牌";
+            if(Hand[index]==Card.Shift && Guard<2*Scale) return $"需要至少 {2*Scale} 点防御";
+            if((Hand[index]==Card.SwordChime && SwordChimeActive) || (Hand[index]==Card.TenBlades && TenBladesActive) ||
+               (Hand[index]==Card.Wandering && WanderingActive) || (Hand[index]==Card.SwordControl && SwordControlActive) ||
+               (Hand[index]==Card.SwordUnity && SwordUnityActive)) return "本场战斗已生效";
+            if((Hand[index]==Card.LightPack || Hand[index]==Card.FocusSword) && Hand.Count<2) return "没有其他手牌可弃";
+            if((Hand[index]==Card.ScoutPath || (Hand[index]==Card.QuickStep && Hand.Count<2)) &&
+                Deck.Count+Discard.Count==0) return "没有可抽取的牌";
+            if((Hand[index]==Card.LastShot || Hand[index]==Card.Hare) && Distance!=0) return "仅距离为 0 时可用";
+            if(Hand[index]==Card.Redirect && RedirectActive) return "借力打力本回合已生效";
+            if(Hand[index]==Card.Intimidate && IntimidateActive) return "震慑本回合已生效";
+            if(Hand[index]==Card.ShedArmor && Guard<3*Scale) return $"需要至少 {3*Scale} 点防御";
+            if((Hand[index]==Card.HiddenBlade || Hand[index]==Card.BreakRanks) && Guard<2*Scale) return $"需要至少 {2*Scale} 点防御";
+            if((Hand[index]==Card.ShieldBash || Hand[index]==Card.GuardAssault) && Guard==0) return "需要至少 1 点防御";
+            if((Hand[index]==Card.SideBySide || Hand[index]==Card.ShieldAdvance || Hand[index]==Card.ShieldCrash) && ShieldCount==0) return "需要至少一队盾兵";
+            if(Hand[index]==Card.Replenish && !CanReplenishBySummoning && ReplenishLife==0)
+                return ShieldCount==0 ? "三险占位，暂无空位" : "盾兵生命已满";
+            if(Hand[index]==Card.Rescue && (!AmbushNow || !CanAmbush || Rescuing)) return "仅在围杀桓齮时可用";
+            if(Hand[index]==Card.Lamplight && Discard.Count==0) return "弃牌堆已空";
+            if(Hand[index]==Card.Plunder) return PlunderBlock;
+            if(Hand[index]==Card.Forage) return ForageBlock;
+            if(Distance<DistanceCost(Hand[index])) return $"距离不足 · 需要 {DistanceCost(Hand[index])} 点";
+            return Grain<CostAt(index) ? "粮草不足" : null;
         }
 
         public bool CanTarget(Card card,Enemy target)
         {
-            if(!NeedsTarget(card)) return target==null;
+            if(!NeedsTarget(card,RulesVersion)) return target==null;
             if(target==null || !target.Alive || Enemies[(int)target.Slot]!=target) return false;
-            return !IsAttack(card) || target!=Boss || !Center.Alive;
+            return BypassesProtection(card) || !IsAttack(card) || target!=Boss || !BossProtected;
         }
 
-        public bool Commit(int index,Enemy target=null)
+        int pendingPick=-1;
+        public bool Commit(int index,Enemy target=null,int discardIndex=-1)
         {
             if(Blocked(index)!=null || !CanTarget(Hand[index],target)) return false;
-            history.Append(new RunAction('P',index,target==null?-1:(int)target.Slot));
+            if(!ValidChoice(index,discardIndex)) return false;
+            pendingPick=discardIndex;
+            history.Append(discardIndex>=0 ? new RunAction(Hand[index]==Card.Lamplight?'L':'V',index,discardIndex) :
+                new RunAction('P',index,target==null?-1:(int)target.Slot));
             Pending=Hand[index];
+            firstArrow=true;
+            SecondEagleTarget=null;
             PendingTarget=target;
-            Grain-=Cost(Pending.Value);
-            Hand.RemoveAt(index);
+            if(Pending==Card.Barrage) {
+                ArrowsLeft=Distance;
+                PendingTarget=RandomLivingEnemy();
+            }
+            if(Pending==Card.SwordStorm) {
+                PendingSwordHits=DiscardAttacks;
+                PendingTarget=RandomLivingEnemy();
+            }
+            grain-=CostAt(index);
+            BloodFree=false;
+            tokenSpent=true;
+            if(IsSwordAttack(Pending)) {
+                PendingSwordHits=SwordHitsFor(Pending.Value);
+                CombosThisTurn++;
+            }
+            CardsPlayedThisTurn++;
+            pendingInnate=null;
+            if(innate!=null) foreach(var mark in innate)
+                if(mark.Pile==Hand && mark.Slot==index) pendingInnate=mark;
+            RemoveHand(index);
+            // Form up before the charge animation. Damage waits for contact.
+            if(Pending==Card.RaidSquad) SummonSquad();
+            else if(Pending==Card.IronTorrent) {
+                while(Riders.Count<RiderCapacity) SummonSquad();
+                foreach(var rider in Riders) Upgrade(rider);
+            }
             return true;
+        }
+
+        // Cavalry effects share the same event path for starter cards, new cards and equipment.
+        internal static bool IsCharge(Card? card) => card==Card.Charge || card==Card.MassCharge ||
+            card==Card.LightCharge || card==Card.ThousandRide || card==Card.SweepCharge || card==Card.Decapitate;
+        internal static bool IsSquadOrder(Card? card) => card==Card.RaidSquad || card==Card.IronTorrent;
+        internal bool Lone => CavalryCount==0;
+        internal int ChargeCount { get; private set; }
+        internal int MovesThisTurn { get; private set; }
+        internal int WindProgress { get; private set; }
+        internal int WindRewards { get; private set; }
+        internal bool HasRideDamage => harass>0 || outflank || Treasures.Contains(Treasure.ShortBow);
+        internal bool WindRiderActive { get; private set; }
+        bool fineSteed, comeback, seven, outflank, breakthrough, overrun, unityRide;
+        bool redHareUsed, tallyUsed, reinsUsed, shortBowUsed, wuzhuiUsed, charging, deferredAdvance;
+        int rested, nightPenalty, veterans, harass, loneStands, horseGrain;
+        internal int SoloBonus => Lone ? Points(loneStands*3) : 0;
+        internal int NewRiderLife => Points((ParasolLevel==3 ? 4 : 1)+RiderArmor);
+        internal int DistanceFromGuard => Guard/(2*Scale);
+        internal int RiderArmor => Treasures.Contains(Treasure.HorseArmor) ? 1 : 0;
+        internal int MaxRiderLife(Rider rider) => rider.Shield ? ShieldLife :
+            Points((rider.Elite ? 3 : 1)+(ParasolLevel==3 ? 3 : 0)+rider.Armor);
+        void Upgrade(Rider rider)
+        {
+            if(rider.Shield || rider.Elite) return;
+            rider.Elite=true;
+            rider.Life=MaxRiderLife(rider);
+        }
+        internal int CavalryDefense(int value) => GuardLocked ? 0 : GuardFor(value);
+        void CavalryGuard(int value) => Guard=Adjust(Guard,CavalryDefense(value));
+        string CavalryBlock(Card card)
+        {
+            switch(card) {
+                case Card.ReadyCharge:
+                    if(!Deck.Exists(IsChargeCard) && !Discard.Exists(IsChargeCard)) return "牌堆中没有冲锋牌";
+                    break;
+                case Card.ReturnCharge: if(!Discard.Exists(IsChargeCard)) return "弃牌堆中没有冲锋牌"; break;
+                case Card.Enlist: case Card.RaidSquad: case Card.IronTorrent:
+                    if(RiderCapacity<=0) return "没有可用阵位";
+                    break;
+                case Card.Barding: case Card.RegimentalRest: case Card.DismissRiders:
+                    if(Lone) return "需要至少一队骑兵";
+                    break;
+                case Card.CheckReins: if(!ChargedThisTurn) return "本回合尚未冲锋"; break;
+                case Card.ExploitWin: if(!KilledThisTurn) return "本回合尚未击杀敌人"; break;
+                case Card.SweepCharge: if(!HasBanditFollowers) return "敌方前排已空"; break;
+                case Card.Decapitate: if(!Lone) return "需要处于孤骑状态"; break;
+            }
+            if((card==Card.FineSteed && fineSteed) || (card==Card.Comeback && comeback) ||
+               (card==Card.SevenCharges && seven) || (card==Card.Outflank && outflank) ||
+               (card==Card.WindRider && WindRiderActive) || (card==Card.Breakthrough && breakthrough) ||
+               (card==Card.Overrun && overrun) || (card==Card.UnityRide && unityRide)) return "本场战斗已生效";
+            return null;
+        }
+        static bool IsChargeCard(Card card) => IsCharge(card);
+        void RetrieveCharge(bool free)
+        {
+            if(Hand.Count>=HandLimit) return;
+            int i=free ? -1 : Deck.FindLastIndex(IsChargeCard);
+            if(i>=0) {
+                MoveMark(Deck,i,Hand);
+                Hand.Add(Deck[i]);
+                Deck.RemoveAt(i);
+            } else Hand.Add(RemoveDiscard(Discard.FindLastIndex(IsChargeCard),Hand));
+            DiscountAt(Hand.Count-1,free ? BaseCost(Hand[Hand.Count-1]) : 1);
+        }
+        void FixedRaid(int damage)
+        {
+            if(Cleared) return;
+            int count=0;
+            foreach(var unit in Enemies) if(unit.Alive && (unit!=Boss || !BossProtected)) count++;
+            if(count==0) return;
+            int index=random.Next(count);
+            foreach(var unit in Enemies) if(unit.Alive && (unit!=Boss || !BossProtected) && index--==0) {
+                ApplyHit(unit,Points(damage));
+                return;
+            }
+        }
+        void Maneuver()
+        {
+            MovesThisTurn++;
+            if(!WindRiderActive || WindRewards>=3) return;
+            if(++WindProgress<3) return;
+            WindProgress=0;
+            WindRewards++;
+            grain++;
+            Draw(1);
+        }
+        void SpendDistance(int amount,bool charge=false)
+        {
+            if(amount<=0) return;
+            Distance-=amount;
+            Maneuver();
+            if(!shortBowUsed && Treasures.Contains(Treasure.ShortBow)) {
+                shortBowUsed=true;
+                FixedRaid(4);
+            }
+            if(!charge && outflank) FixedRaid(3);
+        }
+        internal int ChargePower(Card card)
+        {
+            int power=card==Card.ThousandRide ? Adjust(ScaledDistance(5),Distance>=10 ? 15*Scale : 0) :
+                card==Card.LightCharge || card==Card.SweepCharge ? ScaledDistance(2) :
+                card==Card.Decapitate ? Adjust(ChargeBase,8*Scale) : ChargeBase;
+            return Adjust(power,SoloBonus);
+        }
+        void ChargeHit(Enemy target,int power)
+        {
+            if(!target.Alive) return;
+            int damage=Damage(power,target);
+            if(damage<=0) return;
+            FuryStacks=0;
+            while(true) {
+                var recipient=Recipient(target);
+                // Damage absorbed by heavy armor cannot spill onto the next unit.
+                damage=LimitHit(recipient,damage);
+                int excess=recipient.Evading ? 0 : Math.Max(0,damage-recipient.Guard)-recipient.Health;
+                ApplyHit(target,damage);
+                if(!overrun || excess<=0 || Cleared) return;
+                damage=excess;
+                foreach(var next in Enemies) if(next.Alive && (next!=Boss || !BossProtected)) {
+                    target=next;
+                    break;
+                }
+            }
+        }
+        void ResolveCharge(Card card,Enemy target)
+        {
+            if(TriggersPursuit(card,target)) pursuitRound=Round;
+            charging=true;
+            int power=ChargePower(card);
+            if(card==Card.SweepCharge) {
+                bool first=true;
+                foreach(var unit in Enemies) if(unit!=Boss && unit.Alive && !Cleared) {
+                    ChargeHit(unit,first ? power : power-SoloBonus);
+                    first=false;
+                }
+            } else ChargeHit(target,power);
+            if(card==Card.MassCharge) SquadAttack(card,target);
+            ChargedThisTurn=true;
+            ChargeCount++;
+            if(Mobei) Flight=Math.Max(0,Flight-2);
+            if(!ChampionUsed && Treasures.Contains(Treasure.ChampionSeal)) {
+                ChampionUsed=true;
+                Draw(1);
+            } else if(Distance>0) {
+                bool firstSpend=!SpentDistanceThisTurn;
+                SpentDistanceThisTurn=true;
+                SpendDistance(Distance,true);
+                if(firstSpend && comeback) GainDistance(2);
+            }
+            charging=false;
+            // A kill during the hit grants distance after the original distance is spent.
+            if(deferredAdvance) { deferredAdvance=false; GainDistance(2); }
+            if(seven) {
+                Draw(1);
+                CavalryGuard(2);
+                if(ChargeCount==2) grain+=2;
+            }
+        }
+        int NewAttackBase(Card card) => (card==Card.LoneStrike && Lone ? 6 : card==Card.RideShoot ? 2 : 3)*Scale;
+        void ResolveCavalry(Card card,Enemy target)
+        {
+            switch(card) {
+                case Card.Whip: GainDistance(1); break;
+                case Card.NightRide: GainDistance(2); nightPenalty++; break;
+                case Card.RestHorse: CavalryGuard(3); rested++; break;
+                case Card.FineSteed: fineSteed=true; break;
+                case Card.ReadyCharge: case Card.ReturnCharge: RetrieveCharge(card==Card.ReturnCharge); break;
+                case Card.Enlist: SummonSquad(); break;
+                case Card.Barding:
+                    foreach(var rider in Riders) if(!rider.Shield) { rider.Armor++; rider.Life+=Scale; }
+                    break;
+                case Card.RegimentalRest:
+                    foreach(var rider in Riders) if(!rider.Shield) rider.Life=Math.Min(rider.Life+2*Scale,MaxRiderLife(rider));
+                    CavalryGuard(CavalryCount);
+                    break;
+                case Card.Veterans: veterans+=Scale; break;
+                case Card.RaidSquad: case Card.IronTorrent:
+                    SquadAttack(card,target);
+                    break;
+                case Card.CheckReins: GainDistance(2); break;
+                case Card.SwallowSpear: case Card.Sling: case Card.RideShoot:
+                case Card.PiercingLance: case Card.Trample: case Card.LoneStrike:
+                    int hits=card==Card.RideShoot ? DistanceCost(card) : 1;
+                    if(card==Card.PiercingLance) target.Guard=Math.Max(0,target.Guard-5*Scale);
+                    for(int n=0;n<hits && target.Alive && !Cleared;n++)
+                        Hit(target,NewAttackBase(card)+(n==0 ? SoloBonus : 0));
+                    if(card==Card.Sling || card==Card.RideShoot) SpendDistance(hits);
+                    if(card==Card.Trample && !target.Alive) GainDistance(2);
+                    if(card==Card.SwallowSpear && ChargedThisTurn) { GainDistance(1); Draw(1); }
+                    break;
+                case Card.Comeback: comeback=true; break;
+                case Card.SevenCharges: seven=true; break;
+                case Card.FeignRetreat: target.Status.Weaken(1); GainDistance(1); break;
+                case Card.Harass: harass++; break;
+                case Card.Outflank: outflank=true; break;
+                case Card.WindRider: WindRiderActive=true; break;
+                case Card.ExploitWin: Draw(2); grain++; break;
+                case Card.Breakthrough: breakthrough=true; break;
+                case Card.Overrun: overrun=true; break;
+                case Card.LoneGuard: CavalryGuard(Lone ? 5 : 2); break;
+                case Card.DismissRiders:
+                    int count=Riders.RemoveAll(r=>!r.Shield);
+                    grain+=count;
+                    Draw(count);
+                    break;
+                case Card.LoneStand: loneStands++; break;
+                case Card.UnityRide: unityRide=true; break;
+                default: throw new InvalidOperationException(card.ToString());
+            }
+        }
+
+        void SummonSquad(bool shield=false)
+        {
+            if(RiderCapacity==0) return;
+            if(Riders.Count>=RiderCapacity) Riders.RemoveAt(0);
+            var recruit=new Rider { Shield=shield, Armor=shield ? 0 : RiderArmor, JustSummoned=Campaign.HasMarauders(RulesVersion) };
+            recruit.Life=MaxRiderLife(recruit);
+            if(!shield && !tallyUsed && Treasures.Contains(Treasure.TigerTally)) {
+                tallyUsed=true;
+                Upgrade(recruit);
+            }
+            Riders.Add(recruit);
         }
 
         public void Resolve()
         {
+            while(Pending.HasValue) ResolveCardContact();
+        }
+
+        // A card stays pending until the final contact. Replays drain all contacts synchronously.
+        int? nextSwordHit;
+        internal void ResolveCardContact()
+        {
             if(!Pending.HasValue) return;
             Card card=Pending.Value;
             Enemy target=PendingTarget;
+            if(card==Card.Barrage) {
+                Shoot(card,target);
+                if(!KeepAttackDistance) LoseDistance(1);
+                if(--ArrowsLeft>0 && !Cleared && Health>0) {
+                    PendingTarget=RandomLivingEnemy();
+                    return;
+                }
+                if(!KeepAttackDistance && ArrowsLeft>0) LoseDistance(ArrowsLeft);
+                ArrowsLeft=0;
+            }
+            if(card==Card.DoubleShot) {
+                Shoot(card,target);
+                if(!KeepAttackDistance) LoseDistance(1);
+                if(!secondArrow && target.Alive && !Cleared && Health>0) {
+                    secondArrow=true;
+                    return;
+                }
+                secondArrow=false;
+            }
+            if(SwordAction(card)) {
+                int damage;
+                if(IsSwordAttack(card)) {
+                    if(!nextSwordHit.HasValue) {
+                        SwordHits(card,target,out damage,out int second);
+                        nextSwordHit=second;
+                    } else damage=nextSwordHit.Value;
+                } else damage=SingleSwordDamage(card,target);
+                SwordIntent=0;
+                if(damage>0) {
+                    FuryStacks=0;
+                    ApplyHit(target,damage,card==Card.Rainbow);
+                    if(TenBladesActive && ++BladeCount==10) {
+                        BladeCount=0;
+                        ApplyHit(target,10*Scale);
+                    }
+                }
+                if(PendingSwordHits>0 && --PendingSwordHits>0 && !Cleared && Health>0) {
+                    if(card==Card.SwordStorm) { PendingTarget=RandomLivingEnemy(); return; }
+                    if(target.Alive) return;
+                    if(card==Card.LotusSong) {
+                        PendingTarget=FrontTarget;
+                        SwordHits(card,PendingTarget,out _,out int remaining);
+                        nextSwordHit=remaining;
+                        return;
+                    }
+                }
+                PendingSwordHits=0;
+                nextSwordHit=null;
+            }
             Pending=null;
             PendingTarget=null;
             LastRiderDamage=0;
-            switch(card) {
-                case Card.Strike: Hit(target,2); break;
-                case Card.Guard: Defend(); break;
-                case Card.Cavalry:
-                    if(Riders.Count==FormationSize) Riders.RemoveAt(0);
-                    Riders.Add(new Rider());
+            int lifeCost=LifeCost(card);
+            if(lifeCost>0) LoseLife(lifeCost);
+            if(IsCharge(card)) ResolveCharge(card,target);
+            else if(IsCavalrySchool(card)) ResolveCavalry(card,target);
+            else switch(card) {
+                case Card.BridgeThree: GenerateDrawCards(Card.BridgeTwo); break;
+                case Card.BridgeTwo: GenerateDrawCards(Card.BridgeOne); break;
+                case Card.BridgeOne: GenerateDrawCards(Card.Recall); break;
+                case Card.Recall: Withdrew=true; break;
+                case Card.Strike: Hit(target,StrikePower+SoloBonus); break;
+                case Card.FeintShot: case Card.CloudPiercer: case Card.TwinEagles: case Card.OpportunityShot: case Card.HeartShot:
+                case Card.TrialShot:
+                case Card.RetreatingShot:
+                case Card.BowStrike: case Card.Snipe: case Card.PartingShot: case Card.CloseShot: case Card.LongShot:
+                case Card.TurningShot: case Card.ArmorPiercer: case Card.LastShot: case Card.HalberdShot:
+                    Shoot(card,target);
+                    if(card==Card.TrialShot) Draw(1);
+                    if(card==Card.LastShot) GainDistance(3);
+                    if(card==Card.RetreatingShot && BonusActive(card)) GainDistance(2);
+                    if(!KeepAttackDistance) {
+                        if(card==Card.BowStrike) LoseDistance(1);
+                        if(card==Card.LongShot) LoseDistance(DistanceCost(card));
+                        if(card==Card.HalberdShot) LoseDistance(Distance);
+                    }
+                    if(card==Card.Snipe || card==Card.PartingShot) GainDistance(1);
                     break;
-                case Card.Retreat: GainDistance(1); break;
-                case Card.Charge: Hit(target,ChargeBase); Distance=0; break;
-                case Card.Wind: Wind++; break;
-                case Card.Dust: GainDistance(3); break;
-                case Card.Counter: Hit(target,CounterBase); break;
-                case Card.Tiger:
-                    foreach(var rider in Riders) {
-                        if(rider.Elite) continue;
-                        rider.Elite=true;
-                        rider.Life=3;
+                case Card.DrawString: GainPower(3); break;
+                case Card.Nock: GainPower(1); Draw(1); break;
+                case Card.SteadyBreath: GainPower(2); Guard=Adjust(Guard,BaseTwoGuard); break;
+                case Card.FallBackDraw: GainDistance(1); GainPower(2); break;
+                case Card.HoldBreath: GainPower(2); breathBonus+=2; break;
+                case Card.PullString: LoseDistance(1); GainPower(3); break;
+                case Card.MoonBow: GainPower(6); break;
+                case Card.RestDraw: savedGrainStacks++; break;
+                case Card.SustainedDraw: SustainedDrawActive=true; break;
+                case Card.StandStill: stillStacks++; break;
+                case Card.HeavyBow: extraBowLimit=Adjust(extraBowLimit,5); break;
+                case Card.RelaxString:
+                    int released=SpendPower(true);
+                    Draw(released/2);
+                    EagleDraw(released);
+                    break;
+                case Card.AwaitOpening: Guard=Adjust(Guard,PowerGuard); break;
+                case Card.CarvedBow: CarvedBowActive=true; break;
+                case Card.NockedArrow: NockedArrowActive=true; break;
+                case Card.Tumble: GainDistance(1); Draw(1); break;
+                case Card.ChaseMoon: if(CombosThisTurn>1) Draw(1); break;
+                case Card.FlowingSword: Draw(2); break;
+                case Card.SwordWind:
+                    int start=Hand.Count;
+                    Draw(2);
+                    for(int i=start;i<Hand.Count;i++) if(IsSwordAttack(Hand[i])) DiscountAt(i,1);
+                    break;
+                case Card.SwordChime: SwordChimeActive=true; break;
+                case Card.TenBlades: TenBladesActive=true; break;
+                case Card.TemperSword: SwordIntent=Adjust(SwordIntent,3); break;
+                case Card.HiddenSword:
+                    if(!GuardLocked) Guard=Adjust(Guard,GuardFor(2));
+                    SwordIntent=Adjust(SwordIntent,2);
+                    break;
+                case Card.FocusSword: DiscardChosen(pendingPick); SwordIntent=Adjust(SwordIntent,2); break;
+                case Card.SnowStep: Dodges++; break;
+                case Card.SwallowTurn: if(DefendedThisTurn) Dodges++; break;
+                case Card.Shift: Guard-=2*Scale; Dodges++; break;
+                case Card.RippleStep: Dodges+=2; Draw(1); break;
+                case Card.Wandering: WanderingActive=true; break;
+                case Card.LeaveNoTrace: DodgeAll=true; nextSwordGrain++; break;
+                case Card.BackEdge:
+                    int attacks=DiscardAttacks;
+                    if(attacks>0) {
+                        int chosen=random.Next(attacks);
+                        for(int i=0;i<Discard.Count;i++) if(IsAttack(Discard[i]) && chosen--==0) {
+                            Deck.Add(RemoveDiscard(i,Deck));
+                            break;
+                        }
                     }
                     break;
-                case Card.Elite: CavalryAttack(true,target); break;
-                case Card.MassCharge: Hit(target,ChargeBase); CavalryAttack(false,target); Distance=0; break;
+                case Card.SwordCall: FetchAttacks(Deck,true); break;
+                case Card.SwallowReturn: Retrieve(lastAttackIndex,true); break;
+                case Card.SwordControl: SwordControlActive=true; break;
+                case Card.FindGap: target.Status.Expose(1); break;
+                case Card.FatalCut: if(!target.Alive) grain+=2; break;
+                case Card.BrushOff: Draw(2); Dodges++; break;
+                case Card.Breeze: Draw(NoAttacksInHand ? 2 : 1); break;
+                case Card.SwordCourage: Boost(Health*2<HealthLimit ? 4 : 2,0,1); break;
+                case Card.Sheathe:
+                    if(!GuardLocked) Guard=Adjust(Guard,GuardFor(1));
+                    if(ComboPlayedThisTurn) Draw(1);
+                    break;
+                case Card.DrinkAlone:
+                    int count=Hand.Count;
+                    while(Hand.Count>0) DiscardAt(Hand.Count-1);
+                    Draw(count+1);
+                    break;
+                case Card.SwordUnity: SwordUnityActive=true; break;
+                case Card.LightPack: DiscardChosen(pendingPick); Draw(2); break;
+                case Card.DoubleBack: Draw(MovedBothWays?3:1); break;
+                case Card.Bide: Draw(Distance==0?2:1); break;
+                case Card.ScoutPath:
+                    var revealed=ScoutCards();
+                    for(int i=0;i<revealed.Count;i++) {
+                        var to=(pendingPick&(1<<i))!=0 ? Hand : Discard;
+                        MoveMark(revealed,i,to,false);
+                        to.Add(revealed[i]);
+                    }
+                    break;
+                case Card.QuickStep: TakeQuickStep(); DiscardChosen(pendingPick); break;
+                case Card.Flow: FlowActive=true; break;
+                case Card.Meteor:
+                    if(!MeteorActive) MeteorDrawsLeft=3;
+                    MeteorActive=true;
+                    break;
+                case Card.FreeStep:
+                    if(pendingPick==0) GainDistance(2);
+                    else LoseDistance(2);
+                    Draw(2);
+                    break;
+                case Card.Hare: GainDistance(3); Draw(2); break;
+                case Card.HoldFire:
+                    int swapped=DiscardChosen(pendingPick);
+                    Draw(swapped);
+                    if(swapped>=2) GainDistance(swapped/2);
+                    break;
+                case Card.PerfectAim: PerfectAimActive=true; break;
+                case Card.FillQuiver: FetchAttacks(Deck); break;
+                case Card.DrawBow: GainDistance(1); break;
+                case Card.Calibrate: SetDistance(4); Draw(1); break;
+                case Card.ShedGuard:
+                    int exchanged=DistanceFromGuard;
+                    Guard=0;
+                    GainDistance(exchanged);
+                    break;
+                case Card.BreakWind: LoseDistance(1); Draw(2); break;
+                case Card.Roam:
+                    if(!Roaming) RoamDrawsLeft=3;
+                    Roaming=true;
+                    break;
+                case Card.SwiftWind: SwiftWindActive=true; break;
+                case Card.RangeGuard: Guard=Adjust(Guard,RangeGuardValue); LoseDistance(2); break;
+                case Card.ArrowMomentum: MomentumActive=true; break;
+                case Card.Stockpile: Stockpiling=true; break;
+                case Card.Lure: LoseDistance(2); grain++; break;
+                case Card.Skirmish: Guard=Adjust(Guard,SkirmishGuard); GainDistance(1); break;
+                case Card.Sidestep:
+                    if(Distance%2==1) GainDistance(1);
+                    else LoseDistance(1);
+                    Draw(1);
+                    break;
+                case Card.LayAmbush: AmbushDistance=Adjust(AmbushDistance,3); break;
+                case Card.RetreatGuard: RetreatGuardStacks++; break;
+                case Card.Pursuit: PursuitStacks++; break;
+                case Card.FieryAssault: FieryAssaultActive=true; break;
+                case Card.FullDraw: LoseDistance(2); FullDrawReady=true; break;
+                case Card.CoverShot: Guard=Adjust(Guard,CoverGuard); break;
+                case Card.Restock:
+                    FetchAttacks(Discard);
+                    LoseDistance(2);
+                    break;
+                case Card.QuickRetreat:
+                    bool drawOnRetreat=BonusActive(card);
+                    GainDistance(2);
+                    if(drawOnRetreat) Draw(1);
+                    break;
+                case Card.ChaseWind:
+                    if(!ChasingWind) WindDrawsLeft=3;
+                    ChasingWind=true;
+                    break;
+                case Card.Precision: PrecisionReady=true; break;
+                case Card.MountedArchery: MountedArcheryActive=true; break;
+                case Card.FlyingGeneral: FlyingGeneralActive=true; break;
+                case Card.MasterArcher: MasterArcherActive=true; break;
+                case Card.LightningRide: LightningRideActive=true; break;
+                case Card.Unerring: UnerringActive=true; break;
+                case Card.ShieldStrike: Hit(target,ShieldPower); break;
+                case Card.ShieldGuard: Guard=Adjust(Guard,ShieldGuardValue); break;
+                case Card.ShieldWall: turnFormation+=WallBonus; break;
+                case Card.ShieldSummon: SummonSquad(true); break;
+                case Card.ShieldBash:
+                    int bash=Guard;
+                    Guard=0;
+                    ApplyHit(target,bash);
+                    break;
+                case Card.ShieldSpikes:
+                    Guard=Adjust(Guard,SpikeGuard);
+                    Spikes+=Scale;
+                    break;
+                case Card.SideBySide: Guard=Adjust(Guard,SideBySideGuard); break;
+                case Card.Replenish:
+                    if(CanReplenishBySummoning) SummonSquad(true);
+                    else foreach(var squad in Riders)
+                        if(squad.Shield) squad.Life=Math.Min(ShieldLife,squad.Life+2*Scale);
+                    break;
+                case Card.IronWall: ChangeFormationBonus(1); break;
+                case Card.Immovable: ImmovableActive=true; break;
+                case Card.HiddenBlade:
+                    Guard-=2*Scale;
+                    Draw(2);
+                    break;
+                case Card.CoveredStrike: Hit(target,CoveredStrikeBase); break;
+                case Card.ReformShields:
+                    if(Hand.Count<HandLimit && RemoveFromPile(Discard,Card.ShieldGuard,Hand)) Hand.Add(Card.ShieldGuard);
+                    Draw(1);
+                    break;
+                case Card.GuardAssault: ApplyHit(target,Guard); break;
+                case Card.Brotherhood: ShieldMoraleOnDeath+=2; break;
+                case Card.Bulwark: BulwarkActive=true; break;
+                case Card.BitterRuse: Draw(2); break;
+                case Card.BurnBlood: BloodFree=true; break;
+                case Card.BloodShield: Guard=Adjust(Guard,StrongholdGuard); break;
+                case Card.BackToWater: Guard=Adjust(Guard,BackToWaterGuard); break;
+                case Card.BloodValor: MoralePerLoss++; break;
+                case Card.LivingWall: GuardPerLife+=2; break;
+                case Card.DefyDeath: ApplyHit(target,MissingLife); break;
+                case Card.DesperateCounter: DesperateCounters++; break;
+                case Card.Unyielding: UnyieldingReady=true; break;
+                case Card.StandFirm: StandFirmActive=true; break;
+                case Card.Parry:
+                    Guard=Adjust(Guard,ShieldGuardValue);
+                    ParryStacks++;
+                    break;
+                case Card.Redirect: RedirectActive=true; break;
+                case Card.PatientDefense: MoralePerBlock++; break;
+                case Card.ReadMoves:
+                    Guard=Adjust(Guard,ShieldGuardValue);
+                    ReadMovesActive=true;
+                    break;
+                case Card.Intimidate: IntimidateActive=true; break;
+                case Card.ShieldReinforcements:
+                    for(int i=0;i<Math.Min(2,RiderCapacity);i++) SummonSquad(true);
+                    break;
+                case Card.ShedArmor: Guard-=3*Scale; grain++; break;
+                case Card.BreakRanks:
+                    int wave=Guard/2;
+                    Guard=0;
+                    foreach(var enemy in Enemies) if(enemy.Alive) ApplyHit(enemy,wave);
+                    break;
+                case Card.ShieldCrash:
+                case Card.ShieldAdvance: SquadAttack(card,target); break;
+                case Card.InsightStrike:
+                    if(target.Alive) target.Status.Expose(2);
+                    break;
+                case Card.BowGuard: case Card.SwordGuard: case Card.Guard: Defend(); break;
+                case Card.Rescue: Rescuing=true; break;
+                case Card.Cavalry: SummonSquad(); break;
+                case Card.Conceal: case Card.Retreat: GainDistance(1); break;
+                case Card.Wind: Wind++; break;
+                case Card.Dust: GainDistance(3); break;
+                case Card.LongRaid: GainDistance(Distance); break;
+                case Card.CavalryCover: Guard=Adjust(Guard,CoverGuard); break;
+                case Card.GrainRaid: grain+=RaidGrain; break;
+                case Card.Courier: Draw(CourierDraw); break;
+                case Card.ReformRanks:
+                    Guard=Adjust(Guard,ReformGuard);
+                    if(BonusActive(card)) GainDistance(1);
+                    break;
+                case Card.Plunder:
+                    PlunderedThisTurn=true;
+                    grain+=2;
+                    break;
+                case Card.Regroup:
+                    // Recover before Draw can shuffle the discard pile back into the deck.
+                    if(Hand.Count<HandLimit && RemoveFromPile(Discard,Card.Retreat,Hand)) Hand.Add(Card.Retreat);
+                    Draw(2);
+                    break;
+                case Card.ReinIn:
+                    Guard=Adjust(Guard,ReinGuard);
+                    SpendDistance(DistanceCost(card));
+                    break;
+                case Card.TravelLight:
+                    SpendDistance(DistanceCost(card));
+                    grain+=2;
+                    break;
+                case Card.SpurOn:
+                    SpendDistance(DistanceCost(card));
+                    Draw(2);
+                    break;
+                case Card.MountedGuard: Guard=Adjust(Guard,MountedGuardValue); break;
+                case Card.Forage:
+                    ForagedThisTurn=true;
+                    grain+=CavalryCount;
+                    break;
+                case Card.Recruit:
+                    Draw(2);
+                    if(BonusActive(card)) SummonSquad();
+                    break;
+                case Card.Counter: Hit(target,CounterBase+SoloBonus); break;
+                case Card.Tiger: foreach(var rider in Riders) Upgrade(rider); break;
+                case Card.Elite: SquadAttack(card,target); break;
                 case Card.Scout: ScoutRounds=3; break;
+                case Card.Dismantle:
+                    // Sample before the played card itself enters the discard pile.
+                    for(int i=0;i<3 && Discard.Count>0;i++) {
+                        int index=random.Next(Discard.Count);
+                        Card removed=RemoveDiscard(index);
+                        ExhaustCard(removed);
+                    }
+                    break;
+                case Card.Lamplight:
+                    Retrieve(pendingPick);
+                    pendingPick=-1;
+                    break;
+                case Card.Relentless: RelentlessStacks++; break;
+                case Card.Fervor: NextMoraleBonus+=2; break;
                 case Card.Drum: Boost(1,0,2); break;
-                case Card.FirstDrum: Boost(1,0,1); Deck.Add(Card.SecondDrum); break;
-                case Card.SecondDrum: Boost(1,-2,1,target); Deck.Add(Card.ThirdDrum); break;
+                case Card.LeadCharge: Boost(2,0,1); break;
+                case Card.FirstDrum: Boost(1,0,1); GenerateDrawCards(Card.SecondDrum,onTop:LegacyDrumOrder(RulesVersion)); break;
+                case Card.SecondDrum: Boost(1,-2,1,target); GenerateDrawCards(Card.ThirdDrum,onTop:LegacyDrumOrder(RulesVersion)); break;
                 case Card.ThirdDrum: Boost(5,-5,2); break;
                 case Card.Doubt: target.Doubt=true; break;
                 case Card.Thunder: ExtraTurns++; break;
-                case Card.Supply: Grain+=2; break;
+                case Card.Supply: grain+=2; break;
                 case Card.Draw: Draw(2); break;
+                case Card.Fury: FuryStacks++; break;
+                case Card.Weaken: target.Status.Weaken(2); break;
+                case Card.Expose: target.Status.Expose(2); break;
+                case Card.United:
+                    Guard=Adjust(Guard,ShieldGuardValue);
+                    ChangeFormationBonus(2);
+                    break;
+                case Card.Stronghold:
+                    Guard=Adjust(Guard,StrongholdGuard);
+                    foreach(var enemy in Enemies) if(enemy.Alive) enemy.Status.Weaken(1);
+                    break;
+                case Card.SunShot:
+                    foreach(var enemy in Enemies) if(enemy.Alive) {
+                        int sunDamage=VolleyDamage(card,enemy,FuryStacks);
+                        if(sunDamage<=0) continue;
+                        FuryStacks=0;
+                        ApplyHit(enemy,sunDamage,true);
+                    }
+                    EagleDraw(SpendPower(true));
+                    break;
+                case Card.ArrowRain: case Card.HighVolley: case Card.Hunt:
+                    int power=VolleyBase(card), kills=0;
+                    foreach(var enemy in Enemies) if(enemy.Alive) {
+                        Hit(enemy,power,bypassProtection:true);
+                        if(!enemy.Alive) kills++;
+                    }
+                    if(card==Card.Hunt)
+                        for(int i=0;i<kills;i++) GainDistance(2);
+                    if(card==Card.HighVolley && !KeepAttackDistance) LoseDistance(Distance);
+                    break;
+                case Card.Flood:
+                    // A single wave hits every living slot, including a protected commander.
+                    foreach(var enemy in Enemies) if(enemy.Alive) ApplyHit(enemy,FloodDamage);
+                    break;
+                case Card.PaperStrategy:
+                    Draw(2);
+                    Boost(3,0,1);
+                    Status.Expose(1);
+                    break;
             }
-            // The resolving draw card cannot draw itself.
-            (Cards[(int)card].Exhaust ? Exhausted : Discard).Add(card);
+            if(IsAttack(card)) {
+                if(MeteorDrawsLeft>0 && Hand.Count<HandLimit && Deck.Count+Discard.Count>0) {
+                    MeteorDrawsLeft--;
+                    Draw(1);
+                }
+                if(MomentumActive) MomentumBonus=Adjust(MomentumBonus,Scale);
+                attackedThisTurn=true;
+                PrecisionReady=FullDrawReady=false;
+            }
+            CheckBreakout();
+            if(card==Card.SwordGuard || card==Card.Guard || card==Card.HiddenSword || card==Card.Sheathe)
+                DefendedThisTurn=true;
+            if(IsAttack(card)) lastAttackIndex=-1;
+            bool takeBack=IsCharge(card) && !reinsUsed && Treasures.Contains(Treasure.Reins);
+            if(takeBack) reinsUsed=true;
+            if(takeBack && !Cards[(int)card].Exhaust && Hand.Count<HandLimit) {
+                PlacePlayedMark(Hand,Hand.Count);
+                Hand.Add(card);
+                DiscountAt(Hand.Count-1,1);
+            } else if(card==Card.FlyingSword) {
+                InsertDraw(0,card);
+                PlacePlayedMark(Deck,0);
+            } else if(card==Card.TenSteps && !target.Alive) {
+                PlacePlayedMark(Hand,Hand.Count);
+                Hand.Add(card);
+                DiscountAt(Hand.Count-1,BaseCost(card));
+            } else {
+                if(IsSwordAttack(card) && SwordChimeActive && ++ChimeCount==3) {
+                    ChimeCount=0;
+                    Draw(1);
+                }
+                if(Cards[(int)card].Exhaust) { PlacePlayedMark(Exhausted,Exhausted.Count); ExhaustCard(card); }
+                else {
+                    if(IsAttack(card)) lastAttackIndex=Discard.Count;
+                    PlacePlayedMark(Discard,Discard.Count);
+                    Discard.Add(card);
+                }
+            }
+            if(IsForestStrike(card)) {
+                Discard.Add(Card.FreeForestStrike);
+                CardsGeneratedOrExhausted?.Invoke(Card.FreeForestStrike,CardDestination.Discard,1);
+            }
+            if(Health==0) Finish(Phase.Overrun);
+            else if(Cleared || Withdrew) Finish(Phase.Held);
         }
 
-        public bool Play(int index,Enemy target=null)
+        public bool Play(int index,Enemy target=null,int discardIndex=-1)
         {
-            if(!Commit(index,target)) return false;
+            if(!Commit(index,target,discardIndex)) return false;
             Resolve();
             return true;
         }
 
-        public void ChangeFormationBonus(int delta) => FormationBonus+=delta;
-        public void ChangeMorale(int delta) => Morale+=delta;
-        public int GuardValue => Math.Max(0,1+FormationBonus);
-        public int Damage(int value) => Math.Max(0,value+Morale);
-        public int CounterBase => GainedDistance ? 3 : 1;
-        public int ChargeBase => Distance*3;
-        void Defend() => Guard+=GuardValue;
-        void GainDistance(int value) { Distance+=value+Wind; GainedDistance=true; }
-        void Hit(Enemy target,int value)
+        public void ChangeFormationBonus(int delta) => formationBonus+=delta;
+        public void ChangeMorale(int delta) => morale+=delta;
+        static int Adjust(int value,int points) => (int)Math.Min(int.MaxValue,Math.Max(0L,(long)value+points));
+        int GuardFor(int units) => Points(Adjust(units,FormationBonus));
+        public int GuardValue => GuardLocked ? 0 : GuardFor(1);
+        public int ShieldGuardValue => GuardLocked ? 0 : GuardFor(3);
+        public int CoverGuard => GuardLocked ? 0 : GuardFor(Distance);
+        public int SpikeGuard => BaseTwoGuard;
+        public int ReformGuard => BaseTwoGuard;
+        int BaseTwoGuard => GuardLocked ? 0 : GuardFor(2);
+        public int ShieldCrashPower => Damage(ShieldSquadDamage,null,0,squad:true);
+        public int SideBySideGuard => GuardLocked || ShieldCount==0 ? 0 : GuardFor(2*ShieldCount);
+        public int ReformDistance => BonusActive(Card.ReformRanks) ? DistanceAfterGain(1)-Distance : 0;
+        public int RaidGrain => BonusActive(Card.GrainRaid) ? 2 : 1;
+        public int CourierDraw => BonusActive(Card.Courier) ? 3 : 1;
+        public int MountedGuardValue => GuardLocked ? 0 : GuardFor(2+CavalryCount);
+        public int StrongholdGuard => GuardLocked ? 0 : GuardFor(5);
+
+        // Apply per hit, after distance and before fury and guard.
+        internal int AttackAtMorale(int value,int stacks) => ApplyMorale(value,Points(stacks),LegacyMorale);
+        internal static int ApplyMorale(int value,int points,bool legacy=false)
         {
-            if(!target.Alive || (target==Boss && Center.Alive)) return;
-            target.Health=Math.Max(0,target.Health-Damage(value));
-            if(!Boss.Alive) State=Phase.Held;
+            if(!legacy || points>=0) return Adjust(value,points);
+            // Keep pre-SC26 replays deterministic, including manual takeover.
+            return points<=-5 || value<=0 ? 0 : (int)((long)value*(5+points)/5);
+        }
+        // Previewing a card must not spend fury. Double after morale, before guard.
+        public int Damage(int value,Enemy target=null) => Damage(value,target,FuryStacks);
+        int Damage(int value,Enemy target,int fury,int? distance=null,bool squad=false) =>
+            LimitHit(target,AdjustedDamage(value,target,fury,distance,squad));
+
+        int AdjustedDamage(int value,Enemy target,int fury,int? distance=null,bool squad=false)
+        {
+            if(!squad) {
+                value=Adjust(Adjust(value,FieryAssaultBonus),MomentumBonus);
+                int range=distance ?? Distance;
+                if(range==5 && Treasures.Contains(Treasure.IronBow)) value=Adjust(value,3*Scale);
+                if(range>=6 && Treasures.Contains(Treasure.GooseArrow)) value=Adjust(value,2*Scale);
+                if(FullDrawReady) fury++;
+            }
+            long damage=AttackAtMorale(value,Morale);
+            return Status.Modify(damage<<Math.Min(31,fury),target==null ? null : Recipient(target).Status,PrecisionReady);
+        }
+
+        internal int SingleSwordDamage(Card card,Enemy target=null)
+        {
+            int power;
+            switch(card) {
+                case Card.Rainbow: power=6; break;
+                case Card.ThroatCut: power=4; break;
+                case Card.SplitSky: case Card.TenSteps: power=8; break;
+                case Card.ShadowStrike: power=3; break;
+                case Card.FatalCut: power=5; break;
+                case Card.PierceHeart: power=target?.Status.ExposedRounds>0 ? 4 : 2; break;
+                default: power=2; break;
+            }
+            int factor=card==Card.SplitSky ? 3 : card==Card.ThroatCut ? 2 : 1;
+            return Damage((int)Math.Min(int.MaxValue,(power+(long)SwordIntent*factor)*Scale),target);
+        }
+
+        // Round status and morale once for the entire card. Fury affects the first blade only.
+        public void SwordHits(Card card,Enemy target,out int first,out int second)
+        {
+            int power=IsForestStrike(card) ? ForestHit*2 : card==Card.SwordWave ? SwordWaveHit*2 : 2;
+            int total=AdjustedDamage(power*Scale,target,0);
+            second=total/2;
+            first=LimitHit(target,(int)Math.Min(int.MaxValue,(long)Adjust(total-second,Points(SwordIntent))<<Math.Min(31,FuryStacks)));
+            second=LimitHit(target,second);
+        }
+
+        public void DoubleShotHits(Enemy target,out int first,out int second)
+        {
+            first=ArrowDamage(Card.DoubleShot,target);
+            int next=KeepAttackDistance ? Distance : Math.Max(0,Distance-1);
+            if(!KeepAttackDistance && Distance==1 && !BootsUsed && Treasures.Contains(Treasure.FeatherBoots)) next=2;
+            // The first arrow spends distance before the second, even when boots restore it.
+            bool spent=Distance>0 && !KeepAttackDistance;
+            second=Damage((FieryAssaultActive && spent ? 3 : 2)*Scale,target,first>0?0:FuryStacks,next);
+        }
+
+        // Full attack before guard. Only the first positive hit can spend fury.
+        public int VolleyDamage(Card card,Enemy target=null) => VolleyDamage(card,target,FuryStacks);
+        int VolleyDamage(Card card,Enemy target,int fury) => Damage(VolleyBase(card),target,fury+PowerFury(card));
+
+        public int PreviewAttack(Card card,Enemy target)
+        {
+            if(card==Card.BreakRanks) return target?.Alive==true ? LimitHit(target,Guard/2) : 0;
+            if(card==Card.Flood) return LimitHit(target,FloodDamage);
+            if(card==Card.ShieldCrash) {
+                if(target==null || !target.Alive || ShieldCount==0) return 0;
+                int fury=FuryStacks;
+                foreach(var enemy in Enemies) {
+                    if(!enemy.Alive) continue;
+                    int first=Damage(ShieldSquadDamage,enemy,fury,squad:true);
+                    if(enemy==target) return (int)Math.Min(int.MaxValue,first+
+                        (long)(ShieldCount-1)*Damage(ShieldSquadDamage,enemy,0,squad:true));
+                    if(first>0) fury=0;
+                }
+                return 0;
+            }
+            if(card==Card.SweepCharge) {
+                bool first=true;
+                foreach(var enemy in Enemies) if(enemy!=Boss && enemy.Alive) {
+                    if(enemy==target) return Damage(ChargePower(card)-(first ? 0 : SoloBonus),target,first ? FuryStacks : 0);
+                    first=false;
+                }
+                return 0;
+            }
+            if(IsVolley(card)) {
+                // Preview in formation order. Precision covers the volley, fury only the first positive hit.
+                int fury=FuryStacks;
+                foreach(var enemy in Enemies) {
+                    if(!enemy.Alive) continue;
+                    int hit=VolleyDamage(card,enemy,fury);
+                    if(enemy==target) return hit;
+                    if(hit>0) fury=0;
+                }
+                return 0;
+            }
+            if(!IsAttack(card) || !CanTarget(card,target)) return 0;
+            if(card==Card.DoubleShot) {
+                DoubleShotHits(target,out int first,out int second);
+                return Adjust(first,second);
+            }
+            if(SingleSword(card)) {
+                int hit=SingleSwordDamage(card,target);
+                return TenBladesActive && BladeCount==9 && hit>0 ? Adjust(hit,LimitHit(target,10*Scale)) : hit;
+            }
+            if(IsBowAttack(card)) return ArrowDamage(card,target);
+            if(card==Card.Strike) return Damage(StrikePower+SoloBonus,target);
+            if(IsSquadOrder(card)) {
+                bool elite=card==Card.IronTorrent || (!tallyUsed && Treasures.Contains(Treasure.TigerTally));
+                int value=Adjust(ScaledDistance(elite ? 2 : 1),veterans);
+                int hits=card==Card.IronTorrent ? RiderCapacity : 2;
+                return hits<=0 ? 0 : (int)Math.Min(int.MaxValue,Damage(value,target,FuryStacks,squad:true)+
+                    (long)(hits-1)*Damage(value,target,0,squad:true));
+            }
+            if(IsCavalrySchool(card) && !IsCharge(card)) {
+                int power=NewAttackBase(card);
+                return (int)Math.Min(int.MaxValue,Damage(power+SoloBonus,target)+
+                    (card==Card.RideShoot ? (long)(DistanceCost(card)-1)*Damage(power,target,0) : 0L));
+            }
+            if(card==Card.DefyDeath) return LimitHit(target,MissingLife);
+            if(card==Card.ShieldStrike) return Damage(ShieldPower,target);
+            if(card==Card.CoveredStrike) return Damage(CoveredStrikeBase,target);
+            if(card==Card.ShieldBash || card==Card.GuardAssault) return LimitHit(target,Guard);
+            if(IsSwordAttack(card)) {
+                SwordHits(card,target,out int first,out int second);
+                int more=SwordHitsFor(card)-1;
+                int hits=(first>0 ? 1 : 0)+(second>0 ? more : 0);
+                int finish=TenBladesActive ? (BladeCount+hits)/10 : 0;
+                return (int)Math.Min(int.MaxValue,first+(long)second*more+(long)LimitHit(target,10*Scale)*finish);
+            }
+            if(card==Card.Counter) return Damage(CounterBase+SoloBonus,target);
+            if(IsCharge(card) && card!=Card.MassCharge) return Damage(ChargePower(card),target);
+            long total=card==Card.MassCharge ? Damage(ChargePower(card),target) : 0;
+            foreach(var rider in Riders) {
+                int strikes=RiderStrikes(rider,card);
+                for(int i=0;i<strikes;i++)
+                    total+=Damage(SquadPower(rider),target,total==0 ? FuryStacks : 0);
+            }
+            return (int)Math.Min(int.MaxValue,total);
+        }
+        public bool BonusActive(Card card) => CardInfo(card,RulesVersion).BonusActive(this);
+        public int CounterBase => (BonusActive(Card.Counter) ? 3 : 1)*Scale;
+        // Repeated doublings can exceed a signed int even in a single battle.
+        int ScaledDistance(int multiplier) => (int)Math.Min(int.MaxValue,(long)Distance*multiplier*Scale);
+        public int ChargeBase => ScaledDistance(3);
+        void Defend() => Guard=Adjust(Guard,GuardValue);
+        int WindBonus(int value) => value<=0 ? 0 : Math.Min(Adjust(Wind,SwiftWindActive && !GainedDistance ? 2 : 0),Math.Max(0,int.MaxValue-Distance-value));
+        public int DistanceAfterGain(int value) =>
+            (int)Math.Min(int.MaxValue,(long)Distance+value+WindBonus(value)+(value>0 && !redHareUsed && Treasures.Contains(Treasure.RedHare) ? 3 : 0));
+        // A reset can enter range without granting the benefits of gaining or spending distance.
+        void SetDistance(int next)
+        {
+            bool wasInRange=InArrowRange;
+            Distance=next;
+            if(!wasInRange && InArrowRange && !EnteredRangeThisTurn) {
+                EnteredRangeThisTurn=true;
+                if(UnerringActive) Draw(2);
+            }
+        }
+        void GainDistance(int value)
+        {
+            int next=DistanceAfterGain(value);
+            if(next<=Distance) return;
+            int gain=next-Distance;
+            if(RetreatGuardStacks>0 && !GuardLocked)
+                Guard=Adjust(Guard,(int)Math.Min(int.MaxValue,(long)Points(gain)*RetreatGuardStacks));
+            bool quiver=!GainedDistance && Treasures.Contains(Treasure.Quiver);
+            if(!GainedDistance && LightningRideActive) grain++;
+            bool complete=FlowActive && LostDistance && !GainedDistance;
+            GainedDistance=true;
+            SetDistance(next);
+            if(Treasures.Contains(Treasure.RedHare)) redHareUsed=true;
+            if(!Archer && !Infantry && !Shield) {
+                Maneuver();
+                for(int i=0;i<harass && !Cleared;i++) FixedRaid(2);
+            }
+            if(complete) Draw(2);
+            if(quiver) Draw(1);
+            if(WindDrawsLeft>0 && Hand.Count<HandLimit && (Deck.Count>0 || Discard.Count>0)) {
+                WindDrawsLeft--;
+                Draw(1);
+            }
+        }
+        Enemy RandomLivingEnemy(Enemy except=null)
+        {
+            int alive=0;
+            foreach(var enemy in Enemies) if(enemy.Alive && Recipient(enemy)!=except) alive++;
+            if(alive==0 && except!=null) return null;
+            int pick=random.Next(alive);
+            foreach(var enemy in Enemies) if(enemy.Alive && Recipient(enemy)!=except && pick--==0) return enemy;
+            throw new InvalidOperationException("No living enemy");
+        }
+
+        void LoseDistance(int amount,bool spent=true)
+        {
+            int lost=Math.Min(amount,Distance);
+            if(lost<=0) return;
+            SetDistance(Distance-lost);
+            if(!Archer && !Infantry && !Shield) Maneuver();
+            bool complete=FlowActive && GainedDistance && !LostDistance;
+            LostDistance=true;
+            if(complete) Draw(2);
+            if(spent && FieryAssaultActive) FieryAssaultBonus=Adjust(FieryAssaultBonus,Points(lost));
+            if(RoamDrawsLeft>0 && Hand.Count<HandLimit && (Deck.Count>0 || Discard.Count>0)) {
+                RoamDrawsLeft--;
+                Draw(1);
+            }
+            for(long n=(long)lost*PursuitStacks;n>0 && !Cleared;n--) ApplyHit(RandomLivingEnemy(),Scale);
+            if(Distance==0 && !BootsUsed && Treasures.Contains(Treasure.FeatherBoots)) {
+                BootsUsed=true;
+                GainDistance(2);
+            }
+        }
+
+        void Hit(Enemy target,int value,bool bypassProtection=false,bool ignoreGuard=false,bool squad=false)
+        {
+            if(!target.Alive || (!bypassProtection && target==Boss && BossProtected)) return;
+            int damage=Damage(value,target,FuryStacks,squad:squad);
+            if(damage==0) return;
+            FuryStacks=0;
+            ApplyHit(target,damage,ignoreGuard);
+        }
+
+        void ApplyHit(Enemy target,int damage,bool ignoreGuard=false)
+        {
+            if(!target.Alive || (Health==0 && (ScriptedEncounter || Bandits && NewOrders))) return;
+            target=Recipient(target);
+            if(damage>0 && target.TryEvade()) return;
+            target.Fortifying=false;
+            // Fixed damage, piercing hits, retaliation and procs also pass through here.
+            damage=LimitHit(target,damage);
+            int blocked=ignoreGuard ? 0 : Math.Min(target.Guard,damage);
+            target.Guard-=blocked;
+            target.Health=Math.Max(0,target.Health-(damage-blocked));
+            if(ScriptedEncounter && damage>0) EncounterHit(target,damage>blocked);
+            if(!target.Alive && target.IsWolf && NewOrders)
+                foreach(var ally in Enemies) if(ally.Alive) ally.AllyFell();
+            if(damage>0 && Health>0 && target.Counter())
+                ReceiveStrike(Scale,false,out _);
+            if(!target.Alive && !killedThisTurn) {
+                killedThisTurn=true;
+                if(PerfectAimActive) { Draw(2); grain++; }
+                if(Treasures.Contains(Treasure.ArmyLance)) Draw(1);
+                if(breakthrough) {
+                    grain++;
+                    if(charging) deferredAdvance=true;
+                    else GainDistance(2);
+                }
+            }
+            if(Bitiguan && target==Center && !target.Alive) ridgeRound=Round;
+            if(!target.Alive && target.Slot!=Slot.Boss && !SaberUsed && Treasures.Contains(Treasure.GeshuSaber)) {
+                SaberUsed=true;
+                grain++;
+                if(!GuardLocked) Guard=Adjust(Guard,2*Scale);
+            }
+        }
+
+        int SquadPower(Rider rider) => rider.Shield ? ShieldSquadDamage : Adjust(ScaledDistance(rider.Multiplier),veterans);
+
+        internal int RiderStrikes(Rider rider,Card? card)
+        {
+            // A card can order a fresh squad without changing its automatic attack timing.
+            if(card==Card.ShieldAdvance || card==Card.ShieldCrash) return rider.Shield ? 1 : 0;
+            if(rider.Shield && (card.HasValue || !LegacyShieldAttack)) return 0;
+            if(rider.JustSummoned && (card==null || !Campaign.CanCommandRecruits(RulesVersion))) return 0;
+            if(card==Card.RaidSquad) return Riders.Count>0 && rider==Riders[Riders.Count-1] ? 2 : 0;
+            if(card==null || card==Card.MassCharge || card==Card.IronTorrent) return 1;
+            if(card==Card.Elite && (rider.Elite || AllRidersStrikeTwice(RulesVersion))) return 2;
+            return 0;
         }
 
         // Only automatic opening attacks can pick a new foe between squads.
-        // A played attack keeps its single target even when the first hit kills it.
-        void CavalryAttack(bool eliteOnly,Enemy selected=null)
+        // A targeted card keeps its single target even when the first hit kills it.
+        void SquadAttack(Card? card=null,Enemy selected=null)
         {
             LastRiderDamage=0;
+            Array.Clear(RiderImpacts,0,RiderImpacts.Length);
             if(selected==null) Array.Clear(OpeningTargets,0,OpeningTargets.Length);
-            for(int i=0;i<Riders.Count && Boss.Alive;i++) {
-                var rider=Riders[i];
-                if(eliteOnly && !rider.Elite) continue;
+            // A parry may remove the first squad mid-volley. Retain each original file once.
+            IReadOnlyList<Rider> line=(Bandits && NewOrders || Special==Encounter.Spears || Special==Encounter.Decoy) && Riders.Count>0 ? (IReadOnlyList<Rider>)Riders.ToArray() : Riders;
+            for(int i=0;i<line.Count && !Cleared;i++) {
+                var rider=line[i];
+                if(rider.Life<=0) continue;
+                int strikes=RiderStrikes(rider,card);
+                if(strikes==0) continue;
+                if(card==Card.ShieldCrash) {
+                    foreach(var enemy in Enemies) if(rider.Life>0 && enemy.Alive) SquadHit(rider,enemy,true);
+                    continue;
+                }
                 Enemy target=selected;
                 if(target==null) {
-                    target=Enemies[i];
-                    if(!target.Alive) target=Center.Alive ? Center : Boss;
-                    OpeningTargets[i]=target.Slot;
+                    target=Enemies[RiderFile(i)];
+                    if(!target.Alive) target=FrontTarget;
+                    OpeningTargets[i]=Recipient(target).Slot;
                 }
-                int before=target.Health;
-                Hit(target,Distance*rider.Multiplier);
-                if(eliteOnly) Hit(target,Distance*rider.Multiplier);
-                LastRiderDamage+=before-target.Health;
+                for(int strike=0;strike<strikes && rider.Life>0;strike++) SquadHit(rider,target,false);
             }
+        }
+
+        void SquadHit(Rider rider,Enemy target,bool bypassProtection)
+        {
+            target=Recipient(target);
+            int hp=target.Health, guard=target.Guard;
+            Hit(target,SquadPower(rider),bypassProtection:bypassProtection,squad:true);
+            if(hp==target.Health && guard==target.Guard) return;
+            ref RiderImpact impact=ref RiderImpacts[(int)target.Slot];
+            impact.Hits++;
+            impact.Lost+=hp-target.Health;
+            impact.Blocked+=guard-target.Guard;
+            LastRiderDamage+=hp-target.Health+guard-target.Guard;
         }
 
         void ApplyPenalty(Buff buff,int sign)
@@ -417,7 +3533,7 @@ namespace Shachang
         void Boost(int ally,int penalty,int turns,Enemy target=null)
         {
             var buff=new Buff { Ally=ally, Penalty=penalty, Turns=turns, Target=target };
-            Morale+=ally;
+            ChangeMorale(ally);
             ApplyPenalty(buff,1);
             buffs.Add(buff);
         }
@@ -427,7 +3543,7 @@ namespace Shachang
             for(int i=buffs.Count-1;i>=0;i--) {
                 var buff=buffs[i];
                 if(--buff.Turns>0) { buffs[i]=buff; continue; }
-                Morale-=buff.Ally;
+                ChangeMorale(-buff.Ally);
                 ApplyPenalty(buff,-1);
                 buffs.RemoveAt(i);
             }
@@ -442,12 +3558,23 @@ namespace Shachang
 
         public bool UseKit(int index,int discardIndex=-1)
         {
-            if(State!=Phase.Command || Pending.HasValue || index<0 || index>=Bag.Count) return false;
+            if(State!=Phase.Command || BetweenAttacks || Pending.HasValue || index<0 || index>=Bag.Count) return false;
             if(Bag[index]!=Kit.BrickForJade && discardIndex!=-1) return false;
-            switch(Bag[index]) {
-                case Kit.Rations: Grain++; break;
-                case Kit.Medicine: Health=Math.Min(MaxHealth,Health+3); break;
+            Kit kit=Bag[index];
+            switch(kit) {
+                case Kit.Rations: grain++; break;
+                case Kit.Medicine: Health=Math.Min(HealthLimit,Health+MedicineUnits*Scale); break;
                 case Kit.Smoke: GainDistance(1); break;
+                case Kit.Windfall: break; // Free the consumed slot before rolling replacements.
+                case Kit.LastStand:
+                    Draw(3);
+                    grain+=3;
+                    Boost(3,0,1);
+                    NextGrainPenalty++;
+                    break;
+                case Kit.Retain: RetainHand=true; break;
+                case Kit.Prepared: turnFormation+=5; break;
+                case Kit.Feint: BypassCenter=true; break;
                 case Kit.BrickForJade:
                     if(discardIndex<0 || discardIndex>=Hand.Count) return false;
                     DiscardAt(discardIndex);
@@ -456,80 +3583,937 @@ namespace Shachang
                 default: return false;
             }
             history.Append(new RunAction('K',index,discardIndex));
+            campaign?.ConsumeSupply(index);
+            if(Health==0) Finish(Phase.Overrun);
+            else if(Cleared) Finish(Phase.Held);
             Bag.RemoveAt(index);
+            KitResult=KitDescription(kit,RulesVersion);
+            if(kit==Kit.Windfall) {
+                Kit first=RollOtherKit(), second=RollOtherKit();
+                AddGeneratedKit(first);
+                KitResult="获得"+KitNames[(int)first]+(AddGeneratedKit(second) ? "、"+KitNames[(int)second] : " · 袋满未收下"+KitNames[(int)second]);
+            }
             return true;
         }
 
+        Kit RollOtherKit()
+        {
+            int id=random.Next(KitNames.Length-1);
+            return (Kit)(id>=(int)Kit.Windfall ? id+1 : id);
+        }
+
+        bool AddGeneratedKit(Kit kit)
+        {
+            if(!AddKit(kit)) return false;
+            campaign?.CarryKit(kit);
+            return true;
+        }
+
+        bool OpeningTurn => Round==1 && !IsExtraTurn;
+        bool caltropsReady;
+        public bool MirrorReady { get; private set; }
+        int preventedThisRound;
+
         public void Acquire(Treasure item)
         {
-            if(Treasures.Contains(item)) return;
+            if((IsCavalryTreasure(item) && (Archer || Shield || Infantry || campaign?.CavalryArts==false)) || (IsArcherTreasure(item) && !Archer) || Treasures.Contains(item)) return;
             Treasures.Add(item);
             if(item==Treasure.Seal) ChangeFormationBonus(1);
             if(item==Treasure.Bow) ChangeMorale(1);
+            if(item==Treasure.HeartMirror) MirrorReady=true;
+            if(!OpeningTurn) return;
+            if(item==Treasure.VanguardDrum) Boost(1,0,1);
+            if(item==Treasure.FormationChart) turnFormation++;
+            if(item==Treasure.Caltrops) caltropsReady=true;
         }
 
-        void TakeHit()
+        // The animated turn shows the guard before the first enemy starts moving.
+        // Unanimated replay reaches the same one-shot step at first contact.
+        internal bool DeployCaltrops()
         {
-            int damage=Math.Max(0,Incoming-Guard), absorbed=0;
+            if(!caltropsReady || State!=Phase.Command || Pending.HasValue) return false;
+            caltropsReady=false;
+            if(GuardLocked) return false;
+            Guard=Adjust(Guard,5*Scale);
+            return true;
+        }
+
+        public bool QingyeOnTop => RulesVersion=="SC9";
+
+        void Steal()
+        {
+            // Sample cards, not piles. Unplayed cards are still in hand at contact.
+            int count=Deck.Count+Discard.Count;
+            if(count==0) return;
+            int index=random.Next(count);
+            var pile=Deck;
+            if(index>=Deck.Count) {
+                index-=Deck.Count;
+                pile=Discard;
+            }
+            stolenInnate=IsInnate(pile,index);
+            MoveMark(pile,index);
+            StolenCard=pile[index];
+            pile.RemoveAt(index);
+            Boss.EscapeRounds=EscapeDelay;
+        }
+
+        void ExhaustCard(Card card)
+        {
+            Exhausted.Add(card);
+            CardsGeneratedOrExhausted?.Invoke(card,CardDestination.Exhausted,1);
+        }
+
+        internal enum CardDestination { Draw, Exhausted, Discard }
+        internal event Action<Card,CardDestination,int> CardsGeneratedOrExhausted;
+
+        void GenerateDrawCards(Card card,int count=1,bool onTop=false)
+        {
+            for(int i=0;i<count;i++) {
+                // The top is the end of the list. Random inserts roll once per card.
+                int slot=Deck.Count==0 || onTop ? Deck.Count : random.Next(Deck.Count+1);
+                InsertDraw(slot,card);
+            }
+            CardsGeneratedOrExhausted?.Invoke(card,CardDestination.Draw,count);
+        }
+
+        int Blockable(int hit,bool piercing) => Math.Min(Guard,Math.Max(0,hit-(piercing?Scale:0)));
+        public int Blockable(Enemy attacker) => Blockable(attacker.HitDamage,attacker.Piercing);
+
+        bool previewDraw;
+        public bool ZhaoTokenUsed { get; private set; }
+        // Life costs bypass guard, troops and on-hit ailments.
+        void LoseLife(int amount)
+        {
+            int lost=Math.Min(Health,amount);
+            if(lost<=0) return;
+            Health-=lost;
+            if(Health==0 && UnyieldingReady) {
+                Health=1;
+                UnyieldingReady=false;
+                Revived=RevivalProtection=true;
+            } else if(Health==0 && WineReady) {
+                Health=WineLife;
+                WineUsed=true;
+                if(!previewDraw) campaign.FamilyWine=false;
+                Report+=$" 家酿救命，生命恢复至 {Health}。";
+            }
+            if(MoralePerLoss>0) ChangeMorale(MoralePerLoss);
+            if(GuardPerLife>0 && !GuardLocked) Guard=Adjust(Guard,GuardPerLife*lost);
+            if(!ZhaoTokenUsed && Health>0 && Health<=HealthLimit/2 && Treasures.Contains(Treasure.ZhaoToken)) {
+                ZhaoTokenUsed=true;
+                if(!GuardLocked) Guard=Adjust(Guard,50);
+                Draw(2);
+            }
+            if(!wuzhuiUsed && Health>0 && Health<=HealthLimit/2 && Treasures.Contains(Treasure.Wuzhui)) {
+                wuzhuiUsed=true;
+                horseGrain=2;
+                GainDistance(3);
+            }
+            if(!previewDraw && !WhistleUsed && Health>0 && Health<=HealthLimit/2 && Treasures.Contains(Treasure.RavenWhistle)) {
+                WhistleUsed=true;
+                if(Boss.Alive) ApplyHit(Boss,10*Scale);
+                foreach(var unit in Enemies) if(unit.Alive) unit.Status.Expose(2);
+            }
+        }
+
+        Card? TakeHit(Enemy attacker,out int fullyBlocked)
+        {
+            fullyBlocked=0;
+            if(attacker.Diverted) {
+                if(attacker.Capturing) EmperorLife=Math.Max(0,EmperorLife-attacker.HitDamage);
+                else RaidCamp(attacker.HitDamage);
+                return null;
+            }
+            if(attacker.TargetsHuan) {
+                HuanLife=Math.Max(0,HuanLife-attacker.HitDamage);
+                return null;
+            }
+            if(!ReceiveStrike(attacker.HitDamage,attacker.Piercing,out fullyBlocked,attacker.Harassing)) return null;
+            if(Cleared) return null;
+            // Only the ordinary bear swipe and tiger bite inflict ailments.
+            if(attacker.IsBear && attacker.Order!=EnemyOrder.Heavy && !Stunned && Health>0) stunNextTurn=true;
+            if(attacker.IsThief) Steal();
+            if(attacker.Biting) {
+                GenerateDrawCards(Card.Wound,2);
+                return Card.Wound;
+            }
+            if(!attacker.ScorchedEarth) return null;
+            GenerateDrawCards(Card.Qingye,onTop:QingyeOnTop);
+            return Card.Qingye;
+        }
+
+        // Fixed parry damage uses ordinary defenses but cannot start another reaction chain.
+        bool ReceiveStrike(int hit,bool piercing,out int fullyBlocked,bool harassing=false)
+        {
+            fullyBlocked=0;
+            if(RevivalProtection) return false;
+            if(hit>0 && (DodgeAll || Dodges>0)) {
+                if(!DodgeAll) Dodges--;
+                LastDodged=true;
+                if(WanderingActive) DodgeDraw++;
+                return false;
+            }
+            if(harassing) LoseDistance(1,spent:false);
+            int blocked=Blockable(hit,piercing);
+            Guard-=blocked;
+            blockedThisRound+=blocked;
+            int damage=hit-blocked;
+            // Only guard can earn a perfect block. Zero damage, troops and immunity do not count.
+            if(damage==0) fullyBlocked=blocked;
+            if(damage>0 && Trenches>0) {
+                Trenches--;
+                trenchBlocked+=damage;
+                return false;
+            }
+            if(damage>0 && MirrorReady) {
+                MirrorReady=false;
+                preventedThisRound=damage;
+                return false;
+            }
             while(damage>0 && Riders.Count>0) {
                 var rider=Riders[0];
                 int loss=Math.Min(damage,rider.Life);
                 rider.Life-=loss;
-                absorbed+=loss;
+                absorbedThisRound+=loss;
                 damage-=loss;
-                if(rider.Life==0) Riders.RemoveAt(0);
+                if(rider.Life==0) {
+                    Riders.RemoveAt(0);
+                    if(rider.Shield && ShieldMoraleOnDeath>0) ChangeMorale(ShieldMoraleOnDeath);
+                }
             }
-            Health=Math.Max(0,Health-damage);
-            Report=$"敌军合计 {Incoming}  ·  防御抵消 {Math.Min(Incoming,Guard)}，骑兵承受 {absorbed}，中军受到 {damage} 点伤害。";
+            int wound=Math.Min(Health,damage);
+            if(wound==0) return false;
+            lostThisRound+=wound;
+            LoseLife(wound);
+            return true;
+        }
+
+        void Summon(Enemy caller)
+        {
+            // Keep slot order stable (center, left, right), even for a slot
+            // whose turn is still ahead in the left-to-right action sequence.
+            int index=0;
+            while(index<(int)Slot.Boss && formation[index].Alive) index++;
+            if(index==(int)Slot.Boss) return;
+            var unit=caller.IsMarauder ? new Enemy((Slot)index,MarauderHealth,this) :
+                new Enemy((Slot)index,wolfHealth);
+            unit.EnterBattle(this);
+            if(NewOrders && unit.IsWolf) unit.Assign(EnemyRole.Wolf,null);
+            unit.JustSummoned=true;
+            caller.Called=true;
+            foreach(var buff in buffs) if(buff.Target==null) unit.Morale+=buff.Penalty;
+            formation[index]=unit;
+            SummonedSlot=unit.Slot;
         }
 
         void Begin()
         {
             State=Phase.Command;
-            Grain=MaxGrain;
-            GainedDistance=false;
-            if(Treasures.Contains(Treasure.Saddle)) Defend();
-            CavalryAttack(false);
-            if(LastRiderDamage>0) Report+=$" 骑兵造成 {LastRiderDamage} 点伤害。";
-            if(State==Phase.Command) Draw(HandSize);
+            Stunned=stunNextTurn;
+            stunNextTurn=false;
+            if(Stunned) Report+=" "+StunNotice+"。";
+            CardsPlayedThisTurn=0;
+            CombosThisTurn=0;
+            DefendedThisTurn=false;
+            Dodges=0;
+            DodgeAll=false;
+            lastAttackIndex=-1;
+            handDiscount=null;
+            bool opening=OpeningTurn;
+            if(NextMoraleBonus>0) {
+                Boost(NextMoraleBonus,0,1);
+                NextMoraleBonus=0;
+            }
+            if(ScriptedEncounter && !IsExtraTurn) BeginEncounterRound();
+            if(opening && campaign?.GrainRaid==true) NextGrainPenalty++;
+            if(opening && campaign!=null && !GuardLocked) Guard=Adjust(Guard,campaign.NextArmor);
+            if(FerryTurns>0) {
+                if(!GuardLocked) Guard=Adjust(Guard,30);
+                FerryTurns--;
+            }
+            bool brokenBridge=opening && campaign?.BreakBridge==true;
+            if(brokenBridge) foreach(var unit in Enemies) if(unit.Alive) unit.Status.Weaken(1);
+            bool lastStand=StandFirmActive && Health<=HealthLimit/4;
+            TurnGrain=Math.Max(0,MaxGrain-(brokenBridge?1:0)+(opening && campaign?.ProvisionBattles>0?1:0)+horseGrain+nextSwordGrain+(lastStand?1:0)+nextReserve+(Escort?1:0)-(CutOff?2:0)+(opening && Treasures.Contains(Treasure.ImperialToken)?2:0)+(opening && Treasures.Contains(Treasure.SupplyCart)?2:0)-NextGrainPenalty);
+            horseGrain=nextSwordGrain=nextReserve=NextGrainPenalty=0;
+            int restGains=ChargedThisTurn ? 0 : rested;
+            rested=ChargeCount=MovesThisTurn=WindRewards=0;
+            shortBowUsed=false;
+            grain=TurnGrain;
+            if(Boss.ScorchedEarth && !IsExtraTurn) Boss.Morale+=Enemy.FortMorale;
+            killedThisTurn=attackedThisTurn=EnteredRangeThisTurn=false;
+            gainedPower=false;
+            if(opening && Treasures.Contains(Treasure.SteelBow)) GainPower(3);
+            if(SustainedDrawActive) GainPower(2);
+            BootsUsed=LostDistance=false;
+            GainedDistance=ChargedThisTurn=SpentDistanceThisTurn=PlunderedThisTurn=ForagedThisTurn=false;
+            if(Bitiguan && !IsExtraTurn) {
+                if(campaign.Advance==BitiOrder.Infantry) Guard+=3*Scale;
+                if(opening && !LegacyBiti && campaign.Advance==BitiOrder.Cavalry) ApplyHit(Center,8*Scale);
+                if(ridgeRound>0 && Round==ridgeRound+1) {
+                    if(LegacyBiti) GainDistance(2);
+                    else { TurnGrain+=2; grain+=2; }
+                }
+            }
+            if(Treasures.Contains(Treasure.Saddle)) {
+                if(DistanceSaddle) GainDistance(1);
+                else Defend(); // Original SC1–SC20 replays.
+            }
+            if(opening && ParasolLevel>0) {
+                if(ParasolLevel==3) foreach(var rider in Riders) rider.Life+=3*Scale;
+                SummonSquad();
+            }
+            if(!IsExtraTurn && ParasolLevel>=2) Guard+=2*Scale;
+            for(int i=0;i<restGains;i++) GainDistance(2);
+            if(fineSteed) GainDistance(1);
+            if(Lone && unityRide) GainDistance(1);
+            if(Lone && Treasures.Contains(Treasure.Dilu) && !GuardLocked) Guard=Adjust(Guard,2*Scale);
+            if(!IsExtraTurn && Round==3 && Treasures.Contains(Treasure.Artillery)) {
+                foreach(var unit in Enemies) {
+                    for(int n=0;n<3 && unit.Alive;n++) ApplyHit(unit,4*Scale);
+                    if(unit.Alive) unit.Status.Weaken(1);
+                }
+                Report+=" 神机营三轮齐射，全敌力竭。";
+                CheckBreakout();
+            }
+            if(CannonOrder && Round==3 && !IsExtraTurn && !Cleared) {
+                foreach(var unit in Enemies) ApplyHit(unit,8*Scale);
+                Report+=$" 炮车齐射，全敌各受 {8*Scale} 点伤害。";
+            }
+            if(Tumu && !IsExtraTurn) PrepareTumu();
+            if(LiMu && !IsExtraTurn) PrepareYianRound();
+            HuoImpact=0;
+            if(opening && Archer) GainDistance(ArcherDistance+(Treasures.Contains(Treasure.EagleEye)?2:0));
+            if(opening && (GuardLocked || Sortie)) GainDistance(3);
+            // Reset after opening distance bonuses and before automatic squad attacks.
+            if(MountedArcheryActive) SetDistance(ArcherDistance);
+            if(AmbushDistance>0) {
+                GainDistance(AmbushDistance);
+                AmbushDistance=0;
+            }
+            if(HuoPresent && !IsExtraTurn) {
+                if(Riders.Count>RiderCapacity) Riders.RemoveAt(0);
+                HuoDistance+=3;
+                if(HuoDistance>=6) {
+                    HuoDistance=0;
+                    HuoImpact=Math.Min(HuoStrike,Boss.Health);
+                    ApplyHit(Boss,HuoStrike);
+                    Report+=$" 霍去病直击左贤王，造成 {HuoImpact} 点伤害。";
+                }
+            }
+            foreach(var rider in Riders) rider.JustSummoned=false;
+            if(StandFirmActive && Health==1 && !GuardLocked) {
+                Guard=Adjust(Guard,5*Scale);
+                Report+=$" 死战不退提供 {5*Scale} 点防御。";
+            }
+            ShieldOpeningGuard=LegacyShieldAttack || GuardLocked ? 0 : ShieldCount*(BulwarkActive ? 3 : 1)*Scale;
+            if(ShieldOpeningGuard>0) {
+                Guard=Adjust(Guard,ShieldOpeningGuard);
+                Report+=$" 盾兵提供 {ShieldOpeningGuard} 点防御。";
+            }
+            SquadAttack();
+            CheckBreakout();
+            if(Health==0 && (ScriptedEncounter || Bandits && NewOrders)) { Finish(Phase.Overrun); return; }
+            if(LastRiderDamage>0) Report+=$" {(Shield?"援军":"骑兵")}造成 {LastRiderDamage} 点伤害。";
+            if(Cleared) { Finish(Phase.Held); return; }
+            if(opening && Sortie) Hand.Add(Card.BridgeThree);
+            // Move a real copy to the top after the normal shuffle. The draw count stays unchanged.
+            if(opening && innate!=null)
+                for(int i=0;i<innate.Length;i++) SwapDraw(innate[i].Slot,Deck.Count-1-i);
+            Card? reserved=campaign?.FamilyLetter;
+            if(opening && reserved.HasValue && Deck.Remove(reserved.Value))
+                Deck.Add(reserved.Value);
+            int extraStarters=opening && LegacyInfantryOpening ?
+                (Deck.Contains(Card.InsightStrike)?1:0)+(Deck.Contains(Card.Fervor)?1:0) : 0;
+            int count=HandSize+(opening ? campaign?.InitialDraw ?? 0 : 0)+(Lone && unityRide ? 1 : 0)-nightPenalty+extraStarters+DodgeDraw+NextStillDraw+NextBlockDraw+(opening && Treasures.Contains(Treasure.ImperialToken)?2:0)+(opening && Treasures.Contains(Treasure.SixTeachings)?2:0);
+            Draw(opening && innate!=null ? Math.Max(count,innate.Length) : count);
+            nightPenalty=DodgeDraw=NextStillDraw=NextBlockDraw=0;
+            if(Health==0) Finish(Phase.Overrun);
+            else if(Cleared) Finish(Phase.Held);
         }
 
+        void PrepareYianRound()
+        {
+            bool relief=DefendingCamp && Round==6;
+            if(DefendingCamp) Guard+=3*Scale;
+            if(relief) {
+                HuanLife=6*Scale;
+                if(Riders.Count>RiderCapacity) Riders.RemoveAt(0);
+            }
+            // Reserves fill both vacant flanks on relief, one every three rounds otherwise.
+            if(!relief && (Round==1 || Round%3!=1)) return;
+            for(int i=(int)Slot.Left;i<=(int)Slot.Right;i++) {
+                if(formation[i].Alive) continue;
+                var border=new Enemy((Slot)i,"赵国边骑",8,random);
+                border.EnterBattle(this);
+                foreach(var buff in buffs) if(buff.Target==null) border.Morale+=buff.Penalty;
+                formation[i]=border;
+                if(!relief) break;
+            }
+        }
+
+        static bool IsTemporary(Card card) => Cards[(int)card].Temporary;
+
+        // Finish only after the final card or attack has resolved, including
+        // any cards created by a lethal hit. Temporary cards cycle until then.
+        void Finish(Phase result)
+        {
+            if(Health==0 && Campaign.HasRoadEvents(RulesVersion)) result=Phase.Overrun;
+            if(ScoutPursuit && (result==Phase.Held || result==Phase.Escaped)) {
+                if(ScoutEscapes>0) {
+                    result=Phase.Escaped;
+                    campaign.ScoutsEscaped(ScoutEscapes);
+                }
+                Report=ScoutResult+"。"+(ScoutKills==0 ? "本战无奖励。" : $"军功 +{ScoutMerit}。");
+                if(ScoutEscapes>0) Report+=$"军机泄露，后续 {campaign.ScoutPenaltyBattles} 战开局阵势 −1。";
+            }
+            State=result;
+            Stunned=stunNextTurn=false;
+            Hand.RemoveAll(IsTemporary);
+            Deck.RemoveAll(IsTemporary);
+            Discard.RemoveAll(IsTemporary);
+            Exhausted.RemoveAll(IsTemporary);
+            if(EarnsRewards) campaign?.VictoryRewards();
+        }
+
+        // Replays without animation drain exactly the same sequence of contacts.
         public void EndRound()
         {
+            do { ResolveContact(); } while(BetweenAttacks);
+        }
+
+        internal void ResolveContact()
+        {
             if(State!=Phase.Command || Pending.HasValue) return;
-            history.Append(new RunAction('E',0,-1));
-            Loot=null;
-            while(Hand.Count>0) DiscardAt(Hand.Count-1);
+            LastRetaliation=LastBlockMorale=0;
+            LastDodged=LastBlockDraw=LastIntimidated=false;
+            Countered=false;
+            if(!BetweenAttacks && (Spikes>0 || ParryStacks>0 || DesperateCounters>0 || RedirectActive)) {
+                LastRiderDamage=0;
+                Array.Clear(RiderImpacts,0,RiderImpacts.Length);
+            }
+            if(!BetweenAttacks) {
+                history.Append(new RunAction('E',0,-1));
+                EndBowTurn();
+                nextReserve=Stockpiling ? ReserveGrain : 0;
+                Stockpiling=MomentumActive=Roaming=MeteorActive=false;
+                MeteorDrawsLeft=0;
+                MomentumBonus=RoamDrawsLeft=FieryAssaultBonus=0;
+                PursuitStacks=RetreatGuardStacks=0;
+                ChasingWind=false;
+                WindDrawsLeft=0;
+                PrecisionReady=false;
+                Loot=null;
+                actualIncoming=trenchBlocked=blockedThisRound=absorbedThisRound=lostThisRound=rumorsThisRound=preventedThisRound=0;
+                DeployCaltrops();
+                if(BuffsFirst && ExtraTurns==0)
+                    foreach(var unit in Enemies) unit.ExpireDefense();
+            }
+            if(HuanActs) {
+                ApplyHit(Boss,HuanDamage);
+                if(Cleared) Finish(Phase.Held);
+                else afterHuan=true;
+                return;
+            }
+            afterHuan=false;
+            int incoming=Incoming;
+            bool waiting=Boss.EscapeRounds>0;
+            SummonedSlot=null;
+            int index=NextAttackIndex;
+            Card? addedCard=null;
+            if(index>=0) {
+                var attacker=Enemies[(int)AttackOrder[index]];
+                if(attacker.SpreadingRumor) {
+                    rumorsThisRound++;
+                    ChangeMorale(-1);
+                } else if(attacker.Supporting) {
+                    attacker.Support();
+                } else if(attacker.Preparing) {
+                    attacker.Prepare();
+                } else if(attacker.Buffing) {
+                    foreach(var unit in Enemies) if(unit.Alive) {
+                        if(attacker.Fortifying) unit.Guard+=FortGuard;
+                        else unit.Morale+=Enemy.RallyMorale;
+                    }
+                } else if(attacker.Summoning) Summon(attacker);
+                else {
+                    bool direct=!attacker.Diverted && !attacker.TargetsHuan;
+                    if(direct) actualIncoming+=attacker.HitDamage;
+                    int beforeHealth=Health;
+                    addedCard=TakeHit(attacker,out int fullyBlocked);
+                    if(ScriptedEncounter) EncounterStrike(attacker,Health<beforeHealth);
+                    attacker.AfterStrike();
+                    int response=direct && !LastDodged ? Spikes : 0;
+                    if(fullyBlocked>0) {
+                        LastBlockDraw=ReadMovesActive && NextBlockDraw<2;
+                        if(LastBlockDraw) NextBlockDraw++;
+                        int bit=1<<(int)attacker.Slot;
+                        LastIntimidated=IntimidateActive && (intimidatedSlots & bit)==0;
+                        if(LastIntimidated) intimidatedSlots|=bit;
+                        // Resolve before the morale gain. A reaction never spends the next attack card's Fury.
+                        long counter=RedirectActive ? fullyBlocked/2 : 0;
+                        if(ParryStacks>0) counter+=(long)ParryStacks*Damage(2*Scale,attacker,0,squad:true);
+                        if(DesperateCounters>0) counter+=(long)DesperateCounters*Damage(DesperatePower,attacker,0,squad:true);
+                        Countered=counter>0;
+                        response=(int)Math.Min(int.MaxValue,response+counter);
+                        LastBlockMorale=MoralePerBlock;
+                        ChangeMorale(LastBlockMorale);
+                    }
+                    if(response>0 && Health>0 && attacker.Alive) {
+                        LastRetaliation=Math.Min(LimitHit(attacker,response),Adjust(attacker.Health,attacker.Guard));
+                        ApplyHit(attacker,response);
+                        CheckBreakout();
+                    }
+                    if(attacker.IsVanguard || attacker.BorderRider) attacker.FinishCharge();
+                    if(Cleared) {
+                        attackCursor=strikesDone=0;
+                        Finish(Phase.Held);
+                        return;
+                    }
+                    // A second blade belongs to this same sortie, even if the first killed a rider.
+                    if(++strikesDone<attacker.Strikes && Health>0 && (response==0 || attacker.Alive)) {
+                        attackCursor=index;
+                        return;
+                    }
+                    strikesDone=0;
+                }
+                attackCursor=index+1;
+                if(Health>0 && EnemyActs) return;
+                attackCursor=0;
+            }
+
+            if(ExtraTurns==0) {
+                Rescuing=false;
+                if(LiMu && !HuanSurvived) {
+                    RemoveFromPile(Hand,Card.Rescue);
+                    RemoveFromPile(Deck,Card.Rescue);
+                    RemoveFromPile(Discard,Card.Rescue);
+                }
+            }
+            if(!RetainHand) while(Hand.Count>0) DiscardAt(Hand.Count-1);
+            RetainHand=BypassCenter=false;
+            turnFormation=Spikes=ParryStacks=DesperateCounters=0;
+            BloodFree=RevivalProtection=false;
+            RedirectActive=ReadMovesActive=IntimidateActive=false;
             IsExtraTurn=ExtraTurns>0;
             if(IsExtraTurn) {
                 ExtraTurns--;
                 Report="动如雷霆，获得额外回合。";
             } else {
-                TakeHit();
-                foreach(var enemy in Enemies) enemy.FinishTurn(random);
+                if(StaggeredCharges || ScriptedEncounter || NewOrders && (Boss.HasOrders || Center.HasOrders)) incoming=actualIncoming;
+                string mirror=preventedThisRound>0 ? $"护心镜免疫 {preventedThisRound}，" : "";
+                Report=(WhistleUsed && !whistleReported ? "黑鸦哨响，黑骑奇袭！" : "")+$"敌军合计 {incoming}  ·  防御抵消 {blockedThisRound}，{mirror}{(Shield?"援军":"骑兵")}承受 {absorbedThisRound}，我方失去 {lostThisRound} 点生命。";
+                if(trenchBlocked>0) Report+=$" 关外三险挡下 {trenchBlocked} 点。";
+                whistleReported=WhistleUsed;
+                if(StolenCard.HasValue) {
+                    if(waiting) Boss.EscapeRounds--;
+                    Report+=$" 飞贼携「{StolenName}」，{Boss.EscapeRounds} 轮后逃走。";
+                }
+                if(rumorsThisRound>0) Report+=$" 溃兵散布流言，我方士气 −{rumorsThisRound}。";
+                if(addedCard==Card.Wound) Report+=" 凶虎扑咬命中，抽牌堆加入两张受伤。";
+                if(addedCard==Card.Qingye) Report+=" 廉颇挥斧命中，清野加入抽牌堆。";
+                if(Boss.Inspiring && !Boss.Doubt) Report+=$" 头领鼓舞，全体士气 +{Enemy.RallyMorale}。";
+                if(ScriptedEncounter && Health>0 && EndEncounterRound()) return;
+                if(ScoutFlightPending) {
+                    foreach(var unit in Enemies) if(unit.Fleeing) {
+                        unit.Escaped=true;
+                        ScoutEscapes++;
+                    }
+                    if(!ScoutPursuit) {
+                        campaign?.ScoutsEscaped(ScoutEscapes);
+                        Report="斥候逃脱，本战无奖励。接下来三战开局阵势 −1。";
+                        Finish(Phase.Escaped);
+                        return;
+                    }
+                    // Doubt may leave a delayed team in play. Settle exactly
+                    // once, including when the last team is killed by a card.
+                    if(Cleared) { Finish(Phase.Escaped); return; }
+                    Report=$"已有 {ScoutEscapes} 队逃走，继续拦截剩余斥候。";
+                }
+                bool fortify=Boss.Fortifying && !Boss.Doubt;
+                foreach(var enemy in Enemies) {
+                    if(!BuffsFirst) enemy.Guard=fortify && enemy.Alive ? FortGuard : 0;
+                    if(enemy.Called) Report+=enemy.IsMarauder ? " 流寇召来一名同伴。" : " 狼王召唤了一只小狼。";
+                    enemy.FinishTurn(random);
+                }
+                if(fortify) Report+=$" 廉颇坚守，全军防御 +{FortGuard}。";
             }
-            Guard=0;
+            // Cap only what survived enemy actions. New turn bonuses apply afterwards.
+            Guard=ImmovableActive ? Math.Min(Guard,GuardCarryLimit) : 0;
             TickBuffs();
             if(IsExtraTurn) { Begin(); return; }
+            Status.EndRound();
+            foreach(var enemy in Enemies) {
+                enemy.Status.EndRound();
+                // Defer weakness until every strike is resolved, including the second blade.
+                if(enemy.Alive && (intimidatedSlots & (1<<(int)enemy.Slot))!=0 && enemy.Status.WeakenedRounds==0)
+                    enemy.Status.Weaken(1);
+            }
+            intimidatedSlots=0;
             if(ScoutRounds>0) ScoutRounds--;
-            if(Health==0) { State=Phase.Overrun; return; }
-            if(Round==Limit) { State=Phase.Held; return; }
-            GiveLoot();
+            if(Health==0) { Finish(Phase.Overrun); return; }
+            if(Mobei) {
+                Flight+=2;
+                if(Flight>=EscapeLimit) {
+                    Boss.Escaped=true;
+                    Report="左贤王远遁，汉军收兵。本战无奖励。";
+                    Finish(Phase.Escaped);
+                    return;
+                }
+            }
+            if(Bitiguan && Round==3 && Center.Alive) LiFallen=true;
+            if(GuardingPass && Round>=6) { Finish(Phase.Held); return; }
+            if((CutOff || DefendingCamp) && Round>=HoldRounds) { Finish(Phase.Held); return; }
+            if(StolenCard.HasValue && Boss.EscapeRounds==0) {
+                Boss.Escaped=true;
+                campaign?.LoseCard(StolenCard.Value,stolenInnate);
+                Report=$"飞贼逃走，永久失去「{StolenName}」。";
+                Finish(Phase.Escaped);
+                return;
+            }
+            if(LegacyLoot && !ZhaoScouts) GiveLegacyLoot();
             Round++;
             Begin();
         }
 
-        void GiveLoot()
+        void GiveLegacyLoot()
         {
             if(Round%2==0) {
-                var item=(Treasure)(Round/2-1);
+                // Only the three scheduled drops exist. Long battles keep cycling kits.
+                int index=Round/2-1;
+                if(index>=OriginalTreasureCount) return;
+                var item=(Treasure)index;
+                if(Treasures.Contains(item)) return;
                 Acquire(item);
-                Loot="获得宝物  "+TreasureNames[(int)item];
+                Loot="获得宝物  "+TreasureLabel(item);
             } else {
-                var kit=(Kit)(Round/2%KitNames.Length);
-                Loot=AddKit(kit) ? "获得锦囊  "+KitDescription(kit) : "锦囊袋已满，原锦囊保留";
+                var kit=(Kit)(Round/2%OriginalKitCount);
+                Loot=AddKit(kit) ? "获得锦囊  "+KitDescription(kit,RulesVersion) : "锦囊袋已满，原锦囊保留";
             }
         }
 
+    }
+
+    // SC61 chapter formations. Keep the rules in the standalone battle assembly so
+    // the game, headless checks and replay validator use the same contact sequence.
+    public sealed partial class Battle
+    {
+        internal Encounter Special { get; }
+        internal const int IronArmorLimit=30;
+        internal bool HasIronArmor(Enemy target) => Special==Encounter.Armor && target!=null && target==Center && Campaign.HasIronArmor(RulesVersion);
+        int LimitHit(Enemy target,int damage) => HasIronArmor(target) ? Math.Min(IronArmorLimit,damage) : damage;
+
+        internal bool ScriptedEncounter => Special!=Encounter.None && !ZhaoTroops;
+        internal string EncounterName { get; private set; }
+        internal string EncounterRule { get; private set; }
+        internal bool RescuedMing { get; private set; }
+        internal bool SuppliesTaken { get; private set; }
+        internal int EncounterMerit => RescuedMing || Special==Encounter.Chieftain ? 20 :
+            SuppliesTaken && Round>4 ? -10 : 0;
+        internal string EncounterHint {
+            get {
+                switch(Special) {
+                    case Encounter.Siege: return RescuedMing?"明军已脱围":Round>3?"明军失守":"三轮破双翼救明军";
+                    case Encounter.Chieftain: return "第六轮末远遁";
+                    case Encounter.Nomad: return "第三轮末撤离";
+                    case Encounter.WeiScout: return "逃脱 · 下战粮草 −1";
+                    case Encounter.Raiders: return Round>4?"军需失守":SuppliesTaken?"本轮全歼追回军需":"第三轮末劫掠";
+                    case Encounter.Mountain:
+                    case Encounter.ZhaoAmbush: return Round==1 && WingCount==0?"次轮两翼有伏兵":null;
+                    case Encounter.Reinforcements: return "每两轮补一翼";
+                    case Encounter.Yanmen: return "每三轮补一翼";
+                    case Encounter.Disguise:
+                    case Encounter.Navy: return Round>2 ? null : !Surprise?"荆州有备":campaign.GarrisonHeld==false?"强袭 · 士气 −2":"突袭 · 士气 −1";
+                    case Encounter.Armor: return !Center.Alive ? null : HasIronArmor(Center) ? $"重甲 · 每击上限 {IronArmorLimit}" : "破两翼削弱铁浮屠";
+                    case Encounter.Decoy: return "击杀触发伏击";
+                    case Encounter.HorseBow: return "近战打断射击";
+                    default: return null;
+                }
+            }
+        }
+        internal string EncounterResult => RescuedMing ? "明军脱围 · 额外军功 +20" :
+            Special==Encounter.Chieftain ? "追击成功 · 额外军功 +20" :
+            SuppliesTaken ? (Round>4 ? "军需失守 · 军功 −10" : "追回军需") : EncounterName;
+        bool AmbushParty => Special==Encounter.Mountain || Special==Encounter.ZhaoAmbush;
+        bool Wu => Special==Encounter.Navy || Special==Encounter.Disguise;
+        bool Surprise => Wu && campaign.GarrisonHeld!=true;
+        int WingCount => (Enemies[1].Alive?1:0)+(Enemies[2].Alive?1:0);
+        int interrupted, counteredSpears;
+        bool brokeMorale, exposed;
+
+        Enemy[] EncounterFormation(bool small,int leader,int act)
+        {
+            string title, rule, center=null, left=null, right=null, boss=null;
+            switch(Special) {
+                case Encounter.Rampart:
+                    title="赵军壁垒"; center="盾阵"; left=right="赵军弓手"; boss="守将";
+                    rule="中军每轮获 20 防御，两翼持续射击。破盾阵可清除全军防御。"; break;
+                case Encounter.Border:
+                    title="赵军边骑"; rule="先袭击，再拉开距离，第三轮冲锋。每三轮重复。"; break;
+                case Encounter.ZhaoAmbush:
+                    title="赵军伏兵"; rule="第二轮两翼增援。提前击破前哨可逼伏兵现身，本轮待命。"; break;
+                case Encounter.Yanmen:
+                    title="雁门精骑"; center="赵军前卫"; left=right="雁门骑兵"; boss="骑将";
+                    rule="两翼齐全时夹击。每三轮结束，骑将补一翼。"; break;
+                case Encounter.Nomad:
+                    title="匈奴游骑"; rule="边战边撤，第三轮结束逃离，逃脱无奖励。"; break;
+                case Encounter.HorseBow:
+                    title="匈奴弓骑"; rule="每轮射击。以近战或骑兵造成伤害，可打断当轮射击。"; break;
+                case Encounter.Chieftain:
+                    title=boss="匈奴万骑长"; center="亲卫"; left="游骑"; right="弓骑";
+                    rule="双翼轮攻。第六轮结束远遁，无奖励。及时击败额外获 20 军功。"; break;
+                case Encounter.Cao:
+                    title="曹军先锋"; rule="首轮架盾，次轮齐攻，之后普通攻击。"; break;
+                case Encounter.Navy:
+                case Encounter.Disguise:
+                    title=Special==Encounter.Navy?"东吴水军":"白衣渡江";
+                    if(!small) { center="白衣兵"; left=right="吴军水兵"; boss="吴军校尉"; }
+                    rule=(small?"首轮潜伏。":"首轮伪装。")+
+                        (!Surprise ? "荆州有备，次轮无突袭。" : campaign.GarrisonHeld==false ?
+                        "守军北上，次轮强袭，下回合士气 −2。" : "次轮突袭，下回合士气 −1。");
+                    if(!small && campaign.ReplacedCommanders) rule+="换将设防，两翼次轮停攻。";
+                    break;
+                case Encounter.Reinforcements:
+                    title="曹军援军"; center="盾兵"; left=right="曹军步卒"; boss="曹军校尉";
+                    rule="中军每轮架盾。每两轮结束补一翼。"+(campaign.RequestedAid?"上庸援骑已到。":""); break;
+                case Encounter.WeiScout:
+                    title="魏军斥候"; rule="第二轮结束逃跑。逃脱无奖励，下一战起手粮草 −1。"; break;
+                case Encounter.Supplies:
+                    title="魏军断粮队"; rule="首轮准备，第二轮断粮。仅第三轮粮草 −1，最多扣一点。"; break;
+                case Encounter.Tigers:
+                    title="虎豹骑"; center="魏军盾兵"; left=right="虎豹骑"; boss="魏军骑督";
+                    rule="中军架盾，两翼隔轮冲锋。先破一翼可解除夹击。"; break;
+                case Encounter.Decoy:
+                    title="叛军诱兵"; rule="诱兵阵亡时各触发一次 10 点伏击，可防御。"; break;
+                case Encounter.Mountain:
+                    title="山间伏兵"; rule="次轮两翼出现，首次击伤我方主将附加一轮破绽。击破前哨可逼伏兵现身。"; break;
+                case Encounter.Yan:
+                    title="燕军铁骑"; center="诱兵"; left=right="燕军铁骑"; boss="燕军骑将";
+                    rule="中军佯退，两翼偶数轮夹击。先破一翼可解除夹击。"; break;
+                case Encounter.Jin:
+                    title="金军游骑"; rule="两队轮流冲锋，击破一队后该轮停攻。"; break;
+                case Encounter.Archers:
+                    title="女真弓手"; rule="每轮连射两箭，受到伤害后中断本轮射击。"; break;
+                case Encounter.Armor:
+                    title="铁浮屠与拐子马"; center="铁浮屠"; left=right="拐子马"; boss="金军统领";
+                    rule=Campaign.HasIronArmor(RulesVersion) ?
+                        $"铁浮屠每击上限 {IronArmorLimit}，再扣防御。每翼提供 20 防御。破双翼附加破绽，限伤保留。" :
+                        "两翼交替包抄。每翼为铁浮屠提供 20 防御，两翼尽失则铁浮屠陷入破绽。";
+                    break;
+                case Encounter.Oirat:
+                    title="瓦剌游骑"; rule="优先追击召唤部队。有援军时，攻击额外增加 10 点。"; break;
+                case Encounter.Raiders:
+                    title="瓦剌劫掠队"; rule="第三轮末掠走军需。第四轮结束前全歼可追回，否则少得 10 军功。"; break;
+                case Encounter.Siege:
+                    title="瓦剌围猎队"; center="瓦剌前军"; left=right="围猎骑兵"; boss="瓦剌头领";
+                    rule="三轮内击破双翼，解救明军，额外得 20 军功。也可直接击败头领。"; break;
+                case Encounter.Spears:
+                    title="足轻枪兵"; rule="开场列阵获 10 防御。每队首次受击存活时反击 10 点。"; break;
+                case Encounter.Guns:
+                    title="铁炮足轻"; rule="奇数轮装填，偶数轮齐射。"; break;
+                case Encounter.Samurai:
+                    title=boss="武士大将"; center="护卫武士"; left="左铁炮"; right="右铁炮";
+                    rule="左铁炮奇数轮开火，右铁炮偶数轮开火。缺阵不补射。"; break;
+                default: throw new InvalidOperationException(Special.ToString());
+            }
+            EncounterName=title;
+            EncounterRule=rule;
+            if(small) {
+                int life=Special==Encounter.Decoy ? 3 : 3+(act-1);
+                bool side=random.Next(2)==0;
+                return new[] {
+                    new Enemy(Slot.Center,title,life),
+                    new Enemy(Slot.Left,title,!AmbushParty && side ? life : 0),
+                    new Enemy(Slot.Right,title,!AmbushParty && !side ? life : 0),
+                    new Enemy(Slot.Boss,0)
+                };
+            }
+            return new[] {
+                new Enemy(Slot.Center,center,Special==Encounter.Armor ? 5 : 3),
+                new Enemy(Slot.Left,left,3),new Enemy(Slot.Right,right,3),
+                new Enemy(Slot.Boss,boss,leader)
+            };
+        }
+
+        // Power is in units, before morale, weakness and exposure. Zero is a
+        // telegraphed pause. Preview queries must never change the formation.
+        internal int EncounterPower(Enemy unit,int round)
+        {
+            bool wing=unit.Slot==Slot.Left || unit.Slot==Slot.Right;
+            bool odd=round%2==1;
+            bool active=odd==(unit.Slot==Slot.Left);
+            if(round==Round && (interrupted & (1<<(int)unit.Slot))!=0) return 0;
+            if(Wu) {
+                if(round==1 || (round==2 && wing && !Leaderless && campaign.ReplacedCommanders)) return 0;
+                if(round==2 && Surprise) return campaign.GarrisonHeld==false ? 3 : 2;
+                return 1;
+            }
+            switch(Special) {
+                case Encounter.Border: return round%3==2 ? 0 : round%3==0 ? 3 : 1;
+                case Encounter.Cao: return round==1 ? 0 : round==2 ? 2 : 1;
+                case Encounter.WeiScout: return round==1 ? 1 : 0;
+                case Encounter.Supplies: return round<=2 ? 0 : 1;
+                case Encounter.Jin: return (unit==Center)==odd ? 2 : 0;
+                case Encounter.Guns: return odd ? 0 : 3;
+                case Encounter.Oirat: return Riders.Count>0 ? 2 : 1;
+                case Encounter.Yanmen: if(wing) return WingCount==2 ? 2 : 1; break;
+                case Encounter.Yan:
+                case Encounter.Tigers: if(wing) return odd ? 0 : WingCount==2 ? 3 : 1; break;
+                case Encounter.Chieftain:
+                case Encounter.Samurai:
+                case Encounter.Armor: if(wing) return active ? 2 : 0; break;
+            }
+            if(unit==Center && (Special==Encounter.Rampart || Special==Encounter.Reinforcements ||
+                Special==Encounter.Tigers || Special==Encounter.Yan)) return 0;
+            return unit==Boss && !odd ? 2 : 1;
+        }
+
+        internal string EncounterIntent(Enemy unit)
+        {
+            bool wing=unit.Slot==Slot.Left || unit.Slot==Slot.Right;
+            if((interrupted & (1<<(int)unit.Slot))!=0) return "射击中断";
+            if(Wu && Round==1) return Leaderless?"潜伏":"伪装";
+            if(Wu && Round==2 && Surprise && unit.Power>0) return "突袭 "+unit.Damage;
+            if(AmbushParty && Round==1) return "诱敌 "+unit.Damage;
+            if(unit==Boss && (Special==Encounter.Reinforcements || Special==Encounter.Yanmen) &&
+                Round%(Special==Encounter.Yanmen?3:2)==0 && WingCount<2) return "补翼 · 攻 "+unit.Damage;
+            switch(Special) {
+                case Encounter.WeiScout: if(Round>=2) return "逃跑"; break;
+                case Encounter.Nomad: if(Round>=3) return "射后撤 "+unit.Damage; break;
+                case Encounter.Chieftain: if(unit==Boss && Round>=6) return "远遁 "+unit.Damage; break;
+                case Encounter.Cao: if(Round==1) return "架盾 +10"; break;
+                case Encounter.Supplies: if(Round<=2) return Round==1?"准备断粮":"粮草 −1"; break;
+                case Encounter.Archers: return "连射 "+unit.PredictedHit+"×2";
+                case Encounter.HorseBow: return "骑射 "+unit.Damage;
+                case Encounter.Guns:
+                case Encounter.Samurai:
+                    if(wing || Leaderless) return unit.Power==0?"装填":"开火 "+unit.Damage;
+                    break;
+                case Encounter.Border:
+                    if(Round%3==2) return "拉开距离";
+                    if(Round%3==0) return "冲锋 "+unit.Damage;
+                    break;
+                case Encounter.Yan:
+                    if(unit==Center) return "佯退";
+                    goto case Encounter.Tigers;
+                case Encounter.Tigers:
+                case Encounter.Yanmen:
+                    if(wing && WingCount==2) return unit.Power==0?"蓄力":"夹击 "+unit.Damage;
+                    break;
+                case Encounter.Raiders: if(Round==3) return "劫掠 "+unit.Damage; break;
+                case Encounter.Siege: if(wing && Round<=3) return "围猎 "+unit.Damage; break;
+                case Encounter.Decoy: return "诱敌 "+unit.Damage;
+                case Encounter.Spears:
+                    if((counteredSpears & (1<<(int)unit.Slot))==0) return "反击 · 攻 "+unit.Damage;
+                    break;
+            }
+            if(unit.Power==0) return unit==Center?"架盾":"待命";
+            return (unit.Power>1?"冲锋 ":"攻击 ")+unit.Damage;
+        }
+
+        void AddWing(int index,string name,int life,bool wait=false)
+        {
+            var unit=new Enemy((Slot)index,name,life);
+            unit.EnterBattle(this);
+            unit.JustSummoned=wait;
+            foreach(var buff in buffs) if(buff.Target==null) unit.Morale+=buff.Penalty;
+            formation[index]=unit;
+        }
+
+        void RevealAmbush(bool early)
+        {
+            if(Enemies[1].MaxHealth!=0) return;
+            for(int i=1;i<=2;i++) AddWing(i,EncounterName,3,early);
+        }
+
+        void BeginEncounterRound()
+        {
+            interrupted=0;
+            if(AmbushParty && Round==2) RevealAmbush(false);
+            if(Round==1) {
+                if(Special==Encounter.Spears) foreach(var unit in Enemies) if(unit.Alive) unit.Guard=Scale;
+                if(Special==Encounter.Reinforcements && campaign.RequestedAid) SummonSquad();
+            }
+            if(Special==Encounter.Armor && Center.Alive) Center.Guard=WingCount*2*Scale;
+            if(Special==Encounter.Rampart && Center.Alive) {
+                Center.Guard=2*Scale;
+                foreach(var unit in Enemies) if(unit.Alive && unit!=Center) unit.Guard=Scale;
+            }
+            if(Center.Alive && (Special==Encounter.Reinforcements || Special==Encounter.Tigers))
+                Center.Guard=Scale;
+        }
+
+        void EncounterHit(Enemy target,bool wounded)
+        {
+            bool wing=target.Slot==Slot.Left || target.Slot==Slot.Right;
+            int bit=1<<(int)target.Slot;
+            if(wounded && (Special==Encounter.Archers || (Special==Encounter.HorseBow &&
+                (!Pending.HasValue || IsCharge(Pending) || Pending==Card.Strike || IsSwordAttack(Pending) ||
+                 Pending==Card.ShieldStrike || Pending==Card.ShieldBash || IsSquadOrder(Pending)))))
+                interrupted|=bit;
+            if(target.Alive) {
+                if(Special==Encounter.Spears && !target.Doubt && (counteredSpears & bit)==0) {
+                    counteredSpears|=bit;
+                    ReceiveStrike(Scale,false,out _);
+                }
+                return;
+            }
+            if(AmbushParty && Round==1 && target==Center) RevealAmbush(true);
+            if(Special==Encounter.Decoy && !target.Doubt) ReceiveStrike(Scale,false,out _);
+            if(Special==Encounter.Rampart && target==Center)
+                foreach(var unit in Enemies) unit.Guard=0;
+            if(wing && Special==Encounter.Armor && Center.Alive) {
+                Center.Guard=Math.Min(Center.Guard,WingCount*2*Scale);
+                if(WingCount==0) Center.Status.Expose(2);
+            }
+            if(wing && Special==Encounter.Siege && WingCount==0 && Round<=3 && Boss.Alive)
+                RescuedMing=true;
+        }
+
+        void EncounterStrike(Enemy unit,bool wounded)
+        {
+            if(Surprise && Round==2 && !brokeMorale && !LastDodged) {
+                Boost(campaign.GarrisonHeld==false ? -2 : -1,0,2); // expires after the next player turn
+                brokeMorale=true;
+            }
+            if(Special==Encounter.Mountain && unit!=Center && wounded && !exposed) {
+                Status.Expose(2);
+                exposed=true;
+            }
+        }
+
+        bool EndEncounterRound()
+        {
+            bool active=false;
+            foreach(var unit in Enemies) if(unit.Alive && !unit.Doubt && !unit.JustSummoned) {
+                active=true;
+                if(Special==Encounter.Cao && Round==1) unit.Guard=Scale;
+            }
+            if(active && Special==Encounter.Supplies && Round==2) {
+                NextGrainPenalty++;
+                Report+=" 粮道被截，下轮粮草 −1。";
+            }
+            if(active && Special==Encounter.Raiders && Round==3) {
+                SuppliesTaken=true;
+                Report+=" 下轮全歼可追回军需。";
+            }
+            int period=Special==Encounter.Yanmen ? 3 : Special==Encounter.Reinforcements ? 2 : 0;
+            if(period>0 && Round%period==0 && !Boss.Doubt && WingCount<2) {
+                int index=Enemies[1].Alive?2:1;
+                AddWing(index,Enemies[index].Name,3);
+                Report+=" 敌军补充一翼。";
+            }
+            if((Special==Encounter.WeiScout && Round>=2 && active) ||
+               (Special==Encounter.Nomad && Round>=3 && active) ||
+               (Special==Encounter.Chieftain && Round>=6 && !Boss.Doubt)) {
+                foreach(var unit in Enemies) if(unit.Alive) unit.Escaped=true;
+                if(Special==Encounter.WeiScout) campaign.GrainRaid=true;
+                Report=EncounterName+"已撤离，本战无奖励。"+(campaign.GrainRaid?"下一战起手粮草 −1。":"");
+                Finish(Phase.Escaped);
+                return true;
+            }
+            return false;
+        }
     }
 }

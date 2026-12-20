@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>无限沙场 · 早期美术存档</title>
+<style>
+* { box-sizing:border-box }
+body{margin:0;background:#101626;color:#f1e3c5;font-family:system-ui,"PingFang SC",sans-serif}
+main{max-width:1140px;margin:auto;padding:36px 24px 60px}
+header{border-top:4px solid #d6a554;padding:24px 0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:20px}
+h1{margin:0;font-size:clamp(26px,4vw,39px);letter-spacing:.08em;font-family:serif}
+small{display:block;margin-bottom:6px;font-weight:600;color:#e6bd74;letter-spacing:.16em}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+button{font:inherit;cursor:pointer;color:inherit;background:#253249;border:0;padding:10px 17px}
+button[aria-pressed=true]{background:#b74431;color:white}
+section{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+figure{margin:0;background:#172032}
+figure a{display:block}
+img{display:block;width:100%;height:auto;image-rendering:pixelated}
+figcaption{padding:12px 15px 15px;font-weight:600;border-top:2px solid #485775}
+span{float:right;color:#acbbcf;font-weight:400;font-size:13px;line-height:24px}
+a:focus-visible,button:focus-visible{outline:3px solid #e6bd74;outline-offset:3px}
+figure:hover figcaption{border-color:#e6bd74;color:#e6bd74}
+@media(max-width:830px){section{grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}}
+@media(max-width:550px){main{padding:16px}section{grid-template-columns:1fr}button{padding:9px 13px}}
+</style>
+<main>
+<header>
+<div><small>无限沙场　/　UNITY 实机录制</small><h1>三关行军图鉴</h1></div>
+<nav aria-label="筛选画面">
+<button aria-pressed="true">全部</button><button>战役</button><button>动作</button><button>战场</button><button>行军</button><button>卡牌</button><button>弹窗</button>
+</nav>
+</header>
+<section></section>
+</main>
+<script>
+const scenes=[
+ ['动作','FortOrder','廉颇 · 举斧加防'],
+ ['动作','RideIn','骑兵 · 从下方入阵'],
+ ['动作','Regroup','骑兵 · 三路出击'],
+ ['战场','GuardStack','全军防御'],
+ ['战场','GuardGone','防御耗尽'],
+ ['战场','RiderBlock','骑兵 · 防御抵消'],
+ ['战役','ChangpingDecision','长平 · 范雎献计'],
+ ['战役','Council','街亭 · 中军议事'],
+ ['战役','Edict','北伐 · 金牌催归'],
+ ['行军','CampaignTraining','营房 · 全军休整'],
+ ['行军','MysteryEvent','神秘事件 · 山中小径'],
+ ['行军','RandomShop','军需官 · 货架'],
+ ['行军','ShopCard','军需官 · 兑换卡牌'],
+ ['战役','FeatherFan','街亭 · 受赠羽扇'],
+ ['战役','DefenseLocked','街亭 · 守城锁定'],
+ ['战役','Summit','街亭 · 断水绝道'],
+ ['战役','Withdraw','街亭 · 坚守八轮'],
+ ['战役','DefenseChoice','街亭 · 两种阵地'],
+ ['战役','City','街亭 · 张郃与虎豹骑'],
+ ['战役','Recall','北伐 · 奉旨班师'],
+ ['战役','Resist','北伐 · 抗旨'],
+ ['战役','JinCamp','北伐 · 金兀术'],
+ ['战役','Fury','北伐 · 怒发冲冠'],
+ ['动作','UnityFort','守寨 · 格挡与反击'],
+ ['战场','ZhaoKuoSortie','赵括出阵'],
+ ['动作','UnityCharge','骑兵 · 后撤与冲锋'],
+ ['行军','Jieting','行军路线'],
+ ['战场','WolfForestElite','松林 · 狼王'],
+ ['战场','BanditPassAttack','山道 · 双刀'],
+ ['战场','FierceTiger','松林 · 凶虎'],
+ ['卡牌','BattleKits','锦囊'],
+ ['卡牌','NewTreasures','宝物'],
+ ['卡牌','CardRewards','战后选牌'],
+ ['弹窗','DropsElite','精英掉落与选牌'],
+ ['弹窗','RewardDeck','本局牌库'],
+ ['弹窗','DialogReplay','种子与回放'],
+ ['弹窗','DialogRestart','重新出发'],
+ ['弹窗','DialogDefeat','街亭失守'],
+ ['弹窗','DialogHelp','军略'],
+ ['弹窗','DialogHand','手牌详情'],
+ ['动作','BanditAction','双刀 · 鼓舞与连击'],
+ ['战场','BearRise','松林 · 巨熊'],
+ ['动作','WolfCall','狼群 · 扑咬与召唤'],
+ ['战场','LianPoFort','廉颇守寨'],
+ ['战场','Thief','山道 · 飞贼'],
+ ['战场','ZhaoTall','赵营 · 长屏']
+]
+function show(group){
+  for(const button of document.querySelectorAll("nav button"))
+    button.setAttribute('aria-pressed',button.textContent===group)
+  document.querySelector('section').innerHTML=scenes.filter(([type])=>group==='全部'||type===group).map(([type,file,title])=>{
+    const motion=type==='动作'
+    const path='../../../Docs/Design/Pixel/'+(file.startsWith('Unity')?'':'Preview/')+file+(motion?'.gif':'.png')
+    const size=motion?(file==='BanditAction'?'20 FPS':'24 FPS'):['ZhaoTall','BearRise'].includes(file)?'450 × 976':'540 × 960'
+    return '<figure><a href="'+path+'"><img src="'+path+'" alt="'+title+'"></a><figcaption><span>'+size+'</span>'+title+'</figcaption></figure>'
+  }).join('')
+}
+for(const button of document.querySelectorAll('nav button')) button.onclick=()=>show(button.textContent)
+show('全部')
+</script>
+</html>

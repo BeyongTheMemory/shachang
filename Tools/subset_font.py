@@ -1,4 +1,4 @@
-"""Run with fonttools installed and the upstream NotoSansSC variable TTF as argument."""
+"""Run with fonttools installed and NotoSansSC.ttf and optionally NotoSerifSC.ttf."""
 from pathlib import Path
 import sys
 from fontTools import subset
@@ -10,15 +10,20 @@ chars = set(range(32, 127))
 for source in (assets / "Scripts").glob("*.cs"):
     chars.update(ord(c) for c in source.read_text(encoding="utf-8") if ord(c) >= 127)
 
-font = TTFont(sys.argv[1])
-missing = chars.difference(font.getBestCmap())
-if missing:
-    raise ValueError("Missing glyphs: " + "".join(map(chr, missing)))
-options = subset.Options()
-options.name_IDs += [13, 14]
-subsetter = subset.Subsetter(options)
-subsetter.populate(unicodes=chars)
-subsetter.subset(font)
-instantiateVariableFont(font, {"wght": 500}, inplace=True)
-font.save(assets / "Resources" / "JietingSC.ttf")
-print(f"Included {len(chars)} codepoints")
+def build(source, name, weight):
+    font = TTFont(source)
+    missing = chars.difference(font.getBestCmap())
+    if missing:
+        raise ValueError("Missing glyphs: " + "".join(map(chr, missing)))
+    options = subset.Options()
+    options.name_IDs += [13, 14]
+    subsetter = subset.Subsetter(options)
+    subsetter.populate(unicodes=chars)
+    subsetter.subset(font)
+    instantiateVariableFont(font, {"wght": weight}, inplace=True)
+    font.save(assets / "Resources" / name)
+    print(f"Included {len(chars)} codepoints")
+
+build(sys.argv[1], "JietingSC.ttf", 500)
+if len(sys.argv) > 2:
+    build(sys.argv[2], "DialogTitle.ttf", 900)

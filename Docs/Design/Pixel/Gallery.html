@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>无限沙场 · Unity 实机图集</title>
+<style>
+* { box-sizing:border-box }
+body{margin:0;background:#101626;color:#f1e3c5;font-family:system-ui,"PingFang SC",sans-serif}
+main{max-width:1140px;margin:auto;padding:36px 24px 60px}
+header{border-top:4px solid #d6a554;padding:24px 0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:20px}
+h1{margin:0;font-size:clamp(26px,4vw,39px);letter-spacing:.08em;font-weight:800}
+small{display:block;margin-bottom:6px;font-weight:600;color:#e6bd74;letter-spacing:.16em}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+button{font:inherit;cursor:pointer;color:inherit;background:#253249;border:2px solid #485775;padding:9px 14px}
+button[aria-pressed=true]{background:#b74431;color:white;border-color:#e6bd74}
+section{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+figure{margin:0;background:#172032}
+figure a{display:block}
+img{display:block;width:100%;height:auto;image-rendering:pixelated}
+figcaption{padding:12px 15px 15px;font-weight:600;border-top:2px solid #485775}
+span{float:right;color:#acbbcf;font-weight:400;font-size:13px;line-height:24px}
+a:focus-visible,button:focus-visible{outline:3px solid #e6bd74;outline-offset:3px}
+figure:hover figcaption{border-color:#e6bd74;color:#e6bd74}
+@media(max-width:830px){section{grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}}
+@media(max-width:550px){main{padding:16px}section{grid-template-columns:1fr}button{padding:9px 13px}}
+</style>
+<main>
+<header>
+<div><small>无限沙场　/　Unity 实机画面</small><h1>Q 版像素战场</h1></div>
+<nav aria-label="筛选画面">
+<button aria-pressed="true">全部</button><button>战役</button><button>动作</button><button>战场</button><button>行军</button><button>卡牌</button><button>弹窗</button>
+<button>微信</button></nav>
+</header>
+<section></section>
+</main>
+<script>
+const scenes=[
+  ["行军", "Jieting", "青披风骑将 · 行军路线"],
+  ["战场", "XuHuang", "襄樊 · 徐晃"],
+  ["战场", "WolfForestElite", "松林 · 狼王"],
+  ["战场", "LianPoFort", "长平 · 廉颇守寨"],
+  ["战场", "ZhaoKuoSortie", "长平 · 赵括出阵"],
+  ["战场", "Xiangfan", "襄樊 · 吕蒙"],
+  ["战场", "Summit", "街亭 · 断水绝道"],
+  ["战场", "City", "街亭 · 虎豹骑"],
+  ["战场", "JinCamp", "北伐 · 金兀术"],
+  ["战役", "XiangfanGarrison", "襄樊 · 驻守"],
+  ["战役", "Council", "街亭 · 中军议事"],
+  ["战役", "Edict", "北伐 · 金牌催归"],
+  ["动作", "FortMotion", "廉颇 · 格挡与反击"],
+  ["动作", "FloodSpirit", "关羽 · 水淹七军"],
+  ["动作", "Stronghold", "廉颇 · 坚壁清野"],
+  ["动作", "ChargeMotion", "骑将 · 后撤与冲锋"],
+  ["动作", "Regroup", "骑兵 · 三队合击"],
+  ["动作", "Sortie20", "骑将 · 接敌瞬间"],
+  ["战场", "FierceTiger", "松林 · 凶虎"],
+  ["战场", "GiantBear", "松林 · 巨熊"],
+  ["战场", "BanditPassElite", "山道 · 山贼头领"],
+  ["战场", "Marauders", "山道 · 流寇"],
+  ["战场", "Thief", "山道 · 飞贼"],
+  ["战场", "Routed", "山道 · 溃兵"],
+  ["动作", "ZhaoCharge", "赵军 · 先锋冲锋"],
+  ["动作", "WolfHowl", "狼王 · 呼唤同伴"],
+  ["动作", "TigerLeap", "凶虎 · 飞扑"],
+  ["行军", "CampaignTraining", "营房 · 夜营"],
+  ["行军", "RandomShop", "军需官 · 兑换"],
+  ["行军", "CampaignRoute", "行军 · 已走路线"],
+  ["卡牌", "BattleKits", "锦囊"],
+  ["卡牌", "NewTreasures", "宝物"],
+  ["卡牌", "CardRewards", "战后选牌"],
+  ["弹窗", "DialogHand", "手牌详情"],
+  ["弹窗", "DialogDefeat", "战败"],
+  ["弹窗", "DialogReplay", "种子与回放"],
+  ["微信", "WeiXinMap", "行军图"],
+  ["微信", "WeiXinBattle", "战场"],
+  ["微信", "WeiXinGuide", "人物卷"],
+  ["微信", "WeiXinRewards", "战报"]
+]
+function show(group){
+  for(const button of document.querySelectorAll("nav button"))
+    button.setAttribute('aria-pressed',button.textContent===group)
+  document.querySelector('section').innerHTML=scenes.filter(([type])=>group==='全部'||type===group).map(([type,file,title])=>{
+    const path='Chibi/'+file+(['FortMotion','ChargeMotion','Stronghold','FloodSpirit','Regroup'].includes(file)?'.webp':'.png')
+    const size=path.endsWith('.webp')?'实机录制':type==='微信'?'微信模拟器':'540 × 960'
+    return '<figure><a href="'+path+'"><img loading="lazy" src="'+path+'" alt="'+title+'"></a><figcaption><span>'+size+'</span>'+title+'</figcaption></figure>'
+  }).join('')
+}
+for(const button of document.querySelectorAll('nav button')) button.onclick=()=>show(button.textContent)
+show('全部')
+</script>
+</html>

@@ -1,0 +1,18 @@
+# 土木堡人物、宝物与三营军旗
+
+内置 ImageGen 生成透明图集 [Tumu.png](../../../../../Assets/Resources/Jieting/Pixel/Tumu.png)。原图 1254 × 1254，切片坐标见 JietingTumu.cs 和 PixelFrames.cs。
+
+## 生成提示词
+
+A single square, transparent PNG sprite atlas for a Chinese historical chibi pixel-art tactical card game. A STRICT INVISIBLE 3 by 3 grid of nine individual isolated sprites on transparent background. Each sprite fully within a square with a 10% empty margin. No borders, no letters, shadows or text. Top row three distinct mounted full body sprites. Top left: nervous young Ming Chinese emperor in bright golden plumed helmet and yellow cape on white horse facing right. Top middle: grizzled elderly Chinese Ming general with long white beard and red cape on chestnut horse with raised saber facing right. Top right: burly dark bearded Oirat Mongolian khan wearing dark fur hat and blue armor on black horse facing left holding saber. Middle row three item inventory icons: left ornate golden imperial dragon tablet with a red tassel, middle an open traditional red paper parasol decorated with golden tassels and many ribbons, right a small ancient Ming bronze cannon on wooden wheeled carriage. Bottom row three individual torn fluttering battle flag icons on short elaborate spear poles each with a central bold gold motif: left crimson flag with shield, middle blue flag with horse, right dark green flag with fire. All horses fully included. Bold blocky pixels, dark navy chunky outlines, vibrant limited colors, gold highlights and polished 16-bit RPG style, exaggerated large heads for readability. Equal spacing, all sprites fully separated.
+
+## 友军战场背面动作
+
+内置 ImageGen 参照 `HuanRear.png`、`Tumu.png` 和 `Mobei.png` 生成透明图集 [AlliesRear.png](../../../../../Assets/Resources/Jieting/Pixel/AlliesRear.png)。原图 1254 × 1254，按两行两列从左上依次为朱祁镇、张辅、霍去病冲锋、霍去病刺击。土木堡议事页沿用原图。战斗中检查[救驾](TumuBattle1.png)、[接应](TumuBattle2.png)、[双救](TumuBattle3.png)及[张辅接替](TumuRelief.png)。
+
+<details>
+<summary>背面动作生成提示词</summary>
+
+Create ONE square transparent PNG sprite sheet. Strict 2 by 2 invisible grid of four mounted riders. Use reference 1 as the exact camera, pose and game pixel art style template: BACK VIEW of each rider on horseback, their backs and horses' hindquarters and tails visible to the viewer, all four facing AWAY FROM US toward TOP of screen, just 10 degrees to upper right. Show zero faces, zero eyes, no side profiles. Replace the characters of ref 1 with these designs from refs 2 and 3. Use chibi proportions, large headgear, short little horses, bold near black outline, limited color pixel clusters. TOP LEFT: ref 2 top left Ming emperor standing still mounted on a WHITE horse with light gray tail, ornate solid golden helmet and red plume, golden yellow imperial cape with gold dragon design blowing left. TOP RIGHT: ref 2 top middle veteran general on CHESTNUT brown horse standing still, black gold-trimmed helmet and red plume, some white hair below helmet, red flowing cloak, curved broad silver saber raised in his right hand. BOTTOM LEFT: ref 3 second row far right young lancer on BLACK horse, black helmet with narrow gold bands, flowing red plume and scarlet cape with gold hem, a long straight wooden spear in his right hand, galloping away toward upper right. BOTTOM RIGHT: identical young lancer on black horse from bottom left, same helmet and cape, lunging and thrusting his long spear diagonally up-right to strike a target ahead of him. All four sprites from behind, similar to ref 1, on horses, visible horse rumps, all forms completely inside their own cell. Keep 7% TRANSPARENT margin around each, no overlap at all. No shadows, no ground or background decorations, no lettering, no frames.
+
+</details>

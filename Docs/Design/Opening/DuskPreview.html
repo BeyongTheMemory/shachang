@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>无限沙场 · 全屏开局预览</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;display:grid;place-items:center;height:100dvh;background:#060a15}
+main{position:relative;width:min(100vw,56.25dvh);height:100dvh;overflow:hidden;isolation:isolate;container-type:size;background:#030c20;font-family:"Songti SC","STSong","Noto Serif CJK SC",serif}
+.scene{position:absolute;inset:0;--foot:max(46cqh,84cqw);--top:calc(var(--foot) + 3cqh);--height:43cqw}
+.landscape{position:absolute;top:calc(var(--foot) - 123cqw);width:100%;height:225cqw;background:url("Dusk.png") center/cover;mask-image:linear-gradient(black 93%,transparent)}
+.embers{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.embers i{position:absolute;background:#ffbb55;box-shadow:0 0 1cqw #fe6d1780;animation:drift var(--t) linear infinite}
+section{position:absolute;top:var(--top);left:8%;width:84%;height:var(--height);padding:1.1cqw;display:grid;grid-template-rows:7.4cqw 1fr 9.5cqw 3.3cqw;background:#c3c3c3;color:#090909;font-family:"PingFang SC","Microsoft YaHei",sans-serif;box-shadow:inset .36cqw .36cqw #e7e7e7,inset -.36cqw -.36cqw #0c0c0c,inset .72cqw .72cqw #fff,inset -.72cqw -.72cqw #777,1cqw 1.1cqw #01061988;animation:open .2s .6s steps(5) both}
+section[hidden]{display:none}
+header{display:flex;align-items:center;gap:1.4cqw;background:linear-gradient(90deg,#00007a,#0b448f 52%,#0f83c2);padding:0 .9cqw 0 1.4cqw;color:white;font-size:3.95cqw;font-weight:650;letter-spacing:.12cqw}
+header img{height:5.1cqw;image-rendering:pixelated}
+.prompt{display:flex;justify-content:center;align-items:center;gap:4cqw}
+.prompt svg{width:12cqw;height:12cqw}
+h1{margin:0;font-size:5.1cqw;font-weight:550;line-height:1.46;letter-spacing:.14cqw}
+h1 span{display:block}
+.actions{display:flex;justify-content:center;gap:4.4cqw}
+button{font:500 4.45cqw/1 "PingFang SC","Microsoft YaHei",sans-serif;color:#050505;border:0;appearance:none;background:#c3c3c3;box-shadow:inset .34cqw .34cqw white,inset -.34cqw -.34cqw #0a0a0a,inset .68cqw .68cqw #e1e1e1,inset -.68cqw -.68cqw #797979;cursor:pointer;touch-action:manipulation;position:relative;display:grid;place-items:center;padding:0}
+.close{margin-left:auto;width:5.9cqw;height:5.5cqw}
+.close svg{width:3.15cqw;height:3.15cqw}
+.actions button{width:27cqw}
+.actions button:first-child{outline:.36cqw solid #000}
+.actions button:first-child:after,.actions button:focus-visible:after{content:"";position:absolute;inset:1.12cqw;border:.19cqw dashed #202020}
+.actions:has(button:nth-child(2):focus-visible) button:first-child:after{display:none}
+button:active{box-shadow:inset .4cqw .4cqw #202020,inset -.4cqw -.4cqw white,inset .78cqw .78cqw #777;padding:.4cqw 0 0 .4cqw}
+.reel{position:absolute;inset:calc(var(--top) + var(--height) + 1.65cqh) 0 3.5cqh;overflow:hidden;mask-image:linear-gradient(transparent,#000 24% 76%,transparent);animation:rise .85s .98s both}
+.name{position:absolute;top:40%;left:10%;width:80%;height:20%;display:flex;align-items:center;justify-content:center;gap:2.6cqw;font-size:min(5.4cqw,2.8cqh);font-weight:700;letter-spacing:.48cqw;color:#ffcd76;white-space:nowrap;text-shadow:0 .28cqw .65cqw #020719}
+.name:before,.name:after{content:"";height:.18cqw;flex:1;background:linear-gradient(90deg,transparent,currentColor);opacity:var(--focus)}
+.name:after{transform:scaleX(-1)}
+.name b{width:1.12cqw;height:1.12cqw;transform:rotate(45deg);background:currentColor;opacity:var(--focus)}
+@keyframes open{from{opacity:0;transform:scale(.96)}}
+@keyframes rise{from{opacity:0;transform:translateY(1.8cqw)}}
+@keyframes drift{0%,100%{opacity:0}35%{opacity:.88}70%{opacity:.4}100%{transform:translate(-7cqw,-22cqw)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+html.still *{animation:none!important}
+</style>
+<main>
+  <div class="scene">
+    <div class="landscape"></div>
+    <div class="embers"></div>
+    <section role="dialog" aria-labelledby="question">
+      <header><img src="../../WeChatFiling/Icon/无限沙场-无武器背影-144.png" alt="">无限沙场
+        <button class="close" aria-label="关闭提问" title="关闭提问">
+          <svg viewBox="0 0 9 9" aria-hidden="true" shape-rendering="crispEdges"><path d="M0 1H2V2H3V3H4V4H5V3H6V2H7V1H9V2H8V3H7V4H6V5H7V6H8V7H9V8H7V7H6V6H5V5H4V6H3V7H2V8H0V7H1V6H2V5H3V4H2V3H1V2H0Z"/></svg>
+        </button>
+      </header>
+      <div class="prompt">
+        <svg viewBox="0 0 32 32" shape-rendering="crispEdges" aria-hidden="true">
+          <defs><path id="bubble" d="M10 1H20V2H23V3H25V4H26V5H27V7H28V9H29V16H28V18H27V20H25V21H23V22H20V23H18V30H17V29H16V28H15V27H14V26H13V25H12V24H11V23H9V22H6V21H4V20H3V18H2V16H1V9H2V7H3V5H4V4H5V3H7V2H10Z"/></defs>
+          <use href="#bubble" transform="translate(2 2)" fill="#707070"/>
+          <use href="#bubble" fill="white" stroke="#080808" stroke-width="1"/>
+          <path fill="#00009c" d="M12 4H18V5H20V6H21V10H20V11H19V12H17V13H16V16H13V12H14V11H16V10H17V6H13V7H12V8H13V10H9V7H10V5H12ZM13 17H16V20H13Z"/>
+        </svg>
+        <h1 id="question"><span>你，是否也有一场</span><span>意难平的战役？</span></h1>
+      </div>
+      <div class="actions"><button>是</button><button>否</button></div>
+    </section>
+    <div class="reel" aria-hidden="true"></div>
+  </div>
+</main>
+<script>
+const promptBox=document.querySelector('section')
+document.querySelector('.close').addEventListener('click',event=>{
+  event.stopPropagation()
+  promptBox.hidden=true
+})
+document.querySelector('main').addEventListener('click',()=>{
+  if(promptBox.hidden) promptBox.hidden=false
+})
+const battles = [
+  "街亭之战","襄樊之战","荆州之战","当阳长坂之战","夷陵之战",
+  "睢阳保卫战","后周攻辽河北之战","富平之战","和尚原之战","郾城之战",
+  "颍昌之战","崖山海战","萨尔浒之战","长平之战","巨鹿之战",
+  "彭城之战","垓下之战","白登之战"
+]
+const params = new URLSearchParams(location.search)
+const still = params.get('frame')
+
+if(still!==null) document.documentElement.className='still'
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+const reel = document.querySelector('.reel')
+const rows = Array.from({length:6},()=>{
+  const el=document.createElement('div')
+  el.className='name'
+  el.append(document.createElement('b'),document.createTextNode(''),document.createElement('b'))
+  reel.append(el)
+  return el
+})
+function paint(index){
+  const base=Math.floor(index)
+  rows.forEach((el,i)=>{
+    const pos=base+i-2, delta=pos-index
+    const name=battles[(pos%battles.length+battles.length)%battles.length]
+    if(el.childNodes[1].data!==name) el.childNodes[1].data=name
+    const a=Math.max(0,1-Math.abs(delta)), f=a*a*(3-2*a)
+    el.style.transform='translateY('+delta*100+'%) scale('+(.79+.21*f)+')'
+    el.style.color='rgb('+(187+68*f)+' '+(201+4*f)+' '+(220-102*f)+')'
+    el.style.opacity=.85+.15*f
+    el.style.setProperty('--focus',f)
+  })
+}
+let seed=72
+function rand(){seed=seed*16807%2147483647;return seed/2147483647}
+document.querySelectorAll('.embers').forEach(box=>{
+  for(let i=0;i<42;i++){
+    const e=document.createElement('i')
+    let x=rand()*100,y=rand()*100
+    if(y<29 || (y>52 && x>15 && x<85))continue
+    const size=.19+rand()*.29
+    e.style.cssText='left:'+x+'%;top:'+y+'%;width:'+size+'cqw;height:'+size*.7+'cqw;--t:'+(5+rand()*6)+'s;animation-delay:-'+rand()*10+'s;opacity:'+(rand()*.56+.15)
+    box.append(e)
+  }
+})
+let start
+function tick(t){
+  if(start===undefined) start=t
+  const p=Math.max(0,t-start-2400)/2400
+  const f=Math.max(0,(p%1-.42)/.58)
+  paint(Math.floor(p)+f*f*(3-2*f))
+  if(!reduced.matches) requestAnimationFrame(tick)
+}
+paint(Number(still)||0)
+if(still===null && !reduced.matches)requestAnimationFrame(tick)
+</script>
+</html>
+
