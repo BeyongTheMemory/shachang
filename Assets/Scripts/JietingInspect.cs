@@ -242,7 +242,7 @@ namespace Shachang
 
         internal void OpenRunDeck()
         {
-            if(Replaying || campaign==null || campaign.CardRewards.Count==0) return;
+            if(Replaying || campaign==null || (campaign.CardRewards.Count==0 && game?.State!=Phase.Overrun)) return;
             CloseInspection();
             inspection=Inspection.RunDeck;
             pileView.AddRange(campaign.Deck);
@@ -471,7 +471,7 @@ namespace Shachang
                     PileCards(viewport,columns,rowHeight,listHeight);
                 }
             }
-            if(DialogButton(151,window.yMax-111,418,83,Symbol.Back,ChoosingDiscard?"取消":treasure?"返回宝物栏":runDeck?"返回选牌":"返回战场",true)) CloseInspection();
+            if(DialogButton(151,window.yMax-111,418,83,Symbol.Back,ChoosingDiscard?"取消":treasure?"返回宝物栏":runDeck?(game.State==Phase.Overrun?"返回战报":"返回选牌"):"返回战场",true)) CloseInspection();
             var e=Event.current;
             if(ChoosingDiscard && e.type==EventType.KeyDown && e.keyCode==KeyCode.Escape) {
                 CloseInspection();

@@ -48,19 +48,16 @@ namespace Shachang
         // can reduce a short phone's arena below the usual 640 units.
         float Shortfall => Mathf.Max(0,-Extra);
         internal float PlayerY => (633+.85f*Extra-.13f*Shortfall)/fieldHeight;
-        float RiderY => (529+.60f*Extra-.22f*Shortfall)/fieldHeight;
+        float BossLine => 216+.12f*Extra-.22f*Shortfall;
+        float TrenchY => (529+.60f*Extra-.22f*Shortfall)/fieldHeight;
+        float RiderY => Mathf.Min(TrenchY,PlayerY-(CommanderHeight+8)/fieldHeight);
+        float MountedTargetY => RiderY-.4f*SoldierHeight(false)/fieldHeight;
         float WingY => (536+.73f*Extra-.09f*Shortfall)/fieldHeight;
         internal bool HasLianPo { get; private set; }
         // Reserve the whole plate above the tallest seated pose, including its border.
         // Keep the chair, the general and all his order frames on one fixed scale.
         internal const float PlateHeight=68, PlateBorder=3, FortPlateTop=6, FortGap=8;
-        internal float LianPoScale {
-            get {
-                float room=EnemyFeet(Slot.Boss).y-FortPlateTop-PlateHeight-FortGap;
-                float height=-Mathf.Min(TroopMesh.Chair.Top,TroopMesh.OrderAxe(2).Top);
-                return Mathf.Min(UnitScale,room/height);
-            }
-        }
+        internal float LianPoScale => CommanderHeight/-TroopMesh.OrderAxe(0).Top;
         internal const float FloodContact=.83f, FloodDuration=1.6f;
         internal float FloodTime { get; private set; }=FloodDuration;
         internal bool ShowingFlood => FloodTime<FloodDuration;
@@ -87,7 +84,7 @@ namespace Shachang
         internal float ChargeLane { get; private set; }
         float feintLane;
         bool PassingCenter => Moving && !EnemyTurn && aimed==Slot.Boss && battle.BypassCenter && battle.Center.Alive;
-        internal float EnemyLine => ((SingleUnits && !battle.Leaderless?381:394)+.28f*Extra-.32f*Shortfall)/fieldHeight;
+        internal float EnemyLine { get; private set; }
         const float FormSeconds=.44f;
         const float RideSeconds=1.15f;
         internal const float RideContact=.48f;
@@ -95,6 +92,8 @@ namespace Shachang
         // Lock the point of contact before damage can remove the front rider.
         public float TargetY { get; private set; }
         public float TargetX { get; private set; }
+        // Lock the recipient before impact. An ally can fall or withdraw during resolution.
+        bool hitsPlayerSide;
         public Vector2 EnemyFeet(Slot slot)
         {
             if(GunFormation && (slot==Slot.Left || slot==Slot.Right))
@@ -114,19 +113,50 @@ namespace Shachang
                 case Slot.Left: return new Vector2(141,(SingleUnits?253:252)+.24f*Extra);
                 case Slot.Right: return new Vector2(579,(SingleUnits?253:252)+.24f*Extra);
                 case Slot.Boss:
+                    if(battle?.FinalBoss==true) return new Vector2(360,FinalFeet);
                     if(battle?.Boss.IsBeast==true) return new Vector2(360,278+.27f*Extra);
-                    return new Vector2(360,(SingleUnits?206:216)+.12f*Extra-.22f*Shortfall);
+                    return new Vector2(360,BossLine-(SingleUnits?10:0));
                 default: return new Vector2(360,EnemyLine*fieldHeight);
             }
         }
         public float AdvanceFraction => Progress(MultiStrike ?
             TimeInAction-Mathf.Clamp(TimeInAction-Contact,0,(blades-1)*BladeInterval) : TimeInAction);
         internal Vector2 PlayerFeet => player.Feet;
+        internal float PlayerTop => player.Feet.y+player.Frame.Top*player.Scale;
+        internal bool FormationMatchesTiers {
+            get {
+                foreach(var f in troops) {
+                    if(f.Scale<=0 || f.Red && (!HumanEnemy(f.Unit) || ShowingDefeat(f.Unit))) continue;
+                    float actual=-f.Frame.Top*f.Scale;
+                    if(f.Red && f.Rank==Rank.General && HasLianPo) {
+                        if(!Mathf.Approximately(f.Scale,LianPoScale)) return false;
+                        continue;
+                    }
+                    bool elite=f.Red ? EliteEnemy(f.Unit) : f.Elite;
+                    float ratio=f.Rank==Rank.General ? 1 : elite ? .70f : .65f;
+                    if(Mathf.Abs(actual-CommanderHeight*ratio)>.01f) return false;
+                }
+                return Mathf.Abs(AllySize-CommanderHeight*.8f)<.01f;
+            }
+        }
+        internal bool CommandersLargest {
+            get {
+                float smallest=-player.Frame.Top*player.Scale, largest=battle.AllyPresent?AllySize:0;
+                foreach(var f in troops) {
+                    if(f.Scale<=0 || f==player || (f.Red && !battle.Enemies[(int)f.Unit].Alive)) continue;
+                    float height=-f.Frame.Top*f.Scale;
+                    if(f.Rank==Rank.General) smallest=Mathf.Min(smallest,height);
+                    else largest=Mathf.Max(largest,height);
+                }
+                return smallest>largest;
+            }
+        }
         internal int ShieldBearersInPose(int pose) => troops.FindAll(f=>f.Rank==Rank.Cavalry && f.Scale>0 &&
             f.Frame.Sheet==TroopMesh.Sheet.Infantry && f.Frame.UV==TroopMesh.ShieldBearer(pose).UV).Count;
         internal int VisibleAllies => troops.FindAll(f=>!f.Red && f.Scale>0).Count;
         internal bool RidersFitFormation => !troops.Exists(f=>f.Rank==Rank.Cavalry && f.Scale>0 &&
-            (f.Frame.Sheet!=TroopMesh.Sheet.Squad || -f.Frame.Top*f.Scale < -TroopMesh.Rider(0).Top*HeroScale*.80f ||
+            ((f.Frame.Sheet!=TroopMesh.Sheet.Squad && f.Frame.Sheet!=TroopMesh.Sheet.Infantry) ||
+             Mathf.Abs(-f.Frame.Top*f.Scale-SoldierHeight(f.Elite))>.01f ||
              f.Feet.x+f.Frame.Left*f.Scale<0 ||
              f.Feet.x+(f.Frame.Left+f.Frame.Width)*f.Scale>720 ||
              f.Feet.y+f.Frame.Top*f.Scale<SquadFeet(f.File).y-SquadHeight(f.Elite)-1));
@@ -157,7 +187,7 @@ namespace Shachang
             public Rank Rank;
             public Slot Unit;
             public bool Red, Mirrored, FlipPose, Elite;
-            public float X, Y, Delay, Beat, Scale, Flash;
+            public float X, Y, Delay, Beat, Scale, Flash, StandingHeight;
             public int File, Member;
             public Vector2 Feet;
             public TroopMesh.Frame Frame;
@@ -189,22 +219,85 @@ namespace Shachang
         public bool Riding => riderTime>0;
         internal float RideImpactAge => RideSeconds-riderTime-RideContact;
         public bool Withdrawing => !Riding && !holdLine && wingAdvance>0;
-        float RiderX(int index)
+        static float FileX(int file) => file==0?360:file==1?123:597;
+        float RiderX(int index) => FileX((battle?.Wujiang==true || battle?.Yiling==true) && index<HitSquads.Count && HitSquads[index].RiverFile>=0
+            ? HitSquads[index].RiverFile : battle?.RiderFile(index) ?? index);
+        internal Vector2 AllyFeet(BattleAlly ally) => new Vector2(
+            FileX((int)(battle.RightAlly==ally ? Slot.Right : Slot.Left)),AllyLine);
+        internal float FinalFeet => Mathf.Min(422,fieldHeight*.46f);
+        // Reserved summon columns are in front. Story allies stand beside the hero.
+        internal float AllyLine => PlayerY*fieldHeight;
+        // One visible height per tier, independent of side, class, room and occupancy.
+        // The same viewport must accommodate even the seated commander's raised axe.
+        internal float CommanderHeight { get; private set; }
+        internal float AllySize => CommanderHeight*.80f;
+        internal float SoldierHeight(bool elite) => CommanderHeight*(elite?.70f:.65f);
+
+        internal float EnemyHeight(Slot slot) => slot==Slot.Boss ? CommanderHeight : SoldierHeight(EliteEnemy(slot));
+        internal bool HumanEnemy(Slot slot) => !Forest && !(battle.ThiefEncounter && slot==Slot.Center);
+
+        bool EliteEnemy(Slot slot)
         {
-            int file=battle?.RiderFile(index) ?? index;
-            return file==0?360:file==1?123:597;
+            if(battle.Yiling || battle.Special==Encounter.Overseer || battle.Special==Encounter.FordAmbush)
+                return slot==Slot.Center;
+            if(battle.Yongwang) return slot==Slot.Center;
+            if(battle.Wujiang) return slot==Slot.Center || battle.PursuersHere;
+            if(slot==Slot.Center)
+                return battle.Tumu || battle.Mobei || battle.Bitiguan ||
+                    battle.Special==Encounter.Chieftain || battle.Special==Encounter.Samurai ||
+                    battle.Special==Encounter.Armor;
+            return battle.ZhangHe || battle.Tumu || battle.Special==Encounter.Tigers ||
+                battle.Special==Encounter.Yanmen || battle.Special==Encounter.Yan ||
+                battle.Special==Encounter.Armor;
         }
-        internal float AllyLine => WingY*fieldHeight;
-        // Allow for the enemy's feet above and the general's plume below on short screens.
-        float RankSpacing => Mathf.Lerp(22,42,Extra/220)-Shortfall*.07f;
-        float RiderScale(bool elite) => UnitScale*(Mathf.Lerp(.99f,1.12f,Extra/200)+(elite?.04f:0));
-        internal float SquadHeight(bool elite) => RankSpacing*UnitScale-TroopMesh.Cavalry(elite,0).Top*RiderScale(elite);
-        internal bool CompactRiderPlate => (RiderY-EnemyLine)*fieldHeight-SquadHeight(true)<55;
+
+        // Frame.Top is relative to the artist's boot/hoof pivot. Do not stretch a
+        // fallen frame back to standing height, or treat props and beasts as soldiers.
+        void SizeFormation()
+        {
+            foreach(var f in troops) {
+                if(f.Scale<=0 || f.Frame.Top>=0) continue;
+                if(f.Red) {
+                    if(!HumanEnemy(f.Unit)) continue;
+                    if(f.Rank==Rank.General && HasLianPo) continue; // chair and weapon share one scale
+                    if(ShowingDefeat(f.Unit)) {
+                        // Preserve the last standing scale and the pose's retreat fade.
+                        f.Scale*=EnemyHeight(f.Unit)/(UnitScale*Mathf.Max(f.StandingHeight,-f.Frame.Top));
+                        continue;
+                    }
+                    f.StandingHeight=-f.Frame.Top;
+                }
+                float height=f.Red ? EnemyHeight(f.Unit) : f==player ? CommanderHeight : SoldierHeight(f.Elite);
+                f.Scale=height/-f.Frame.Top;
+            }
+        }
+
+        float RankSpacing;
+        internal float SquadHeight(bool elite) => RankSpacing*UnitScale+SoldierHeight(elite);
+        internal bool CompactRiderPlate { get; private set; }
+        internal float RiderLabelHeight => CompactRiderPlate ? 20 : 29;
+        internal float RiderMeterOffset => CompactRiderPlate ? 12 : 18;
+        internal bool CompactCenterPlate { get; private set; }
+        void FitSquads()
+        {
+            float roomAboveSeat=BossLine-FortPlateTop-PlateHeight-FortGap;
+            CommanderHeight=Mathf.Min(154*UnitScale,roomAboveSeat*TroopMesh.OrderAxe(0).Top/TroopMesh.OrderAxe(2).Top);
+            // Reserve the same overhead space even before the first summon. Fit the
+            // two staggered ranks first, then move the opposing center back as needed.
+            float enemy=(SingleUnits && !battle.Leaderless?381:394)+.28f*Extra-.32f*Shortfall;
+            float room=RiderY*fieldHeight-enemy-SoldierHeight(true);
+            CompactRiderPlate=room-32*UnitScale<55;
+            float overhead=RiderLabelHeight+RiderMeterOffset+3;
+            RankSpacing=Mathf.Clamp((room-overhead)/UnitScale,14,32);
+            float center=Mathf.Min(enemy,RiderY*fieldHeight-SquadHeight(true)-overhead);
+            EnemyLine=center/fieldHeight;
+            CompactCenterPlate=battle!=null && !SingleUnits && !battle.ZhaoTroops &&
+                center-EnemyHeight(Slot.Center)-7*UnitScale-BossLine<PlateHeight+6;
+        }
         Camera eye;
         TroopMesh sprites;
         float clock, fieldHeight, brace, wingAdvance, retreatTime, rallyTime;
         internal int HeroPose { get; private set; }
-        internal float HeroScale => UnitScale*(Squads!=null && Squads.Count>0 ? Mathf.Lerp(.64f,.68f,Extra/75) : 1);
         int delivered, initialDistance;
         int counterBlade=-1;
         int dodgeBlade=-1;
@@ -238,7 +331,7 @@ namespace Shachang
         {
             foreach(var enemy in battle.Enemies) {
                 int id=(int)enemy.Slot;
-                if(enemy.Alive && (battle.Tumu || battle.ScriptedEncounter)) fallStart[id]=float.PositiveInfinity;
+                if(enemy.Alive && (battle.Tumu || battle.Wujiang || battle.ScriptedEncounter)) fallStart[id]=float.PositiveInfinity;
                 if(!enemy.Alive && float.IsPositiveInfinity(fallStart[id])) fallStart[id]=clock+delay;
             }
         }
@@ -275,6 +368,7 @@ namespace Shachang
             if(eye.targetTexture && eye.targetTexture.height==pixels) return;
             ReleaseImage();
             fieldHeight=pixels;
+            FitSquads();
             eye.targetTexture=new RenderTexture(720,pixels,0,RenderTextureFormat.ARGB32)
                 {name="Jieting troops",useMipMap=false};
             eye.aspect=720f/pixels;
@@ -320,6 +414,7 @@ namespace Shachang
             battle=game;
             sprites.SetBattleSheets(game);
             HasLianPo=game.Boss.Name=="廉颇";
+            FitSquads();
             StrongholdTime=StrongholdDuration;
             FloodTime=FloodDuration;
             AxePose=0;
@@ -368,18 +463,20 @@ namespace Shachang
                 actor!=null && actor.Attacking && actor.Strikes==2 ? 2 : 1;
             aimed=battle.PendingTarget!=null ? battle.Recipient(battle.PendingTarget).Slot : Battle.IsAreaAttack(card) ? battle.FrontTarget.Slot : Slot.Center;
             int side=attacker==Slot.Left ? -1 : attacker==Slot.Right ? 1 : 0;
-            bool mounted=battle.Riders.Count>0;
-            TargetX=EnemyTurn ? 360+side*(mounted ? 112 : 86)*UnitScale : EnemyFeet(aimed).x;
+            bool mounted=battle.Riders.Count>0 && !battle.Executing;
+            TargetX=EnemyTurn ? (mounted ? SquadFeet(0).x : 360)+side*86*UnitScale : EnemyFeet(aimed).x;
             if(actor?.IsRouted==true) TargetX=360+(EnemyFeet(actor.Slot).x-360)*.2f;
-            TargetY=EnemyTurn ? (mounted ? RiderY : PlayerY) - 74*UnitScale/fieldHeight
+            TargetY=EnemyTurn ? (mounted ? MountedTargetY : PlayerY-74*UnitScale/fieldHeight)
                 : EnemyFeet(aimed).y/fieldHeight;
             if(actor!=null && battle.Trenches>0 && actor.HitDamage>battle.Blockable(actor)) {
                 TargetX=RiderX(Battle.FormationSize-battle.Trenches);
-                TargetY=RiderY-45*UnitScale/fieldHeight;
+                TargetY=TrenchY-45*UnitScale/fieldHeight;
             }
-            if(actor?.TargetsHuan==true || actor?.Capturing==true) {
-                TargetX=139;
-                TargetY=WingY-55*UnitScale/fieldHeight;
+            hitsPlayerSide=actor!=null && !actor.TargetsHuan && !actor.TargetsXiang && !actor.Diverted;
+            if(actor?.TargetsHuan==true || actor?.TargetsXiang==true || actor?.Capturing==true) {
+                Vector2 ally=AllyFeet(actor.TargetsXiang ? BattleAlly.Xiang : actor.TargetsHuan ? BattleAlly.Huan : BattleAlly.Emperor);
+                TargetX=ally.x;
+                TargetY=(ally.y-55*UnitScale)/fieldHeight;
             }
             TimeInAction=0;
             Moving=true;
@@ -422,6 +519,11 @@ namespace Shachang
             brace=.60f;
         }
 
+        internal void ScheduleSwordHit(Slot slot,float delay)
+        {
+            if(!battle.Enemies[(int)slot].Alive) fallStart[(int)slot]=clock+delay;
+        }
+
         public void ShowImpact()
         {
             ScheduleDefeats(0);
@@ -451,8 +553,8 @@ namespace Shachang
                 while(delivered<blades && TimeInAction>=Contact+delivered*BladeInterval) delivered++;
                 if(EnemyTurn && MultiStrike && previous==1 && battle.Riders.Count==0 && TargetY<RiderY) {
                     // Follow through to the hero if the first blade broke the cavalry line.
-                    TargetY=Mathf.Lerp(RiderY,PlayerY,Mathf.SmoothStep(0,1,(TimeInAction-Contact)/BladeInterval))
-                        -74*UnitScale/fieldHeight;
+                    TargetY=Mathf.Lerp(MountedTargetY,PlayerY-74*UnitScale/fieldHeight,
+                        Mathf.SmoothStep(0,1,(TimeInAction-Contact)/BladeInterval));
                 }
             }
             if(TimeInAction>=ActionDuration) Moving=false;
@@ -517,7 +619,6 @@ namespace Shachang
             if(YieldLane(f,out float distanceMoved)) pose=Footstep(distanceMoved,f.Beat);
             if(battle?.Mobei==true) {
                 f.Frame=TroopMesh.SteppeRider(returning?3:pose==4?2:pose>0?1:0);
-                f.Scale*=.95f;
                 return;
             }
             if(!HasLianPo) {
@@ -568,8 +669,6 @@ namespace Shachang
                 float advance=Mathf.SmoothStep(0,1,(t-.18f)/(Contact-.18f));
                 float retreat=Mathf.SmoothStep(0,1,(t-1.10f)/.62f);
                 float travel=advance-retreat;
-                // Reach full combat scale at contact and return to the same seat.
-                f.Scale=Mathf.Lerp(f.Scale,UnitScale,travel);
                 float distance=TargetY*fieldHeight-f.Feet.y;
                 float strike=Mathf.SmoothStep(0,1,(t-Contact+.14f)/.14f)-Mathf.SmoothStep(0,1,(t-1.02f)/.14f);
                 float rise=Mathf.SmoothStep(0,1,(t-.09f)/.10f)-Mathf.SmoothStep(0,1,(t-1.72f)/.10f);
@@ -616,7 +715,8 @@ namespace Shachang
                 }
                 return;
             }
-            f.Scale=HeroScale;
+            // Use the same reference for the travel path across all rider poses.
+            f.Scale=CommanderHeight/-TroopMesh.Rider(0).Top;
             float evade=DodgeStep;
             if(evade>0) {
                 f.Feet.x+=(Attacker==Slot.Right?-1:1)*evade*108*UnitScale;
@@ -682,7 +782,7 @@ namespace Shachang
                     f.FlipPose=(TargetX>360) != (back>=.68f);
                     HeroPose=12+cell;
                 }
-            } else if(Moving && EnemyTurn && !Stationary && TargetY>RiderY) {
+            } else if(Moving && EnemyTurn && hitsPlayerSide && !Stationary && TargetY>RiderY) {
                 if(ImpactAge>=0 && ImpactAge<.36f) {
                     HeroPose=10;
                     f.Feet.y+=16*Mathf.Sin(Mathf.PI*ImpactAge/.36f);
@@ -724,7 +824,9 @@ namespace Shachang
         void PositionSquads()
         {
             for(int file=0;file<squadFeet.Length;file++) {
-                float line=(battle?.RiderFile(file) ?? file)==0 ? RiderY : Mathf.SmoothStep(WingY,RiderY,wingAdvance);
+                bool trench=battle!=null && file>=Battle.FormationSize-battle.Trenches;
+                float line=trench ? TrenchY : RiderY;
+                if((battle?.RiderFile(file) ?? file)!=0) line=Mathf.SmoothStep(WingY,line,wingAdvance);
                 squadFeet[file]=new Vector2(RiderX(file),line*fieldHeight);
                 entry[file]=Squads!=null && file<Squads.Count && arrivals.TryGetValue(Squads[file],out float end)
                     ? Mathf.Clamp01((end-clock)/EntryDuration) : 0;
@@ -745,7 +847,7 @@ namespace Shachang
             bool comingBack=false;
             int column=f.Member%3-1, row=f.Member/3;
             float scale=UnitScale;
-            f.Scale=RiderScale(f.Elite);
+            float height=SoldierHeight(f.Elite);
             f.Feet=squadStarts[f.File];
             float phase=(f.Member*3+f.File)%5*.2f;
             int frame=0;
@@ -769,7 +871,7 @@ namespace Shachang
                     goal.y+=Mathf.Abs(flank-goal.x)*.42f*scale;
                 }
                 // The front rank leads the pivot by one row on approach.
-                goal.y+=(RankSpacing+(squad.Shield ? 57 : 34)+(f.File!=0 && !Riding ? 20 : 0))*scale;
+                goal.y+=(RankSpacing+(f.File!=0 && !Riding ? 20 : 0))*scale+(squad.Shield ? .57f : .34f)*height;
                 f.Feet=Vector2.Lerp(f.Feet,goal,travel);
                 if(feintLane>0 && battle.Center.IsBarricade)
                     f.Feet.x-=125*feintLane*Mathf.Sin(Mathf.PI*travel);
@@ -779,16 +881,15 @@ namespace Shachang
                 }
             }
             // Offset the ranks by half a file so the back three helmets stay visible.
-            float spacing=Mathf.Min(65,72*scale);
+            float spacing=Mathf.Min(61,height*.62f);
             f.Feet.x+=(column+(row==0?-.25f:.25f))*spacing;
             f.Feet.y-=(row==0?RankSpacing:0)*scale;
             bool joining=entry[f.File]>0;
             int stride=(int)(clock*12+phase*4)%4;
-            bool struck=Moving && EnemyTurn && !Stationary && f.File==0 && TargetY<RiderY &&
+            bool struck=Moving && EnemyTurn && hitsPlayerSide && !Stationary && f.File==0 && TargetY<RiderY &&
                 ImpactAge>=0 && ImpactAge<.25f;
             int pose=comingBack ? 6+stride/2 : struck ? 5 : frame==3 ? 4 : frame>0 || joining ? RunCycle[stride] : 0;
             if(squad.Shield) {
-                f.Scale*=.54f;
                 bool shove=f.File==0 && TargetY<RiderY && ShieldPush>0;
                 if(shove) f.Feet.y-=18*scale*ShieldPush;
                 f.Frame=TroopMesh.ShieldBearer(shove && ImpactAge>.07f ? 3 : struck ? 4 : frame==3 && !comingBack ? 3 :
@@ -959,7 +1060,6 @@ namespace Shachang
             bool mounted=unit.IsVanguard;
             int file=f.File-1;
             f.Feet=EnemyFeet(f.Unit)+new Vector2(file*(mounted?64:58),file==0?0:-21)*UnitScale;
-            if(file!=0) f.Scale*=.93f;
             int pose=mounted ? 3 : unit.Guard>0 ? 1 : 0;
             if(age>=0) {
                 if(unit.Escaped) {
@@ -1160,7 +1260,7 @@ namespace Shachang
         bool GunFormation => battle!=null && (battle.Bitiguan || battle.Special==Encounter.Samurai || battle.Special==Encounter.Guns);
 
         bool EnemyVolley => Moving && EnemyTurn && !Stationary &&
-            (battle.Special==Encounter.HorseBow || battle.Special==Encounter.Archers ||
+            ((battle.Special==Encounter.MarshRiders && Attacker!=Slot.Left) || battle.Special==Encounter.HorseBow || battle.Special==Encounter.Archers ||
              (battle.Special==Encounter.Rampart && (Attacker==Slot.Left || Attacker==Slot.Right)) ||
              (battle.Special==Encounter.Chieftain && Attacker==Slot.Right));
 
@@ -1200,6 +1300,8 @@ namespace Shachang
                 f.Feet.y-=12*Mathf.Sin(Mathf.PI*Mathf.Clamp01(ImpactAge/.4f));
                 f.Flash=Mathf.Clamp01(1-ImpactAge/.16f);
             } else if(f.Rank!=Rank.General && !EnemyVolley && YieldLane(f,out _)) pose=1;
+            if(age<0 && !Moving && battle.Special==Encounter.FordAmbush && f.Unit==Slot.Center && battle.Center.Guard>0)
+                pose=2;
             f.Frame=sprites.ChapterFrame(f.Unit,pose);
         }
 
@@ -1272,13 +1374,14 @@ namespace Shachang
                 f.Flash=0;
                 f.FlipPose=false;
                 if(f.Red) {
+                    if(battle?.FinalBoss==true) { f.Feet=EnemyFeet(f.Unit); f.Scale=0; continue; }
                     if(GunFormation) { BitiPose(f); continue; }
                     if(battle?.ZhaoTroops==true) { ZhaoPose(f); continue; }
                     if(SingleUnits) { SinglePose(f); continue; }
                     // One wide row keeps each oversized shield and plume legible.
                     if(f.Y!=0) { f.Scale=0; continue; }
                     f.Feet=EnemyFeet(f.Unit)+new Vector2(FileOffset(f),f.Y)*UnitScale;
-                    if(battle?.ScriptedEncounter==true) { ChapterPose(f); continue; }
+                    if(battle?.ScriptedEncounter==true || battle?.Wujiang==true) { ChapterPose(f); continue; }
                     if(HasLianPo && f.Unit==Slot.Boss) f.Scale=LianPoScale;
                     if(battle?.ZhangHe==true && f.Rank==Rank.Wing) {
                         f.Feet+=new Vector2((f.File-1)*10,f.File==1?0:-17)*UnitScale;
@@ -1351,15 +1454,7 @@ namespace Shachang
                     f.Feet.y-=Mathf.Round(recoil*UnitScale*Mathf.Sin(Mathf.PI*RideImpactAge/.32f));
                 }
             }
-            // Stagger the idle breath around the planted foot. Props, fallen
-            // troops and the fort's hand-animated idle cycles stay untouched.
-            if(!Moving && !HasLianPo && battle!=null) {
-                foreach(var f in troops) {
-                    if(!f.Red || !battle.Enemies[(int)f.Unit].Alive || (battle.ThiefEncounter && f.Unit==Slot.Center)) continue;
-                    float breath=Mathf.Round(Mathf.Sin(clock*3.6f+f.Beat)*1.4f);
-                    f.Scale*=1+breath*.014f;
-                }
-            }
+            SizeFormation();
             // Track the middle soldier of the leading rank, excluding his
             // fixed file offset. This works even while the mesh is depth-sorted.
             foreach(var f in troops)
@@ -1413,13 +1508,13 @@ namespace Shachang
                 if(!spirit || !f.Red) sprites.Draw(f.Frame,f.Feet,f.Scale,f.Mirrored ^ f.FlipPose,false,f.Flash);
             if(battle?.Archer==true && HeroPose==2 && battle.BowPower>=4 && (!Shooting || BladeIndex==0)) {
                 float sign=player.FlipPose ? -1 : 1;
-                Vector2 tip=PlayerFeet+new Vector2(sign*79,-144)*HeroScale;
+                Vector2 tip=PlayerFeet+new Vector2(sign*79,-144)*player.Scale;
                 bool full=battle.AtFullTension;
                 float intensity=full?1:battle.BowPower>=7?.95f:.48f;
-                sprites.BowGlow(tip,HeroScale*intensity,clock,full);
+                sprites.BowGlow(tip,player.Scale*intensity,clock,full);
             }
             if(FiringGun) DrawGunfire();
-            if(Moving && !Stationary) DrawContact();
+            if(Moving && !Stationary && !(EnemyTurn && battle.FinalBoss)) DrawContact();
             if(Riding && RideImpactAge>=0) {
                 foreach(var enemy in battle.Enemies)
                     if(battle.RiderImpacts[(int)enemy.Slot].Hits>0)
@@ -1470,7 +1565,7 @@ namespace Shachang
                         continue;
                     }
                     if(attack==Card.HighVolley) {
-                        Vector2 start=PlayerFeet+new Vector2(50,-115)*HeroScale;
+                        Vector2 start=PlayerFeet+new Vector2(50,-115)*player.Scale;
                         Vector2 arc=Vector2.up*(850*UnitScale);
                         sprites.Arrow(Vector2.Lerp(start,point,t)-arc*(t*(1-t)),point-start-arc*(1-2*t),UnitScale);
                         continue;
@@ -1502,7 +1597,7 @@ namespace Shachang
                 }
                 if(age>=-ArrowFlight && age<0) {
                     float t=1+age/ArrowFlight;
-                    Vector2 bow=PlayerFeet+new Vector2(TargetX<360 ? -79 : 79,-144)*HeroScale;
+                    Vector2 bow=PlayerFeet+new Vector2(TargetX<360 ? -79 : 79,-144)*player.Scale;
                     Vector2 arc=Vector2.up*((ChargedShot?32:80)*UnitScale);
                     sprites.Arrow(Vector2.Lerp(bow,hit,t)-arc*(t*(1-t)),hit-bow-arc*(1-2*t),
                         UnitScale*(ChargedShot?1.45f:1),ChargedShot);

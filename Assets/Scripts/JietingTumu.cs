@@ -84,13 +84,18 @@ namespace Shachang
             Text(12,y+7,201,48,left,23,Gold,true,true);
             Box(507,y+7,201,48,Ink);
             Text(507,y+7,201,48,right,23,Paper,true,true);
-            if(!game.AllyPresent) return;
-            float side=146*field.UnitScale, bottom=y+field.AllyLine;
-            DrawRearAlly(new Rect(130-side/2,bottom-side,side,side),
-                game.EmperorPresent?AllyPose.Emperor:AllyPose.ZhangFu);
-            float bar=bottom-side-35;
-            Box(36,bar,188,37,Ink);
-            Text(36,bar,188,37,game.EmperorPresent?"朱祁镇 "+game.EmperorLife+$" / {8*game.Scale}":$"张辅 · 斩击 {4*game.Scale}",22,Gold,true,true);
+        }
+
+        void DrawTumuAlly(BattleAlly ally,float y)
+        {
+            Vector2 feet=field.AllyFeet(ally);
+            bool emperor=ally==BattleAlly.Emperor;
+            float side=field.AllySize, bottom=y+feet.y;
+            DrawRearAlly(new Rect(feet.x-side/2,bottom-side,side,side),
+                emperor?AllyPose.Emperor:AllyPose.ZhangFu);
+            float bar=bottom-side-39;
+            Box(feet.x-94,bar,188,37,Ink);
+            Text(feet.x-94,bar,188,37,emperor?"朱祁镇 "+game.EmperorLife+$" / {8*game.Scale}":$"张辅 · 斩击 {4*game.Scale}",22,Gold,true,true);
         }
 
         string TumuHeadline => (campaign.Honors&TumuHonor.Perfect)!=0?"再造大明":game.EmperorSaved?"勤王救驾":

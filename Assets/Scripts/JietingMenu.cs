@@ -64,7 +64,7 @@ namespace Shachang
                 journalPage=JournalPage.Custom;
                 code=codeHint="";
             }
-            if(MenuButton(144,1451,564,135)) { meritFirst=false; journalPage=JournalPage.Scores; }
+            if(MenuButton(144,1451,564,135)) { board=Board.Progress; journalPage=JournalPage.Scores; }
             if(MenuButton(122,1596,254,128)) journalPage=JournalPage.Settings;
             if(MenuButton(476,1596,254,128)) journalPage=JournalPage.Achievements;
             if(e.rawType==EventType.MouseUp) pressed=default;
@@ -212,7 +212,11 @@ namespace Shachang
                 if(Button(60,y+924,284,72,"上一页",false,memoryPage>0)) memoryPage--;
                 if(Button(376,y+924,284,72,"下一页",false,memoryPage+1<pages)) memoryPage++;
             }
-            if(DialogButton(152,y+1033,416,90,Symbol.Back,JournalBack,true)) CloseJournal();
+            if(!string.IsNullOrEmpty(journal.lastDefeat)) {
+                if(ActionButton(Left,y+1033,262,JournalBack,false)) { CloseJournal(); return; }
+                if(ActionButton(348,y+1033,304,"上次战败") && !OpenSharedReport(journal.lastDefeat,false))
+                    codeHint="战报无效或版本不符";
+            } else if(DialogButton(152,y+1033,416,90,Symbol.Back,JournalBack,true)) CloseJournal();
         }
 
         void CustomPanel(float y)
@@ -220,7 +224,12 @@ namespace Shachang
             SimpleHeading(y,"种子与回放","指定轮回");
             Text(Left,y+188,Span,60,"输入种子从头开始，或粘贴回放码重现操作。",24,Paper,true);
             string before=code;
+#if SHACHANG_WECHAT && !UNITY_EDITOR
+            CodeField(y+267,Span-130);
+            if(Link(Left+Span-120,y+275,120,"粘贴")) ShachangPasteReview();
+#else
             CodeField(y+267,Span);
+#endif
             for(int i=0;i<12;i++) {
                 string key=i==9?"清空":i==10?"0":i==11?"退格":(i+1).ToString();
                 if(!Button(Left+i%3*200,y+395+i/3*119,184,98,key)) continue;
@@ -271,14 +280,16 @@ namespace Shachang
             Row(16,Symbol.Flag,"三路归营","三种军令均救人获胜",journal.bitiOrders==7);
             Row(17,Symbol.Flag,journal.knightErrant?"侠客行":"隐藏成就",
                 journal.knightErrant?"同局集齐十步杀一人和千里不留行":"十步杀一人，千里不留行",journal.knightErrant);
+            Row(18,Symbol.Flag,"六旗俱归","夷陵接应六队并过关",(journal.yilingHonors&1)!=0);
+            Row(19,Symbol.Victory,"六旗破吴","夷陵接应六队并击退陆逊",(journal.yilingHonors&2)!=0);
             if(honorPage==2) {
                 string progress="";
                 for(int i=0;i<3;i++) progress+=BitiOrders[i]+((journal.bitiOrders&(1<<i))!=0?" 已成  ":" 未成  ");
                 Text(38,y+997,644,32,journal.bitiOrders==7?"李有声「将军，这回我来点名。」":progress,21,Gold,true);
             }
-            SimpleHeading(y,noStorage?"仅本次生效":"本机记录",honorPage==2?"潼关与碧蹄馆":honorPage==1?"土木堡":"成就",$"{unlocked} / 18");
+            SimpleHeading(y,noStorage?"仅本次生效":"本机记录",honorPage==3?"夷陵之战":honorPage==2?"潼关与碧蹄馆":honorPage==1?"土木堡":"成就",$"{unlocked} / 20");
             if(DialogButton(60,y+1033,276,90,Symbol.Back,JournalBack,true)) { honorPage=0; CloseJournal(); }
-            if(Button(356,y+1033,304,90,honorPage==2?"基础成就  1 / 3":honorPage==1?"潼关与碧蹄馆 3 / 3":"土木堡  2 / 3")) honorPage=(honorPage+1)%3;
+            if(Button(356,y+1033,304,90,honorPage==3?"基础成就  1 / 4":honorPage==2?"夷陵之战  4 / 4":honorPage==1?"潼关与碧蹄馆 3 / 4":"土木堡  2 / 4")) honorPage=(honorPage+1)%4;
         }
     }
 }

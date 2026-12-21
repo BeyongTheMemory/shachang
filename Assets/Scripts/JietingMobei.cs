@@ -34,9 +34,9 @@ namespace Shachang
 
         void MobeiIcon(Rect rect,int index)
         {
-            Rect uv=index==7?new Rect(995/1254f,630/1254f,255/1254f,304/1254f):
+            Rect uv=index==7?new Rect(995/1254f,635/1254f,255/1254f,293/1254f):
                 CellUV(index,4,4,.012f);
-            if(index==7) { rect.x+=rect.width*.08f; rect.width*=.84f; }
+            if(index==7) { float w=rect.height*255/293; rect.x=rect.center.x-w/2; rect.width=w; }
             GUI.DrawTextureWithTexCoords(rect,mobeiSheet,uv);
         }
 
@@ -52,11 +52,14 @@ namespace Shachang
             string status=game.Round>HuoLastRound?"骠骑已先行":game.HuoPresent?"同行 "+game.Round+" / 6":"第三轮会合";
             Text(511,top+4,192,31,status,23,Gold,true,true);
             Text(511,top+33,192,31,game.GuardLocked?"先锋 · 禁防":game.Escort?"押粮 · 粮草 +1":"追击左贤王",20,game.GuardLocked?Coral:Paper,true,true);
-            if(!game.HuoPresent) return;
+        }
+
+        void DrawHuo(float top)
+        {
             float t=1-huoTime;
             float move=Mathf.SmoothStep(0,1,t/.49f)-Mathf.SmoothStep(0,1,(t-.57f)/.43f);
-            Vector2 at=Vector2.Lerp(new Vector2(123,field.AllyLine),field.EnemyFeet(Slot.Boss)+new Vector2(-70,35),move);
-            float size=138*field.UnitScale;
+            Vector2 at=Vector2.Lerp(field.AllyFeet(BattleAlly.Huo),field.EnemyFeet(Slot.Boss)+new Vector2(-70,35),move);
+            float size=field.AllySize;
             var sprite=new Rect(at.x-size*.5f,top+at.y-size,size,size);
             if(!HuoCharging || t>=.67f) MobeiIcon(sprite,7);
             else DrawRearAlly(sprite,t>.38f?AllyPose.HuoStrike:AllyPose.HuoCharge);

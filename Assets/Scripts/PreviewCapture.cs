@@ -13,6 +13,10 @@ namespace Shachang
         static void CaptureIfRequested()
         {
             var args = System.Environment.GetCommandLineArgs();
+            if(System.Array.IndexOf(args,"-finalBoss")>=0) {
+                JumpToStory(FindAnyObjectByType<Jieting>(),FinalGate());
+                return;
+            }
             if(System.Array.IndexOf(args,"-bitiguan")>=0) {
                 JumpToStory(FindAnyObjectByType<Jieting>(),BitiRun());
                 return;
@@ -52,6 +56,19 @@ namespace Shachang
             int story=System.Array.IndexOf(args,"-history");
             if(story>=0 && story+1<args.Length) {
                 string target=args[story+1];
+                if(target=="yongwang" && story+2<args.Length) {
+                    var view=FindAnyObjectByType<Jieting>();
+                    JumpToStory(view,args[story+2]);
+                    Check(view.Run.Yongwang,"Yongwang chapter");
+                    return;
+                }
+                if(target=="wujiang" && story+2<args.Length) {
+                    var view=FindAnyObjectByType<Jieting>();
+                    JumpToStory(view,args[story+2]);
+                    Check(view.Run.Wujiang,"Wujiang chapter");
+                    Debug.Log("PASS Wujiang replay "+view.Run.RiverOrder+" round "+view.Run.Fight?.Round);
+                    return;
+                }
                 string run=StoryRun(target=="summit");
                 int choice=target=="council"?2:target=="edict"?4:3;
                 JumpToStory(FindAnyObjectByType<Jieting>(),BeforeDecision(run,choice));
@@ -247,6 +264,26 @@ namespace Shachang
                 yield return new WaitForEndOfFrame();
                 Save("TumuBattle"+i);
             }
+            // Synthetic dual deployment only in the preview. Reload the real swap below.
+            var pair=view.Game;
+            Check(pair.TryDeployAlly(BattleAlly.ZhangFu),"Deploy on both wings");
+            pair.Riders.Add(new Rider { Life=pair.Scale, Elite=true });
+            view.Advance(.01f);
+            foreach(int height in FormationHeights) {
+                view.Field.Resize(height);
+                view.Advance(.01f);
+                var left=view.Field.AllyFeet(BattleAlly.Emperor);
+                var right=view.Field.AllyFeet(BattleAlly.ZhangFu);
+                Check(left.x==123 && right.x==597 && left.y==right.y &&
+                    Mathf.Abs(left.y-view.Field.PlayerFeet.y)<.01f &&
+                    view.Field.SquadFeet(0).x==360 && view.Field.SquadFeet(0).y<left.y,
+                    "Two allies beside player, only center in front "+height);
+                CheckFormationSize(view,"two allies "+height);
+            }
+            view.Field.Resize(view.Arena.height);
+            view.Advance(.01f);
+            yield return new WaitForEndOfFrame();
+            Save("TwoAllies");
             string relief=code+"H3XC0XR0XP3XA1XP00E0XP1XA2XP00E0XP1XA0XP13E0X";
             JumpToStory(view,relief);
             Check(view.Game.ZhangPresent && !view.Game.EmperorPresent,"Zhang takes the emperor's place");
@@ -907,7 +944,7 @@ namespace Shachang
             Debug.Log("PASS G7X Fiery Assault reward, shop, activation and damage");
         }
 
-        // Inject only in this isolated preview while the five Tian cards have no campaign source.
+        // Inject all five cards together for the isolated effects preview.
         IEnumerator CheckArcherTian(Jieting view)
         {
             view.PreviewClock=true;
@@ -1449,7 +1486,13 @@ namespace Shachang
             int hp=enemy.Health;
             yield return new WaitForEndOfFrame();
             Save("InfantryReady");
-            Check(view.Run.Deck.Count==12 && g.Deck.Count==7 && g.Hand.Count==5 && g.Hand.Contains(Card.InsightStrike) && g.Hand.Contains(Card.Fervor),"Five-card infantry hand");
+            Check(view.Run.Deck.Count==12 && g.Deck.Count==7 && g.Hand.Count==5,"Five-card infantry hand");
+            CheckFormationSize(view,"Infantry opening");
+            // SC70 consumes a different sequence on the map. Use the same recorded
+            // opening as the Fervor rule check for the following card animation.
+            JumpToStory(view,"SC53-1-IBXR0X");
+            g=view.Game;
+            Check(g.Hand.Contains(Card.InsightStrike) && g.Hand.Contains(Card.Fervor),"Fervor opening");
             view.Issue(g.Hand.IndexOf(Card.Fervor));
             Check(g.Morale==0 && g.NextMoraleBonus==2 && g.Grain==2 && g.Exhausted.Contains(Card.Fervor),"Fervor delayed");
             view.Advance(.29f);
@@ -1841,6 +1884,89 @@ namespace Shachang
             Debug.Log("PASS ForestStrike reward, detail, hits, flight, discard, shuffle and free repeat");
         }
 
+        static string FinalGate()
+        {
+            string code=Resources.Load<TextAsset>("Jieting/StoryFinal").text.Trim();
+            return code.Substring(0,code.Length-3);
+        }
+
+        IEnumerator FinalFrame(string name)
+        {
+            yield return new WaitForEndOfFrame();
+#if SHACHANG_WECHAT && !UNITY_EDITOR
+            while(PixelSheets.WaitingForFrame) {
+                Check(!PixelSheets.Failed,"Final battle atlas load failed at "+name);
+                yield return new WaitForEndOfFrame();
+            }
+            Debug.Log("Final checkpoint "+name);
+            yield return new WaitForSecondsRealtime(1.5f);
+#else
+            Save(name);
+#endif
+        }
+
+        IEnumerator CheckFinalBoss(Jieting view)
+        {
+            view.PreviewClock=true;
+            JumpToStory(view,FinalGate());
+            Check(view.Run.FinalReady,"Final gate after three chapters");
+            view.Advance(.01f);
+            Check(view.FinalTransition && view.Game.FinalBoss,"Enter portal");
+            view.Advance(1.62f);
+            yield return FinalFrame("FinalPortal");
+            view.Advance(1.5f);
+            var g=view.Game;
+            Check(!view.FinalTransition && g.Health==g.HealthLimit && g.Incoming==100,"Full health and first strike");
+            yield return FinalFrame("FinalHand");
+            int strike=g.Hand.IndexOf(Card.Strike);
+            Check(strike>=0,"Recorded opening strike");
+            var source=view.HandRect(strike,view.HandTop).center;
+            var target=view.EnemyHitArea(g.Boss).center+view.Arena.position;
+            Check(view.HandlePointer(EventType.MouseDown,source),"Final drag start");
+            view.PreviewClock=false;
+            view.Advance(.55f);
+            view.PreviewClock=true;
+            Check(view.HandlePointer(EventType.MouseDrag,target),"Final drag across slow frame");
+            Check(view.HandlePointer(EventType.MouseUp,target),"Final drop on boss");
+            for(int i=0;i<60;i++) view.Advance(.05f);
+            Check(g.FinalDamage>0 && g.Boss.Alive,"First hit scores");
+            // Exercise the real contacts with a deterministic full formation.
+            g.Riders.Clear();
+            for(int i=0;i<3;i++) g.Riders.Add(new Rider { Life=10,Elite=i==0 });
+            view.Field.ResetFormation(g);
+            yield return FinalFrame("FinalFormation");
+            Check(view.Field.VisibleAllies==19,"Commander and eighteen cavalry");
+            g.Hand.Add(Card.Unyielding);
+            Check(g.Play(g.Hand.Count-1),"Ready revival");
+            for(int round=1;round<=9;round++) {
+                Check(g.Round==round && g.State==Phase.Command,"Final round "+round);
+                if(round>1 && round<8) g.Boss.Doubt=true;
+                if(round==1) g.Riders[0].Life=150;
+                if(round>=8) g.Boss.Doubt=true;
+                view.EndTurn();
+                if(round==1 || round>=8) {
+                    Check(view.Field.Moving,"Cast started "+round);
+                    view.Advance(.42f);
+                    yield return FinalFrame("FinalWindup"+round);
+                    view.Advance(.38f);
+                    yield return FinalFrame("FinalContact"+round);
+                }
+                for(int i=0;i<110 && !view.FinalTransition;i++) view.Advance(.05f);
+                if(round==8) Check(g.Revived && g.Health==1 && g.Round==9,"Survive seal exactly once");
+            }
+            Check(g.State==Phase.Overrun && view.FinalTransition && view.Run.Complete,"Terminal defeat");
+            view.Advance(.4f);
+            yield return FinalFrame("FinalScore");
+            view.Advance(2.12f);
+            yield return FinalFrame("FinalReturn");
+            view.Advance(2);
+            Check(view.AtMainMenu && view.Run==null,"Back to menu");
+            yield return FinalFrame("FinalMenu");
+            view.PreviewFinalBoard();
+            yield return FinalFrame("FinalBoard");
+            Debug.Log("PASS final boss: portal, targets, summons, scores, revival, ninth strike, reverse and menu");
+        }
+
         IEnumerator Start()
         {
             Application.runInBackground=true;
@@ -1850,6 +1976,100 @@ namespace Shachang
             Debug.Log("Preview saved in "+Application.temporaryCachePath);
             var instance=FindAnyObjectByType<Jieting>();
             var args=System.Environment.GetCommandLineArgs();
+            if(System.Array.IndexOf(args,"-checkFinalBoss")>=0) {
+                yield return CheckFinalBoss(instance);
+                if(Application.platform!=RuntimePlatform.WebGLPlayer) Application.Quit();
+                yield break;
+            }
+            if(System.Array.IndexOf(args,"-checkCommanderScale")>=0) {
+                yield return CheckCommanderScale(instance);
+                if(Application.platform!=RuntimePlatform.WebGLPlayer) Application.Quit();
+                yield break;
+            }
+            int ferry=System.Array.IndexOf(args,"-checkYongwang");
+            if(ferry>=0 && ferry+1<args.Length) {
+                instance.PreviewClock=true;
+                foreach(var entry in File.ReadAllLines(args[ferry+1])) {
+                    if(string.IsNullOrWhiteSpace(entry)) continue;
+                    var pair=entry.Split(' ');
+                    if(pair[0]=="Slashed") {
+                        JumpToStory(instance,pair[1].Substring(0,pair[1].Length-3));
+                        var g=instance.Game;
+                        int index=pair[1][pair[1].Length-2]-'0';
+                        Check(g.Hand[index]==Card.Ferry && g.Boats==0,"First ferry");
+                        instance.Issue(index);
+                        for(int i=0;i<75;i++) {
+                            instance.Advance(.03f);
+                            if(i==10 || i==31) {
+                                yield return new WaitForEndOfFrame();
+                                Save("YongwangCut"+i);
+                            }
+                        }
+                        Check(g.ReplayCode==pair[1] && g.Boats==1,"Ferry replay");
+                    } else JumpToStory(instance,pair[1]);
+                    Check(instance.Run.Yongwang,"Chapter "+pair[0]);
+                    yield return new WaitForEndOfFrame();
+                    Save("Yongwang"+pair[0]);
+                    if(pair[0]=="Draw") {
+                        instance.OpenHelp();
+                        yield return new WaitForEndOfFrame();
+                        Save("YongwangHelp");
+                    }
+                    if(pair[0]=="Boss") {
+                        var g=instance.Game;
+                        Check(g.Yongwang && instance.Field.ChapterRanksVisible(),"River formation");
+                        foreach(var h in FormationHeights) {
+                            instance.Field.Resize(h);
+                            instance.Advance(.02f);
+                            var ally=instance.Field.AllyFeet(BattleAlly.LiBai);
+                            var hero=instance.Field.PlayerFeet;
+                            Check(ally.x<hero.x && Mathf.Abs(ally.y-hero.y)<1,"Ally baseline");
+                        }
+                    }
+                }
+                Debug.Log("PASS Yongwang deployment, rescue, sword and endings");
+                Application.Quit();
+                yield break;
+            }
+            int river=System.Array.IndexOf(args,"-checkWujiang");
+            if(river>=0 && river+1<args.Length) {
+                instance.PreviewClock=true;
+                foreach(var entry in File.ReadAllLines(args[river+1])) {
+                    if(string.IsNullOrWhiteSpace(entry)) continue;
+                    var pair=entry.Split(' ');
+                    if(pair[0]=="Charge") {
+                        Check(pair[1].EndsWith("E0X"),"Charge follows end turn");
+                        JumpToStory(instance,pair[1].Substring(0,pair[1].Length-3));
+                        instance.EndTurn();
+                        for(int i=0;i<480 && !instance.Game.XiangFell;i++) instance.Advance(.03f);
+                        Check(instance.Game.XiangFell && instance.Game.ReplayCode==pair[1],"Scheduled charge");
+                        for(int i=0;i<120;i++) {
+                            instance.Advance(.03f);
+                            if(i==22 || i==37) {
+                                yield return new WaitForEndOfFrame();
+                                Save("WuCharge"+i);
+                            }
+                        }
+                    } else JumpToStory(instance,pair[1]);
+                    Check(instance.Run.Wujiang,"Chapter "+pair[0]);
+                    yield return new WaitForEndOfFrame();
+                    Save("Wu"+pair[0]);
+                    var f=instance.Game;
+                    if(f==null || f.State!=Phase.Command) continue;
+                    Check(instance.Field.ChapterRanksVisible(),"Han troops "+pair[0]);
+                    foreach(int height in FormationHeights) {
+                        instance.Field.Resize(height);
+                        instance.Advance(.02f);
+                        CheckFormationSize(instance,pair[0]+" "+height);
+                        foreach(var a in f.Enemies) foreach(var b in f.Enemies)
+                            if(a.Alive && b.Alive && a!=b)
+                                Check(!instance.EnemyHitArea(a).Overlaps(instance.EnemyHitArea(b)),"Target overlap "+pair[0]);
+                    }
+                }
+                Debug.Log("PASS Wujiang campaign, enemy ranks, six field heights and last charge");
+                Application.Quit();
+                yield break;
+            }
             int armies=System.Array.IndexOf(args,"-checkChapterFights");
             if(armies>=0 && armies+1<args.Length) {
                 instance.PreviewClock=true;
@@ -1888,6 +2108,124 @@ namespace Shachang
                 }
                 Debug.Log($"PASS {count} chapter fights");
                 Application.Quit();
+                yield break;
+            }
+            int choices=System.Array.IndexOf(args,"-checkRouteChoices");
+            if(choices>=0 && choices+1<args.Length) {
+                bool web=Application.platform==RuntimePlatform.WebGLPlayer;
+                string win=web ? args[choices+1] : File.ReadAllText(args[choices+1]).Trim();
+                instance.PreviewClock=true;
+                int decisions=0, acts=0;
+                string firstFork=null;
+                for(int i=win.IndexOf('R');i>=0;i=win.IndexOf('R',i+1)) {
+                    string before=win.Substring(0,i);
+                    Check(RunAction.TryRead(before,out _,out _,out _,out _,out var state) && state.OnMap,"Route checkpoint");
+                    int row=state.Row+1;
+                    if(row!=1 && (state.Act>1 || row<5 || row==8 || row>11)) continue;
+                    JumpToStory(instance,before);
+                    var r=instance.Run;
+                    string hint=instance.DecisionHint();
+                    if(row!=1 && hint==null) continue;
+                    if(row==1) acts++;
+                    else {
+                        decisions|=row<8?1:2;
+                        if(firstFork==null) firstFork=before;
+                    }
+                    yield return new WaitForEndOfFrame();
+                    Debug.Log($"RouteChoices {r.ActName} step {row} {r.Map.Entrance(0)} {r.Map.Entrance(1)} {r.Map.Entrance(2)} {hint}");
+                    if(!web) Save($"RouteChoices-{r.Act}-{row}");
+                    instance.Overview=true;
+                    yield return new WaitForEndOfFrame();
+                    if(!web && row==1) Save($"RouteChoices-Overview-{r.Act}");
+                    instance.Overview=false;
+                    Check(r.ReplayCode==before,"Preview never rolls the route");
+                }
+                Check(acts==3 && decisions==3,"Three acts and both decision bands");
+                JumpToStory(instance,win);
+                Check(instance.Run.Complete,"Complete SC70 replay");
+                JumpToStory(instance,firstFork);
+                yield return new WaitForEndOfFrame();
+                Debug.Log("PASS SC70 RouteChoices: three acts, two decisions and complete replay");
+                if(!web) Application.Quit();
+                yield break;
+            }
+            int review=System.Array.IndexOf(args,"-checkBattleReview");
+            if(review>=0) {
+                instance.PreviewClock=true;
+                bool web=Application.platform==RuntimePlatform.WebGLPlayer;
+                string win=args[review+1];
+                string opening=win.Substring(0,win.LastIndexOf('R')+3);
+                Check(RunAction.TryRead(opening+"P2XP03",out _,out _,out _,out _,out var losing),"Review fixture");
+                for(int i=0;i<30 && losing.Fight.State==Phase.Command;i++) losing.Fight.EndRound();
+                string original=losing.ReplayCode;
+                Check(losing.Fight.State==Phase.Overrun,"Lose battle");
+                JumpToStory(instance,original);
+                yield return new WaitForEndOfFrame();
+                if(!web) Save("BattleReview-Local");
+                string token=BattleReview.Pack(original);
+                Check(instance.LoadCode(token) && instance.Game.State==Phase.Overrun,"Friend report");
+                Check(!instance.LoadCode(token+"!") && instance.Run.ReplayCode==original,"Invalid code ignored");
+                yield return new WaitForEndOfFrame();
+                if(!web) Save("BattleReview-Friend");
+                instance.OpenRunDeck();
+                Check(instance.VisiblePile.Count==instance.Run.Deck.Count,"Defeat deck");
+                yield return new WaitForEndOfFrame();
+                if(!web) Save("BattleReview-Deck");
+                instance.CloseDialog();
+                Check(instance.BeginReview(true) && instance.Run.ReplayCode==opening,"Only final fight");
+                var hand=string.Join(",",instance.Game.Hand);
+                yield return new WaitForEndOfFrame();
+                if(!web) Save("BattleReview-Watch");
+                for(int i=0;i<2000 && instance.Replaying;i++) instance.Advance(.25f);
+                Check(!instance.Replaying && instance.Run.ReplayCode==original &&
+                    instance.Game.State==Phase.Overrun && instance.Game.FatalSource==losing.Fight.FatalSource &&
+                    instance.Game.FatalDamage==40 && instance.Game.FatalLoss==30,"Review final blow");
+                yield return new WaitForEndOfFrame();
+                if(!web) Save("BattleReview-End");
+                Check(instance.BeginReview(false) && !instance.Replaying && instance.Run.ReplayCode==opening &&
+                    string.Join(",",instance.Game.Hand)==hand,"Retry from same hand");
+                yield return new WaitForEndOfFrame();
+                if(!web) Save("BattleReview-Retry");
+                instance.PreviewPracticeWin(opening,win);
+                yield return new WaitForEndOfFrame();
+                if(!web) Save("BattleReview-Win");
+                instance.BackToReport();
+                Check(instance.Game.State==Phase.Overrun && instance.Run.ReplayCode==original,"Preserved defeat");
+                Debug.Log($"PASS BattleReview act={instance.Run.Act} step={instance.Run.Step} token={token} lethal={instance.Game.FatalLoss} total={instance.Game.LifeLost}");
+                if(!web) Application.Quit();
+                yield break;
+            }
+            int tiers=System.Array.IndexOf(args,"-checkChapterTiers");
+            if(tiers>=0 && tiers+1<args.Length) {
+                instance.PreviewClock=true;
+                bool web=Application.platform==RuntimePlatform.WebGLPlayer;
+                var lines=web ? args[tiers+1].Split(',') : File.ReadAllLines(args[tiers+1]);
+                int count=0;
+                foreach(string line in lines) {
+                    if(string.IsNullOrWhiteSpace(line)) continue;
+                    var pair=line.Split(' ');
+                    var parts=pair[0].Split('-');
+                    bool map=parts[0]=="map";
+                    string code=pair[1];
+                    JumpToStory(instance,map ? code.Substring(0,code.Length-3) : code);
+                    var run=instance.Run;
+                    if(map) {
+                        int col=code[code.Length-2]-'0';
+                        Check(run.OnMap && run.CanEnter(col) &&
+                            run.PursuitAt(run.Row+1,col).ToString()==parts[1],pair[0]);
+                    } else {
+                        var fight=run.Fight;
+                        Check(run.Act==int.Parse(parts[0]) && fight.Special.ToString()==parts[1] &&
+                            run.CurrentSkirmishTier.ToString()==parts[2],pair[0]);
+                        if(fight.ZhaoScouts) Check(fight.ScoutTeams==int.Parse(parts[3]),pair[0]);
+                    }
+                    yield return new WaitForEndOfFrame();
+                    Debug.Log($"ChapterTiers {pair[0]} step={run.Row} {run.Fight?.EncounterHint} {run.Fight?.Center.Intent}");
+                    if(!web) Save("ChapterTiers-"+pair[0]);
+                    count++;
+                }
+                Debug.Log($"PASS SC69 chapter tiers, {count} replays");
+                if(!web) Application.Quit();
                 yield break;
             }
             int scouts=System.Array.IndexOf(args,"-checkScoutLeak");
@@ -3461,8 +3799,13 @@ namespace Shachang
                 "Round logic must not reveal rider damage early");
             view.Advance(.3f);
             float mountedHome=view.RiderBarPosition(0).y;
+            float squadHome=view.Field.SquadPosition(0).y;
             view.Advance(.40f);
-            Check(view.RiderBarPosition(0).y<mountedHome-40,"Rider bar follows opening strike");
+            // Short screens put the squad nearer its target. The bar must travel
+            // exactly as far as the squad regardless of the starting gap.
+            float advance=squadHome-view.Field.SquadPosition(0).y;
+            Check(advance>0 && view.Field.SquadTravel(0)>.8f &&
+                Mathf.Abs(mountedHome-view.RiderBarPosition(0).y-advance)<.01f,"Rider bar follows opening strike");
             Check(view.EnemyHit(Slot.Center).Waiting && !view.Field.ShowingDefeat(Slot.Center),"Before rider contact");
             yield return new WaitForEndOfFrame();
             Save("MountedBefore");
@@ -4845,6 +5188,108 @@ namespace Shachang
             Debug.Log("PASS bottom entry, overlapping summons, full formation, seated axe, guard and rider contact");
         }
 
+        static readonly int[] FormationHeights={554,640,715,840,920,1000};
+
+        static void CheckFormationSize(Jieting view,string note)
+        {
+            var field=view.Field;
+            Check(field.FormationMatchesTiers && field.CommandersLargest,"Commander hierarchy "+note);
+            Check(field.RidersFitFormation,"Squad bounds "+note);
+            for(int i=0;i<field.Squads.Count;i++) {
+                var feet=field.SquadFeet(i);
+                var bar=view.RiderBarPosition(i);
+                float top=bar.y-field.RiderLabelHeight;
+                Check(Mathf.Abs(bar.x-feet.x)<.01f && bar.y+(field.CompactRiderPlate?8:12)<
+                    feet.y-field.SquadHeight(field.Squads[i].Elite),"Centered overhead HP "+note);
+                Check(top>field.EnemyFeet(Slot.Center).y && feet.y-field.SquadHeight(field.Squads[i].Elite)>
+                    field.EnemyFeet(Slot.Center).y,"Squad and plate clear enemies "+note);
+                if(Mathf.Abs(feet.x-360)<100) Check(feet.y<field.PlayerTop,"Squad clears hero "+note);
+            }
+        }
+
+        IEnumerator CheckCommanderScale(Jieting view)
+        {
+            view.PreviewClock=true;
+            var field=view.Field;
+            foreach(var job in new[]{StarterSet.Cavalry,StarterSet.Infantry,StarterSet.Archer,StarterSet.Shield}) {
+                view.StartCampaign(2,starters:job);
+                view.EnterRoom(0);
+                Check(view.Game!=null,"Opening fight "+job);
+                var riders=view.Game.Riders;
+                foreach(int height in FormationHeights) {
+                    field.Resize(height);
+                    string note=job+" at "+height;
+                    float baseline=field.CommanderHeight;
+                    for(int count=0;count<=Battle.FormationSize;count++) {
+                        if(count>0) riders.Add(new Rider { Shield=job==StarterSet.Shield, Elite=count==2 && job!=StarterSet.Shield });
+                        view.Advance(.01f);
+                        Check(field.CommanderHeight==baseline,"Fixed scale "+note);
+                        CheckFormationSize(view,note+" squads="+count);
+                    }
+                    field.HitSquads.AddRange(riders);
+                    riders.Clear();
+                    // Tick the formation alone so the HUD cannot retire the hit snapshot first.
+                    field.Step(.01f);
+                    Check(field.Squads.Count==Battle.FormationSize,"Retain pre-hit line "+note);
+                    CheckFormationSize(view,note+" hit");
+                    field.HitSquads.Clear();
+                    view.Advance(.01f);
+                    CheckFormationSize(view,note+" cleared");
+                }
+                field.Resize(view.Arena.height);
+            }
+            view.StartBattle(1824,CaptureRules);
+            var game=view.Game;
+            view.Issue(game.Hand.IndexOf(Card.Cavalry));
+            Check(game.Riders.Count==1,"Summon before sortie");
+            view.Advance(.65f);
+            int hp=game.Center.Health;
+            view.Issue(game.Hand.IndexOf(Card.Strike));
+            view.Target(game.Center);
+            for(int i=0;i<50;i++) {
+                view.Advance(1f/24);
+                Check(field.FormationMatchesTiers && field.CommandersLargest,"Sortie frame "+i);
+            }
+            Check(!field.Moving && game.Center.Health<hp,"Hit and return with cavalry");
+            CheckFormationSize(view,"returned");
+            JumpToStory(view,"SC63-22-Q1XH2XC0XR0XP4XP10P0XE0XP00C0XR0X");
+            game=view.Game;
+            Check(game.Special==Encounter.Tigers,"Reach enemy Tiger Cavalry");
+            for(int i=0;i<Battle.FormationSize;i++) game.Riders.Add(new Rider());
+            foreach(int height in FormationHeights) {
+                field.Resize(height);
+                game.Riders[0].Elite=false;
+                field.Step(.01f);
+                CheckFormationSize(view,"ordinary "+height);
+                // The enemy wings and the promoted squad are both Tiger Cavalry.
+                Check(Mathf.Abs(field.EnemyHeight(Slot.Center)-field.SoldierHeight(false))<.01f &&
+                    Mathf.Abs(field.EnemyHeight(Slot.Left)-field.SoldierHeight(true))<.01f,"Matched opposing ranks "+height);
+                game.Riders[0].Elite=true;
+                field.Step(.01f);
+                CheckFormationSize(view,"promoted "+height);
+            }
+            field.Resize(view.Arena.height);
+            if(Application.platform!=RuntimePlatform.WebGLPlayer) {
+                yield return new WaitForEndOfFrame();
+                Save("MatchedTigers");
+            }
+            JumpToStory(view,YianRun()+"H2XC0XR0X");
+            Check(view.Game.LiMu && view.Game.AllyPresent && view.Game.Riders.Count==2,"Yian deployment");
+            view.Advance(.01f);
+            CheckFormationSize(view,"Yian");
+            Check(Mathf.Abs(field.AllyFeet(BattleAlly.Huan).y-field.PlayerFeet.y)<.01f,
+                "Huan stands beside the player");
+            yield return new WaitForEndOfFrame();
+#if SHACHANG_WECHAT && !UNITY_EDITOR
+            while(PixelSheets.WaitingForFrame) {
+                Check(!PixelSheets.Failed,"Yian atlases");
+                yield return new WaitForEndOfFrame();
+            }
+#endif
+            Debug.Log("PASS equal tiers 100/80/70/65, four professions, six heights, 0-3 squads, impact, removal, sortie, promotion and Yian deployment");
+            if(Application.platform!=RuntimePlatform.WebGLPlayer) Save("CommanderYian");
+        }
+
         IEnumerator CheckSquads(Jieting view)
         {
             view.PreviewClock=true;
@@ -4854,14 +5299,12 @@ namespace Shachang
             for(int i=0;i<Battle.FormationSize;i++) riders.Add(new Rider());
             foreach(bool elite in new[]{false,true}) {
                 foreach(var rider in riders) { rider.Elite=elite; rider.Life=elite?3:1; }
-                foreach(int height in new[]{554,640,715,840,920,1000}) {
+                foreach(int height in FormationHeights) {
                     field.Resize(height);
                     view.Advance(.01f);
                     Check(field.VisibleAllies==Battlefield.SquadSize*3+1 && field.RidersFitFormation,
                         "Three readable cavalry squads at height "+height);
-                    float top=view.RiderBarPosition(0).y-(field.CompactRiderPlate?6:29);
-                    Check(top>field.EnemyFeet(Slot.Center).y && field.SquadFeet(0).y<field.PlayerFeet.y+
-                        TroopMesh.Rider(0).Top*field.HeroScale,"Cavalry clears both armies at height "+height);
+                    CheckFormationSize(view,"cavalry "+height);
                 }
             }
             riders[1].Elite=riders[2].Elite=false;
@@ -4889,7 +5332,7 @@ namespace Shachang
                 Check(rear>center && field.VisibleAllies==count*Battlefield.SquadSize+1,"Resting formation");
                 Check(field.RidersFitFormation,"Resting riders fit below the plate at readable size");
                 if(count>0) {
-                    float plateTop=view.RiderBarPosition(0).y-(field.CompactRiderPlate?6:29);
+                    float plateTop=view.RiderBarPosition(0).y-field.RiderLabelHeight;
                     Check(plateTop>field.EnemyFeet(Slot.Center).y,"Squad plate clears enemy feet");
                 }
                 yield return new WaitForEndOfFrame();
@@ -4985,6 +5428,20 @@ namespace Shachang
 
     public sealed partial class Jieting
     {
+        internal void PreviewPracticeWin(string opening,string win)
+        {
+            PreviewCapture.Check(PreviewClock && InReview && playbackRun && !watchingReview && currentRun==null,"Sandbox");
+            RunAction.TryRead(opening,out _,out var before);
+            PreviewCapture.Check(RunAction.TryRead(win,out _,out var actions),"Practice solution");
+            for(int i=before.Length;i<actions.Length;i++) {
+                var a=actions[i];
+                if(a.Kind=='P') PlayCard(a.Index,a.Pick<0?null:game.Enemies[a.Pick]);
+                else if(a.Kind=='E') EndTurn();
+                for(int t=0;t<500 && (Busy || CardsInFlight);t++) Advance(.25f);
+            }
+            PreviewCapture.Check(game.State==Phase.Held && campaign.ReplayCode==win && playbackRun && InReview,"Practice win");
+        }
+
         internal void PreviewAllProfessions()
         {
             if(PreviewClock) journal=new Journal{professionProgress=new[]{UnlockActs,UnlockActs,UnlockActs}};
@@ -4996,14 +5453,23 @@ namespace Shachang
             var row=new LocalRun { seed=7, act=3, won=true, clearedActs=3, replayCode=recall };
             old.runs.Add(row);
             var recalled=JsonUtility.FromJson<Journal>(JsonUtility.ToJson(old));
-            recalled.RestoreNorthernVictory();
+            recalled.RestoreBossRewards();
             PreviewCapture.Check(!recalled.northernVictory,"Recall cannot unlock the memorial");
             row.replayCode=victory;
-            old.RestoreNorthernVictory();
+            old.RestoreBossRewards();
             old.runs.Clear();
             var restored=JsonUtility.FromJson<Journal>(JsonUtility.ToJson(old));
-            restored.RestoreNorthernVictory();
+            restored.RestoreBossRewards();
             PreviewCapture.Check(restored.northernVictory,"Victory survives journal rollover");
+            var prior=new Journal{checkedNorthernRecords=true};
+            prior.runs.Add(new LocalRun{seed=83,archer=true,clearedActs=1,
+                replayCode=Resources.Load<TextAsset>("Jieting/StoryMountedArchery").text.Trim()});
+            prior.runs.Add(new LocalRun{seed=9,clearedActs=1,replayCode="SC74-9-W63Q1X"});
+            prior.RestoreBossRewards();
+            prior.runs.Clear();
+            var migrated=JsonUtility.FromJson<Journal>(JsonUtility.ToJson(prior));
+            PreviewCapture.Check(migrated.checkedTianRecords && migrated.tianUnlocks==Campaign.TianBit(Card.MountedArchery),
+                "Only verified boss victories survive migration and rollover");
             Debug.Log("PASS memorial journal, recall, old victory and permanent unlock");
         }
 

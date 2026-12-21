@@ -25,6 +25,9 @@ namespace Shachang
         {
             ShowingActIntro=false;
             pressed=default;
+            if(campaign.Yiling && !Replaying && !PreviewClock) yilingIntro=true;
+            if(campaign.Yongwang && !Replaying && !PreviewClock) ferryBeat=1;
+            if(campaign.Wujiang && !Replaying && !PreviewClock) riverBeat=1;
             FocusRoute();
         }
 
@@ -95,7 +98,7 @@ namespace Shachang
             float top=TitleCuts[index], bottom=TitleCuts[index+1];
             float width=Mathf.Lerp(728,656,ActEase(0,.36f));
             float h=width*(bottom-top)/1254;
-            if(campaign.Bitiguan || campaign.Tongguan || campaign.Tumu || campaign.Yian || campaign.Mobei) Text(0,y-126,Width,170,campaign.ActName,99,Gold,true,true);
+            if(campaign.Yiling || campaign.Yongwang || campaign.Wujiang || campaign.Bitiguan || campaign.Tongguan || campaign.Tumu || campaign.Yian || campaign.Mobei) Text(0,y-126,Width,170,campaign.ActName,99,Gold,true,true);
             else GUI.DrawTextureWithTexCoords(new Rect((Width-width)/2,y-33-h/2,width,h),actTitles,
                 new Rect(0,1-bottom/1254,1,(bottom-top)/1254));
             GUI.color=Color.white;
@@ -107,7 +110,7 @@ namespace Shachang
                 Diamond(360+gap*side,y+78,11,gold);
                 Box(side<0?130:372+gap,y+77,218-gap,2,gold);
             }
-            Text(0,y+43,Width,70,campaign.Bitiguan?"公元 1593 年":campaign.Tongguan?"公元 756 年":campaign.Tumu?"公元 1449 年":campaign.Mobei?"公元前 119 年":campaign.Yian?"公元前 233 年":ActDates[index],34,paper,true,true);
+            Text(0,y+43,Width,70,campaign.Yiling?"公元 222 年":campaign.Yongwang?"公元 757 年":campaign.Wujiang?"公元前 202 年":campaign.Bitiguan?"公元 1593 年":campaign.Tongguan?"公元 756 年":campaign.Tumu?"公元 1449 年":campaign.Mobei?"公元前 119 年":campaign.Yian?"公元前 233 年":ActDates[index],34,paper,true,true);
         }
     }
 }

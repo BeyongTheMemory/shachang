@@ -21,7 +21,7 @@ namespace Shachang
         {
             // Direct story launches and capture runs already have a destination.
             foreach(string arg in System.Environment.GetCommandLineArgs())
-                if(arg=="-bitiguan" || arg=="-yian" || arg=="-jietingPreview" || arg=="-xiangfan" || arg=="-flood" ||
+                if(arg=="-finalBoss" || arg=="-bitiguan" || arg=="-yian" || arg=="-jietingPreview" || arg=="-xiangfan" || arg=="-flood" ||
                    arg=="-paperStrategy" || arg=="-stronghold" || arg=="-history" || arg=="-pixelFort" || arg=="-chibiFort")
                     return;
             if(journal.introduced || journal.runs.Count>0) { OpenMenu(); return; }

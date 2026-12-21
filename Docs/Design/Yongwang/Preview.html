@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>永王东征 · 故人入我梦 | 无限沙场</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 25% 10%,#263356,#0b1326 78%);min-height:100vh;color:#fff3d3;font:15px/1.6 system-ui,"PingFang SC",sans-serif}
+main{margin:auto;max-width:920px;display:grid;grid-template-columns: minmax(335px,396px) 1fr;align-items:center;gap:56px;padding:24px}button{font:inherit;cursor:pointer;color:inherit;border:1px solid #627b9c;background:#213858;padding:8px 10px;border-radius:5px;line-height:1.45}button:hover:enabled,button:focus-visible{filter:brightness(1.24);outline:2px solid #f3ca80;outline-offset:1px}button:disabled{opacity:.52;cursor:default}
+h1,h2,p{margin:0}h1,h2,.poem,.title{font-family:"Songti SC",STSong,serif;letter-spacing:.08em}h1{font-size:36px}h2{font-size:6.7cqw}header,.row{display:flex;align-items:center;justify-content:space-between;gap:6px}header{font-size:3.4cqw;letter-spacing:.06em;height:11cqw;padding:0 4cqw;border-bottom:1px solid #ad8959;color:#f0ce94}
+section{container-type:inline-size;background:#101d35;box-shadow:0 0 0 2px #bd955c,0 0 0 5px #0b1326,0 16px 60px #04081980;width:100%;overflow:hidden}
+#screen{min-height:188cqw;font-size:4cqw;display:flex;flex-direction:column}
+.art{background:url(FourScenes.png) 0 0/200% 200%;height:100cqw;position:relative;image-rendering:pixelated}.tile1{background-position:100% 0}.tile2{background-position:0 100%}.tile3{background-position:100% 100%}
+.art:after{content:"";position:absolute;inset:76% 0 0;background:linear-gradient(transparent,#101d35)}.copy{padding:0 5.5cqw 5cqw;flex:1;display:flex;gap:2.3cqw;flex-direction:column;position:relative;margin-top:-3cqw}
+.gold,.poem,.title{color:#ffda90}.poem{font-size:4.4cqw;letter-spacing:.03em}.copy p{white-space:pre-line;line-height:1.7}.space{flex:1}.primary{background:linear-gradient(#ffe6a9,#dca556);color:#352312;font-weight:bold;border:1px solid #fff0bb}
+.copy button{width:100%;padding:2.5cqw}.copy button span{display:block;font-size:3.4cqw;font-weight:normal}.small,small{font-size:3.35cqw;color:#b5c9de}
+aside{color:#c5d3e7}aside p{margin:10px 0 20px}nav{display:grid;grid-template-columns:1fr 1fr;gap:9px}nav button{text-align:left;font-size:14px}nav button.active{border-color:#ffd48a;color:#ffdc9b;background:#353952}aside hr{border:0;border-top:1px solid #374b66;margin:21px 0}aside .row button{flex:1}aside a{color:#ffdfab}aside label{display:block;margin:10px 0}input{accent-color:#e6ae5e}aside footer{font-size:13px;color:#a4b6d1}
+.combatHead{background:#151f31;border-bottom:1px solid #52617a;font-size:4.2cqw;height:9.5cqw;padding:0 1.2cqw;color:#ffda87}
+.combatHead button{background:#253249;color:#ffe6ac;border:1px solid #eec578;font-size:3.8cqw;width:15.4cqw;height:7.6cqw;padding:0;border-radius:1px;font-weight:bold}
+.deck{position:relative}.deck canvas{display:block;width:100%;image-rendering:pixelated}
+.unit{position:absolute;border:0;padding:0;background:transparent}
+.unit:focus-visible{outline:2px solid gold}
+#screen.fight{min-height:0}.cav .print{background-position:100% 0}
+.bar i{background:#3dd1a2!important}.poseTools{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.poseTools button{flex:1}.poseTools select{color:#fff0cc;background:#1b2d48;border:1px solid #607c9e;padding:6px}
+.poseTools[hidden]{display:none}.poseTools button.active{color:#ffda95;border-color:#ffda95}
+#screen.still .hand button,#screen.still header button,#screen.still .dock button{pointer-events:none}
+.stats{display:flex;align-items:center;background:#18253b;border-block:1px solid #46546c;height:18.3cqw;gap:2.5cqw;font-size:3.65cqw;padding:0 2cqw}
+.name{width:23cqw;text-align:center;font-weight:bold;line-height:1.3}
+.bar{width:34cqw;background:#091422;border:.5cqw solid #d7ae68;height:3.8cqw;padding:.35cqw}.bar i{display:block;height:100%;background:linear-gradient(#efffff,#76b6d2)}
+.ico,.grain{background:url(../../../Assets/Resources/Jieting/Pixel/Marks.png) 0 100%/400% 400%;width:6cqw;height:6cqw;display:inline-block;image-rendering:pixelated;vertical-align:middle}
+.grain{background-image:url(../../../Assets/Resources/Jieting/Pixel/Items.png);background-position:100% 100%;width:5cqw;height:5cqw}
+.grain.spent{filter:grayscale(1);opacity:.32}
+.tabs{display:flex;border-block:1px solid #53617d;background:#142036;height:10cqw}
+.tabs button{border:0;border-radius:0;background:transparent;color:#bccadd;font-size:4cqw;font-weight:bold;padding:0;flex:1}
+.tabs .on{color:#ffda90;text-decoration:underline;text-underline-offset:2cqw}
+.foot .pile{background:#182538;border:1px solid #50617a;padding:.6cqw;width:14cqw;height:9.4cqw;border-radius:1px}
+.drawIcon{background-position:66.667% 66.667%}.discardIcon{background-position:100% 66.667%}
+.tipPanel{position:absolute;inset:0;background:#071023d6;display:flex;align-items:center;justify-content:center;z-index:3}
+.tipPanel article{background:#142138;border:2px solid #cda66b;width:92%;padding:3.6cqw;color:#f8e9cd;box-shadow:0 1cqw 3cqw #020815;font-size:3.85cqw}
+.tipPanel h2{font-size:5.1cqw;color:#ffda90;margin-bottom:3cqw}
+.tipPanel h3{font-size:4.3cqw;color:#ffda90;margin:0 0 1cqw}
+.tipPanel .piece{padding:2.5cqw 3cqw;border-bottom:1px solid #405675}
+.tipPanel .goal{background:#203247;border-left:1cqw solid #ffda90}
+.tipPanel button{margin-top:3.6cqw}
+#screen{position:relative}.empty{color:#b5c7d9;font-size:3.6cqw}
+.brief{border-left:.8cqw solid #ffd584;background:#203247;padding:2cqw 3cqw;font-size:3.6cqw}
+.avatar,.print{display:block;background:url(../../../Assets/Resources/Jieting/Pixel/ChibiCards.png) 0 0/300% 200%;image-rendering:pixelated}
+.avatar{width:16cqw;height:16cqw;background-position:100% 100%}
+.dock{margin-top:auto;padding:0 1cqw;background:#0c1528}
+.hand{height:38cqw;display:flex;justify-content:center;gap:.55cqw;align-items:center}
+.hand button{width:19cqw;height:34cqw;position:relative;display:block;padding:0;color:#382315;background:#ffedc6;border:.55cqw solid #ca9952;border-radius:1px;font-size:3.05cqw;font-weight:bold;line-height:1.26;overflow:hidden}
+.print{height:16.4cqw}.def .print{background-position:50% 0}
+.hand b{display:block;background:#5b371e;color:#ffedc6;font-size:3.7cqw;margin-bottom:.6cqw}
+.cost{position:absolute;top:0;left:0;color:#fff2bf;border:1px solid #e6b76e;background:#101b31;font-size:3.3cqw;width:5cqw}
+.hand .order{background:#e3fcf6;border-color:#76dfca;color:#113e44}
+.order .print{background:url(FourScenes.png) 0 100%/200% 200%}
+.order b{background:#166361;color:#fff3ba;font-size:3.45cqw}
+.hand button{min-width:0}
+.foot{border-top:1px solid #496182;height:13cqw;display:flex;align-items:center;justify-content:space-between;padding:0 1cqw;font-size:3.55cqw}
+.end{background:#bc4025;border:2px solid #ec9760;color:#fff4d1;padding:2cqw 4cqw;font-weight:bold;border-radius:2px}
+.chip{background:#172741;padding:1cqw 2cqw;border-left:2px solid #d3aa64}
+.red{color:#ffb699}.card{flex:1;background:#f7dc99;color:#422813;border:2px solid #c2863c;box-shadow:inset 0 0 0 2px #ffedbc;padding:1cqw;text-align:center;font-weight:bold;font-size:3.6cqw}.face{width:19cqw;height:19cqw;margin:1cqw auto;background-size:400% 300%;background-position:33.333% 50%;image-rendering:pixelated}.f0{background-image:url(../../../Assets/Resources/Jieting/Pixel/SwordCards3.png)}.f1{background-image:url(../../../Assets/Resources/Jieting/Pixel/SwordCards2.png)}.card em{font-style:normal;font-weight:500;font-size:3.1cqw;display:block}
+@media(max-width:730px){main{display:flex;flex-direction:column;padding:10px;gap:24px;max-width:420px}aside{padding:6px}aside h1{font-size:28px}}
+</style>
+<main><section><div id="screen"></div></section>
+<aside><div class="gold">无限沙场　/　唐　/　战役推演</div>
+<h1>永王东征</h1><p>小将军，最后一船就要离岸了。<br>太白还在岸上，你回头吗？</p>
+<nav></nav>
+<div class="poseTools" hidden>
+<button onclick="poseView(0)">待机</button><button onclick="poseView(1)">出剑</button><button onclick="poseView(2)">归位</button>
+<select id="height" aria-label="战场高度" onchange="draw()"><option value="640">短屏 640</option><option value="554">紧凑 554</option><option>715</option><option>840</option><option>920</option><option>1000</option></select></div>
+<hr>
+<div class="row"><button onclick="back()" id="back">退一步</button><button onclick="go(2)">重开战斗</button></div>
+<p id="help"></p>
+<div class="gold">结算预演 · 本局已拥有</div>
+<label><input type="checkbox" onchange="draw()">十步杀一人　<input type="checkbox" onchange="draw()">千里不留行</label>
+<footer>固定手牌样例，跳转载入示例进度。退一步仅供评审。仅模拟基础骑兵和距离 1，省略沿途行军、其他兵种、宝物与随机抽牌。战场兵将借用项目素材。<br><a href="Review.html">查看图文提案</a>　·　概念预览 v6.0</footer></aside></main>
+<script src="Ferry.js"></script><script src="Field.js"></script>
+<script>
+const $=q=>document.querySelector(q),steps=['秦州入梦','江口相遇','月夜守渡','李白出剑','最后一船','江上孤影','重开金樽','接应失利'];
+let s,historyList=[],tab=0,still=-1,flash=null,timer;
+function showPanel(kind){
+ const titles=['军略 · 战斗要点','重开战斗','抽牌堆','弃牌堆'];
+ const canLeave=s.turn<=6;
+ const win='击退永王，接回李白。'+(canLeave?'第六轮也可打出「鸣金收兵」，护送百姓撤离并过关。':'最后一船已离岸，无法撤离。');
+ const body=[
+  '<div class="piece goal"><h3>胜利条件</h3>'+win+'</div>'+
+  '<div class="piece"><h3>已渡 '+s.boats+' / 3 船</h3>'+
+  (s.turn<=2?'首船离岸时，李白依次出剑，每击 80，击退便追斩。':'第一船离岸时，李白已出剑 '+s.slashes.length+' 次。')+
+  (s.fireWard?'杜甫会挡下一次火攻。':'杜甫已挡下火攻。')+(canLeave?'第六轮李白掩护全军。':'')+'</div>'+
+  '<div class="piece"><h3>友军与召唤</h3>李白在你左侧，锁定左翼。中、右可召唤两队，满编替换最早一队。杜甫仅在梦中示警。</div>'+
+  '<div class="piece"><h3>战果</h3>击退永王　'+choiceText(true)+(canLeave?'<br>鸣金收兵　'+choiceText(false)+'<br>结束回合会继续战斗，军令仅第六轮有效。':'')+'</div>',
+  '重新开始本场推演？'+btn('重新开始','go(2)','primary'),
+  '固定起手为三张出击、一张防御、一张骑兵队。第六轮先发军令，再发四张普通牌。',
+  ['出击','防御','骑兵队'].map((n,i)=>n+' × '+s.discarded.filter(c=>c===['hit','guard','rider'][i]).length).join('　')
+ ];
+ $('#screen').insertAdjacentHTML('beforeend','<div class="tipPanel" role="dialog" aria-modal="true" aria-label="'+titles[kind]+'"><article><h2>'+titles[kind]+'</h2>'+body[kind]+'<div class="row">'+btn('返回战场','closePanel()','primary')+'</div></article></div>');
+ $('#screen').lastElementChild.querySelector('.row button').style.width='100%';
+ [...$('#screen').children].slice(0,-1).forEach(el=>el.inert=true)
+}
+function closePanel(){
+ $('.tipPanel')?.remove();
+ for(const child of $('#screen').children)child.inert=false
+}
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&$('.tipPanel'))closePanel()});
+function setTab(i){tab=i;draw()}
+
+function choiceText(saved){
+ const has=Array.from(document.querySelectorAll('input')).map((v,i)=>v.checked?poems[i]:null);
+ const result=reward(saved?'saved':'leave',has);
+ if(result.every(r=>poems.includes(r)))return saved?'「十步杀一人」「千里不留行」':'「千里不留行」';
+ if(result.length===2&&result[0]===result[1])return '军功＋120';
+ return result.join('、')
+}
+const btn=(text,code,cls='',disable=false)=>'<button class="'+cls+'" onclick="'+code+'" '+(disable?'disabled':'')+'>'+text+'</button>';
+const header=(title,right)=>'<header><b>'+title+'</b><span>'+right+'</span></header>';
+function save(){if(s)historyList.push({s:structuredClone(s),still})}
+function clearEffect(){clearTimeout(timer);flash=null}
+function back(){clearEffect();tab=0;if(historyList.length){({s,still}=historyList.pop());draw()}}
+function play(a,i){
+ if(still>=0||flash)return;
+ if(a==='end')tab=0;
+ save();const before=structuredClone(s);act(s,a,i);
+ if(a==='end'&&before.turn===2&&s.slashes.length){
+   flash=before;flash.squads=structuredClone(s.squads);flash.hp=s.hp;
+   timer=setTimeout(()=>{flash=null;draw()},1100)
+ }
+ draw()
+}
+function poseView(n){still=n;s=formation(n);draw()}
+function go(i){clearEffect();tab=0;save();still=-1;if(i===3)return poseView(1);s=preset(i);draw()}
+function story(tile,title,who,verse,lines,buttons,extra=''){
+ return '<div class="art tile'+tile+'"></div><div class="copy"><div class="row"><h2>'+title+'</h2><small>'+who+'</small></div><div class="poem">'+verse+'</div><p>'+lines+'</p>'+extra+'<div class="space"></div>'+buttons+'</div>'
+}
+function combat(){
+ const lock=s.target===3&&s.enemies[1]>0;
+ const hand=s.hand.map(card=>{
+  if(card==='withdraw')return btn('<i class="print"></i><span class="cost">0</span><b>鸣金收兵</b>立即撤离<br>仅本轮', "play('withdraw')",'order');
+  if(card==='rider')return btn('<i class="print"></i><span class="cost">1</span><b>骑兵队</b>召唤 1 队<br>骑兵',"play('rider')",'cav',!s.food);
+  const def=card==='guard';
+  return btn('<i class="print"></i><span class="cost">1</span><b>'+(def?'防御':'出击')+'</b>'+(def?'获得 10 点<br>防御':'造成 20 点<br>伤害'),
+   def?"play('guard')":"play('hit')",def?'def':'atk',!s.food||(!def&&lock))
+ }).join('');
+ const tabs=['行动','锦囊','宝物'].map((n,i)=>btn(n,'setTab('+i+')',i===tab?'on':'')).join('');
+ const grains=[1,2,3].map(i=>'<i class="grain'+(i>s.food?' spent':'')+'"></i>').join('');
+ const discarded=s.discarded.length;
+ return '<header class="combatHead">'+btn('军略','showPanel(0)','guide')+'<b>永王东征 · 第 '+(flash||s).turn+' 轮</b>'+btn('重开','showPanel(1)')+'</header>'+
+ '<div class="deck"><canvas aria-label="李白与中军并排，左翼锁定"></canvas></div>'+
+ '<div class="stats"><i class="avatar"></i><div class="name">中军<br>'+s.hp+' / 100</div><div class="bar"><i style="width:'+s.hp+'%"></i></div>'+(s.guard?'<b><i class="ico"></i>'+s.guard+'</b>':'')+'</div>'+
+ '<div class="tabs">'+tabs+'</div><div class="dock"><div class="hand">'+(tab?'<span class="empty">'+(tab===1?'暂无锦囊':'暂无宝物')+'</span>':hand)+'</div><div class="foot"><b>'+grains+' 粮草 '+s.food+'/3</b>'+btn('<i class="ico drawIcon"></i> '+s.left+'','showPanel(2)','pile')+btn('<i class="ico discardIcon"></i> '+discarded,'showPanel(3)','pile')+btn('结束回合',"play('end')",'end')+'</div></div>'
+}
+function draw(){
+ let phase=flash?'fight':s.phase,saved=phase==='saved',lost=phase==='lost',idx=({dream:0,meet:1,fight:still>=0?3:s.turn===6?4:2,leave:5,saved:6,lost:7})[phase];
+ $('nav').innerHTML=steps.map((t,i)=>btn('0'+(i+1)+'　'+t,'go('+i+')',idx===i?'active':'')).join('');
+ $('#back').disabled=!historyList.length;
+ let out=header('唐 · 永王东征','至德二载　江口'),help='直接点画面下方的按钮推进剧情，或从上方任选一个节点。';
+ if(phase==='dream')out=header('无限沙场　 / 　唐','乾元二年　秦州')+story(0,'故人入我梦','杜甫','江南瘴疠地，逐客无消息。','「昨夜又梦见太白了。隔着江水，我喊了三声，他也没听见。」\n「小将军，替我去看看他，好么？」',btn('入梦　·　回到两年前','go(1)','primary'));
+ if(phase==='meet')out+=story(1,'先渡百姓','李白','「船上还能坐几人？」','船夫　只剩一个位子。\n李白　那便让这孩子先走。\n高适　你守江口，我接船。把太白也带回来。',btn('守住渡口','go(2)','primary'),'<div class="brief"><b class="gold">胜利条件</b><br>击退永王，接回李白。<br>第六轮也可打出「鸣金收兵」撤离过关。</div>');
+ if(phase==='fight'){
+  out=combat();
+  help=still>=0?'独立站位样图 · 李白锁左翼，中、右两队共 12 骑。待机预设 30 防御，抵消亲卫与弩手攻击。切换动作和屏高可核对头顶血条。点击「月夜守渡」开始实战推演。':s.turn===6?'点击第一张「鸣金收兵」即可收兵。照常出牌、结束回合就留下接李白。':'点选敌军，再打出手牌。点「军略」查看胜利条件。先把亲卫压到 80 血，试试第一船离岸时能连出几剑。'
+ }
+ if(phase==='leave'||saved||lost){
+  const owned=Array.from(document.querySelectorAll('input')).map((v,i)=>v.checked?poems[i]:null);
+  let cards=reward(phase,owned).map((v,i)=>{let t=saved?i:1;return '<div class="card">天阶 · '+poems[t]+'<div class="face f'+t+'"></div><em>'+(v===poems[t]?(t?'2 粮 · 全闪避':'2 粮 · 连斩'):'已持有 · '+v)+'</em></div>'}).join('');
+  out=header('永王东征　/　战果',lost?'战败':'战役告捷')+story(saved?3:lost?0:2,saved?'重开金樽':lost?(s.returning?'接应失利':'渡口失守'):'江上孤影',saved?'梦中改写 · 故人重聚':lost?'梦醒 · 秦州':'别后 · 音信断',saved?'何时石门路，重有金樽开。':lost?'落月满屋梁，犹疑照颜色。':'故人入我梦，明我长相忆。',saved?'门外有人喊了一声「子美！」\n杜甫摆出三只酒杯。这一次，有人接了过去。':lost?'江风吹灭了灯。杜甫醒来，屋里只有他一个人。\n已渡 '+s.boats+' 船　·　本局结束，无战役奖励。':'「人齐了，走吧！」\n你点了三遍，船上还是少了一个人。秦州的灯下，杜甫又等了一夜。',btn('重新推演','go(0)','primary'),'<div class="row">'+cards+'</div>')
+ }
+ const screen=$('#screen');
+ screen.className=(phase==='fight'?'fight':'')+(still>=0?' still':'');
+ screen.inert=still>=0||!!flash;
+ screen.innerHTML=out;$('#help').textContent=help;
+ $('.poseTools').hidden=still<0;
+ document.querySelectorAll('.poseTools button').forEach((b,i)=>b.classList.toggle('active',still===i));
+ if(phase==='fight'){
+   const H=still>=0?+$('#height').value:640;
+   const zones=paint($('.deck canvas'),H,flash||s,flash?1:still);
+   zones.forEach(({i,label,x,y,w,h})=>{
+     const unit=document.createElement('button');unit.className='unit';
+     unit.style.cssText='left:'+x/7.2+'%;top:'+100*y/H+'%;width:'+w/7.2+'%;height:'+100*h/H+'%';
+     unit.setAttribute('aria-label',label);unit.onclick=()=>play('aim',i);$('.deck').append(unit)
+   });
+ }
+}
+ready.then(()=>go(location.hash==="#formation"?3:0))
+</script></html>

@@ -2094,7 +2094,10 @@ static class BattleChecks
                     "Continue directly to Lu Meng on same node");
             }
             if(mask==3) {
+                string luMeng=run.ReplayCode;
                 while(run.Fight.State==Phase.Command) run.Fight.EndRound();
+                Check(BattleReview.TryRestart(run,out var second,out _) && second.ReplayCode==luMeng &&
+                    second.Fight.Boss.Name=="吕蒙","Replay starts after Xu Huang");
                 Check(run.Fight.State==Phase.Overrun && !run.Continue() && run.Deck.Count==10 &&
                     !run.EarnsFlood && RunAction.TryRead(run.ReplayCode,out _,out _),"No reward on second loss");
                 continue;
@@ -2271,14 +2274,15 @@ static class BattleChecks
             } else if(offer.Consumable.HasValue) Check(kits.Add(offer.Consumable.Value),"Distinct kits");
             else {
                 var card=offer.Tactic.Value;
-                Check(Battle.RankOf(card)!=CardRank.Tian,"No campaign-only cards in shops");
+                if(Battle.RankOf(card)==CardRank.Tian)
+                    Check(Campaign.HasTianRewards(run.RulesVersion) && Campaign.TianBit(card)==0,"No boss unlocks in shops");
                 int price=!Campaign.HasRankedCards(run.RulesVersion) ? 30 :
-                    Battle.RankOf(card)==CardRank.Huang ? 15 : Battle.RankOf(card)==CardRank.Di ? 60 : 30;
+                    Battle.RankOf(card)==CardRank.Tian ? 120 : Battle.RankOf(card)==CardRank.Huang ? 15 : Battle.RankOf(card)==CardRank.Di ? 60 : 30;
                 Check(offer.Price==price,"Price by card rank and replay version");
                 var spec=Battle.Cards[(int)card];
                 if(Campaign.HasArmyDrums(run.RulesVersion) || run.RulesVersion=="SC32" || run.RulesVersion=="SC31" || run.RulesVersion=="SC30")
                     Check(card!=SecondDrum && card!=ThirdDrum,"Follow-up drums cannot be bought");
-                Check(card!=Fury && card!=Stronghold && card!=PaperStrategy && card!=Flood && !spec.Temporary && !spec.Unplayable && cards.Add(card),"Distinct permanent cards");
+                Check((Campaign.HasTianRewards(run.RulesVersion) || card!=Fury) && card!=Stronghold && card!=PaperStrategy && card!=Flood && !spec.Temporary && !spec.Unplayable && cards.Add(card),"Distinct permanent cards");
             }
         }
         Check(cards.Count==5 && kits.Count==3 && treasures.Count==Math.Min(3,(run.CavalryArts ? 18 : Campaign.HasOpeningTreasures(run.RulesVersion)?10:6)-run.LosableCount+(run.Owns(Treasure.FeatherFan)?1:0)),"Shop offer counts");
@@ -2453,7 +2457,7 @@ static class BattleChecks
             for(int act=1;act<=3 && run.Fight?.State!=Phase.Overrun && run.Fight?.State!=Phase.Escaped;act++) {
                 string lastSmall=null,lastElite=null;
                 if(stories) {
-                    int chapter=run.Changping?1:run.Yian?2:run.Mobei?3:run.Xiangfan?4:run.Jieting?5:run.Tongguan?6:run.NorthernExpedition?7:run.Tumu?8:run.Bitiguan?9:0;
+                    int chapter=run.Changping?1:run.Yian?2:run.Mobei || run.Wujiang?3:run.Xiangfan || run.Yiling?4:run.Jieting?5:run.Tongguan || run.Yongwang?6:run.NorthernExpedition?7:run.Tumu?8:run.Bitiguan?9:0;
                     if(!Campaign.HasProfessions(rules) && rules!="SC51" && rules!="SC50" && chapter>6) chapter--;
                     Check(chapter>lastChapter,"Three distinct chapters in chronological order");
                     lastChapter=chapter;
@@ -2464,7 +2468,7 @@ static class BattleChecks
                 Check(run.Act==act && run.Step==0 && run.OnMap,"New act");
                 CheckRoutes(run.Map);
                 int barracks=RouteMap.Steps;
-                bool storyRoom=run.Bitiguan || run.Tongguan || run.Tumu || run.Mobei || run.Yian || run.Changping || run.Jieting || run.NorthernExpedition;
+                bool storyRoom=run.Yiling || run.Yongwang || run.Wujiang || run.Bitiguan || run.Tongguan || run.Tumu || run.Mobei || run.Yian || run.Changping || run.Jieting || run.NorthernExpedition;
                 rooms+=run.Map.BossRow;
                 Check(run.Map.BossRow==(storyRoom?17:16),"All regular rooms, extras, then boss");
                 Check(run.Map.Width(barracks)==1 && run.Map.At(barracks,0)==Room.Training,"Mandatory barracks");
@@ -2496,16 +2500,20 @@ static class BattleChecks
                     bool leaked=run.ScoutPenaltyBattles>0;
                     int provision=run.ProvisionBattles>0?1:0;
                     Room marker=run.Map.At(row,pick);
+                    Room priorRoom=run.Current;
                     Check(run.Enter(pick) && run.Row==row && !run.Enter(pick),"Enter once");
                     Check(run.Step==(row==bossRow?15:Math.Min(row,14)),"No step charged for extra rooms");
                     var fight=run.Fight;
                     Check(run.Map.At(row,pick)==marker,"Map markers stay unchanged");
                     if(Campaign.HasEncounterPacing(rules)) {
-                        if(marker==Room.Mystery && !run.HistoricalEvent && firstOrdinaryMystery) {
+                        if(marker==Room.Mystery && !run.HistoricalEvent && run.CurrentRescue==YilingTeam.None && firstOrdinaryMystery) {
                             Check(run.AwaitingVisit,"First regular mystery must be an event");
                             firstOrdinaryMystery=false;
                         }
                         Check(act>1 || row>4 || run.Current!=Room.Elite,"No hidden or visible early elite");
+                        if(act==1 && Campaign.HasRouteChoices(rules) && run.Current==Room.Elite)
+                            Check(run.Map.CanAvoidElite(row,pick) && (priorRoom!=Room.Elite || marker==Room.Elite),
+                                "No surprise or forced consecutive elite");
                         if(run.Current==Room.Skirmish) {
                             string key=EncounterKey(fight);
                             Check(key!=lastSmall,"Consecutive skirmish "+key);
@@ -2535,6 +2543,10 @@ static class BattleChecks
                         Check(run.Decide(1),"Hold Tongguan");
                     } else if(run.Tumu && row==16) {
                         Check(run.Decide(1),"Guard the emperor");
+                    } else if((run.Yiling || run.Yongwang) && row==16) {
+                        Check(run.HistoricalEvent && !run.AwaitingDecision && !run.Decide(1),"No decision at the river");
+                    } else if(run.Wujiang && row==16) {
+                        Check(run.Decide(1),"Fight beside Xiang Yu");
                     } else if(run.Mobei && row==16) {
                         Check(run.Decide(1),"Ride ahead of the column");
                         merit+=100;
@@ -2594,7 +2606,8 @@ static class BattleChecks
                             fight.Bag.Count==run.Supplies.Count &&
                             fight.Grain==(run.Owns(Treasure.SupplyCart)?5:3)+provision &&
                             fight.Hand.Count==(run.Owns(Treasure.SixTeachings)?7:5),"Opening equipment and bonuses");
-                        if(row==bossRow) Check(fight.Boss.Name==(run.Bitiguan?"小早川隆景":run.Tongguan?"崔乾祐":run.Tumu?"也先":run.Mobei?"左贤王":run.Yian?"李牧":run.Changping?(seed%2==0?"赵括":"廉颇"):run.Xiangfan?(doubleBattle?"徐晃":"吕蒙"):run.Jieting?"张郃":run.NorthernExpedition?"金兀术":act==2?"副将":"张郃"),"Act boss");
+                        if(row==bossRow && run.Wujiang) Check(fight.Wujiang && fight.Leaderless && fight.Center.Name=="夺舟校尉" && run.BossName=="灌婴","Two-stage boss");
+                        else if(row==bossRow) Check(fight.Boss.Name==(run.Yiling?"陆逊":run.Yongwang?"永王李璘":run.Bitiguan?"小早川隆景":run.Tongguan?"崔乾祐":run.Tumu?"也先":run.Mobei?"左贤王":run.Yian?"李牧":run.Changping?(seed%2==0?"赵括":"廉颇"):run.Xiangfan?(doubleBattle?"徐晃":"吕蒙"):run.Jieting?"张郃":run.NorthernExpedition?"金兀术":act==2?"副将":"张郃"),"Act boss");
                         if(row==bossRow && run.Xiangfan && Campaign.HasXiangfanEvents(rules))
                             Check(orders>=2 && orders<=3,"Hidden decisions on played route");
                         PlayFight(fight,true);
@@ -2623,8 +2636,12 @@ static class BattleChecks
                     Check(run.Merit==merit && run.Reward==reward,"Victory reward at settlement");
                     bool end=act==3 && row==bossRow;
                     bool wasElite=run.Current==Room.Elite;
-                    Check(run.Complete==end && run.CardRewards.Count==(fight==null || ((run.Bitiguan || run.Tumu || run.Jieting || run.Xiangfan || (run.Tongguan && end)) && row==bossRow)?0:4),"Only eligible victories offer cards");
-                    foreach(var card in run.CardRewards) Check(card!=Flood,"No random Flood reward");
+                    Check(run.Complete==end && run.CardRewards.Count==(fight==null || ((run.Yiling && (end || fight.Withdrew) || run.Yongwang || run.Bitiguan || run.Tumu || run.Jieting || run.Xiangfan || (run.Tongguan && end)) && row==bossRow)?0:4),"Only eligible victories offer cards");
+                    foreach(var card in run.CardRewards) {
+                        Check(card!=Flood,"No random Flood reward without a prior unlock");
+                        if(Campaign.HasTianRewards(rules) && run.Current!=Room.Boss)
+                            Check(Battle.RankOf(card)!=CardRank.Tian,"No random Tian cards before the boss");
+                    }
                     if(run.Xiangfan && row==bossRow && (doubleBattle || rules=="SC34")) {
                         deckSize++;
                         Check(run.Deck.Count==deckSize && run.Deck[deckSize-1]==Flood && !run.Continue(1),
@@ -2638,7 +2655,7 @@ static class BattleChecks
                             "Exclusive rewards follow the chosen commander and replay version");
                     }
                     if(end && run.CardRewards.Count==0) {
-                        Check((run.Bitiguan || run.Tumu || run.Jieting || run.Xiangfan || run.Tongguan) && !run.Continue() && !run.Continue(1),"Final story chapter ends without a reward prompt");
+                        Check((run.Yiling || run.Yongwang || run.Bitiguan || run.Tumu || run.Jieting || run.Xiangfan || run.Tongguan) && !run.Continue() && !run.Continue(1),"Final story chapter ends without a reward prompt");
                         continue;
                     }
                     int choice=end ? k%5 : 0;
@@ -2664,9 +2681,9 @@ static class BattleChecks
             } else Check(completed>0,"At least one complete campaign replay");
             return;
         }
-        if(Campaign.HasProfessions(rules) || rules=="SC51") Check(drawn.Count==63 &&
+        if(Campaign.HasProfessions(rules) || rules=="SC51") Check(drawn.Count==(Campaign.HasYiling(rules)?152:Campaign.HasYongwang(rules)?120:rules=="SC72"?88:63) &&
             selections.Contains(139) && selections.Contains(479),
-            "All 63 draws and Bitiguan victories after early and late eras");
+            "All chapter draws and Bitiguan victories after early and late eras");
         else if(rules=="SC50") Check(drawn.Count==44,"All 44 era combinations");
         else if(rules=="SC49") Check(selections.SetEquals(new[]{134,135,136,146,156,234,235,236,246,256,346,356,
             137,147,157,167,237,247,257,267,347,357,367,467,567}),"All twenty-five era combinations");
@@ -3256,7 +3273,7 @@ static class BattleChecks
         foreach(Card card in Enum.GetValues(typeof(Card))) {
             var rank=Battle.RankOf(card);
             counts[(int)rank]++;
-            Check((rank==CardRank.Tian)==(card==Stronghold || card==PaperStrategy || card==Fury || card==Flood || card==MountedArchery || card==Bulwark ||
+            Check((rank==CardRank.Tian)==(card==Overlord || card==Stronghold || card==PaperStrategy || card==Fury || card==Flood || card==MountedArchery || card==Bulwark ||
                 card==Unyielding || card==StandFirm || card==TenBlades || card==SplitSky || card==LeaveNoTrace ||
                 card==SwordStorm || card==TenSteps || card==ThousandRide || card==IronTorrent ||
                 card==SevenCharges || card==WindRider || card==Overrun || card==Decapitate || card==United || (card>=CarvedBow && card<=SunShot) ||
@@ -3268,7 +3285,7 @@ static class BattleChecks
             starters++;
             Check(Battle.RankOf(card)==CardRank.Huang,"All professions start with brass cards");
         }
-        Check(counts[0]==starters+4 && counts[1]==102 && counts[2]==92 && counts[3]==33 &&
+        Check(counts[0]==starters+4 && counts[1]==102 && counts[2]==92 && counts[3]==34 &&
             Battle.Cards.Length==Enum.GetValues(typeof(Card)).Length,"All cards ranked, including Qingye and Wound");
         foreach(Card card in Battle.StarterDeck()) Check(Battle.RankOf(card)==CardRank.Huang,"All starters are brass");
         Check(Battle.RankOf(FirstDrum)==CardRank.Di && Battle.RankOf(SecondDrum)==CardRank.Di &&
@@ -3638,7 +3655,7 @@ static class BattleChecks
         var guard=camp.Fight;
         guard.ChangeFormationBonus(100);
         for(int i=0;i<8 && guard.State==Phase.Command;i++) { Play(guard,BowGuard); guard.EndRound(); }
-        Check(guard.State==Phase.Held && guard.Boss.Alive && !camp.EarnsMountedArchery &&
+        Check(guard.State==Phase.Held && guard.Boss.Alive && camp.EarnedTian==0 && !camp.EarnsMountedArchery &&
             !System.Linq.Enumerable.Contains(camp.Deck,MountedArchery),"Holding eight rounds is not a kill");
         var other=EnterYian(1);
         other.Fight.Boss.Health=1;
@@ -5559,7 +5576,7 @@ static class BattleChecks
         foreach(var row in System.IO.File.ReadAllLines("Tests/SwordSchools.txt")) {
             var fields=row.Split(' ');
             var card=(Card)Enum.Parse(typeof(Card),fields[0]);
-            Check(found.Add(card) && Battle.IsSwordSchool(card) && Battle.IsInfantryExclusive(card) &&
+            Check(found.Add(card) && Battle.IsSwordSchool(card)==(card!=LeaveNoTrace) && Battle.IsInfantryExclusive(card)==(card!=LeaveNoTrace) &&
                 !Battle.IsStarter(card) && !Battle.IsArcherExclusive(card) && !Battle.IsShieldExclusive(card),"Sword school "+card);
             Check(RunAction.TryRead(fields[1],out _,out _,out _,out _,out var campaign) && campaign.Infantry &&
                 campaign.Fight.Hand.Contains(card) && campaign.ReplayCode==fields[1],"Earn and draw "+card);
@@ -6084,6 +6101,19 @@ static class BattleChecks
         Check(game.Enemies[1].Damage==1 && game.Enemies[2].Damage==3,"Flank intent includes weakness");
         game.EndRound();
         Check(game.HuanLife==2 && game.HuanDamage==12,"Weaken a single wing to save Huan");
+        Check(Battle.CardInfo(Rescue,Campaign.Version).Name=="舍身相护","Rescue display name");
+        var rescue=EnterYian(2).Fight;
+        rescue.EndRound();
+        rescue.EndRound();
+        Check(rescue.AmbushNow && rescue.Enemies[1].TargetsHuan && rescue.Enemies[2].TargetsHuan,
+            "Both wings target Huan by default");
+        int normalIncoming=rescue.Incoming, allyLife=rescue.HuanLife;
+        Play(rescue,Rescue);
+        Check(rescue.Rescuing && !rescue.Enemies[1].TargetsHuan && !rescue.Enemies[2].TargetsHuan &&
+            rescue.Incoming==normalIncoming+rescue.Enemies[1].Damage+rescue.Enemies[2].Damage,
+            "Rescue explicitly redirects this ambush to the player");
+        rescue.EndRound();
+        Check(!rescue.Rescuing && rescue.HuanLife==allyLife,"Rescue expires after the enemy round");
         var quick=EnterYian(1);
         quick.Fight.Boss.Health=1;
         Play(quick.Fight,Flood);
@@ -6274,6 +6304,35 @@ static class BattleChecks
         Console.WriteLine("PASS Bitiguan routes, cannon, rescue, extra turn, preview and replays");
     }
 
+    static void AllyFormationChecks()
+    {
+        var g=TumuStart(3).Fight;
+        Check(g.LeftAlly==BattleAlly.Emperor && g.RightAlly==BattleAlly.None && g.RiderCapacity==2,
+            "One ally reserves the left wing");
+        g.Riders.Add(new Rider { Life=g.Scale });
+        g.Riders.Add(new Rider { Life=g.Scale });
+        var newer=g.Riders[1];
+        int hp=g.EmperorLife, veteran=g.ZhangLife;
+        Check(g.TryDeployAlly(BattleAlly.ZhangFu) && g.AllyCount==2 && g.RiderCapacity==1 &&
+            g.Riders.Count==1 && g.Riders[0]==newer && g.RiderFile(0)==(int)Slot.Center,"Reinforcement preserves newest squad");
+        Check(!g.TryDeployAlly(BattleAlly.Huo) && !g.TryDeployAlly(BattleAlly.Emperor) &&
+            !g.TryDeployAlly(BattleAlly.None),"Reject third, duplicate and empty allies");
+        Play(g,Cavalry);
+        Check(g.Riders.Count==1 && g.Riders[0]!=newer && g.RiderFile(0)==(int)Slot.Center &&
+            g.LeftAlly==BattleAlly.Emperor && g.RightAlly==BattleAlly.ZhangFu &&
+            g.EmperorLife==hp && g.ZhangLife==veteran,"Summon replaces only the center squad");
+        Play(g,ShieldReinforcements);
+        Check(g.Riders.Count==1 && g.Riders[0].Shield && g.AllyCount==2,"Multi-summon cannot overwrite either ally");
+        var shield=g.Riders[0];
+        g.WithdrawAlly(BattleAlly.Emperor);
+        Check(g.LeftAlly==BattleAlly.ZhangFu && g.RiderCapacity==2 && g.Riders[0]==shield &&
+            g.RiderFile(1)==(int)Slot.Right,"Remaining ally holds left and releases right");
+        g.WithdrawAlly(BattleAlly.ZhangFu);
+        Check(g.RiderCapacity==3 && g.RiderFile(1)==(int)Slot.Left && g.RiderFile(2)==(int)Slot.Right,
+            "Release both wings");
+        Console.WriteLine("PASS locked wings, dual deployment, replacement and release");
+    }
+
     static void TumuChecks()
     {
         Check(TumuLoot.Merge(2,4)==4 && TumuLoot.Merge(6,3)==7 && TumuLoot.Merge(1,6)==7 &&
@@ -6302,6 +6361,7 @@ static class BattleChecks
                 !run.Owns(Treasure.Artillery),"Never equip final rewards");
             if(g.State==Phase.Overrun) Check(run.Honors==0 && run.TumuRewards==0,"No unlock on defeat");
         }
+        AllyFormationChecks();
         var army=TumuStart(2).Fight;
         army.ChangeFormationBonus(50);
         for(int i=0;i<15 && army.State==Phase.Command;i++) { Play(army,Guard); army.EndRound(); }
@@ -7112,7 +7172,16 @@ static class BattleChecks
     {
         // Seed 3795 skips optional rewards. Its complete action log works in both pools.
         string code=System.IO.File.ReadAllText("Tests/RandomOpeningReplay.txt").Trim();
-        if(Campaign.HasEncounterPacing(rules))
+        if(rules=="SC75") code=System.IO.File.ReadAllText("Tests/ChapterVictorySC75.txt").Trim();
+        else if(rules=="SC74") code=System.IO.File.ReadAllText("Tests/ChapterVictorySC74.txt").Trim();
+        else if(rules=="SC73") code=System.IO.File.ReadAllText("Tests/ChapterVictorySC73.txt").Trim();
+        else if(rules=="SC72")
+            code=System.IO.File.ReadAllText("Tests/ChapterVictorySC72.txt").Trim();
+        else if(Campaign.HasRouteChoices(rules))
+            code=System.IO.File.ReadAllText("Tests/ChapterVictorySC70.txt").Trim().Replace("SC70-",rules+"-");
+        else if(Campaign.HasChapterTiers(rules))
+            code=System.IO.File.ReadAllText("Tests/ChapterVictorySC69.txt").Trim().Replace("SC69-",rules+"-");
+        else if(Campaign.HasEncounterPacing(rules))
             code=System.IO.File.ReadAllText("Tests/ChapterVictorySC65.txt").Trim().Replace("SC65-",rules+"-");
         else if(Campaign.HasChapterEncounters(rules))
             code=System.IO.File.ReadAllText(Campaign.HasSkirmishPools(rules) ?
@@ -7188,7 +7257,7 @@ static class BattleChecks
         var small=new System.Collections.Generic.HashSet<Army> {
             Army.ZhaoScout,Army.ZhaoCharge,Army.Border,Army.ZhaoAmbush,Army.Nomad,Army.HorseBow,
             Army.Cao,Army.Navy,Army.WeiScout,Army.Supplies,Army.Decoy,Army.Mountain,
-            Army.Jin,Army.Archers,Army.Oirat,Army.Raiders,Army.Spears,Army.Guns
+            Army.Jin,Army.Archers,Army.Oirat,Army.Raiders,Army.Spears,Army.Guns,Army.FerryScout,Army.MarshRiders,Army.RiverPatrol,Army.RiverChain,Army.WuChase,Army.Torch
         };
         var seen=new System.Collections.Generic.HashSet<Army>();
         foreach(var line in System.IO.File.ReadAllLines("Tests/ChapterEncounters.txt")) {
@@ -7352,6 +7421,246 @@ static class BattleChecks
         Console.WriteLine($"PASS 10000 maps, {branches} early forks, {elites} step-five elites, {checksByType} mixed fights, {cases.Count} replays, charges and victory");
     }
 
+    static bool CampAfter(RouteMap map,int row,int col,int steps)
+    {
+        if(steps==0) return false;
+        for(int j=0;j<map.Width(row+1);j++) if(map.Linked(row,col,j) &&
+            (map.At(row+1,j)==Room.Training || CampAfter(map,row+1,j,steps-1))) return true;
+        return false;
+    }
+
+    static void RouteChoices()
+    {
+        const int samples=3000;
+        int prior=0, permutations=0;
+        for(int act=1;act<=3;act++) {
+            int elites=0, recovery=0, oldElite=0, oldRecovery=0, changes=0, earliest=0;
+            var orders=new System.Collections.Generic.HashSet<string>();
+            for(int seed=0;seed<samples;seed++) {
+                int initial=elites;
+                bool story=seed%3==0;
+                var map=new RouteMap(new RunRandom(seed),"SC70",act,story);
+                var old=new RouteMap(new RunRandom(seed),"SC69",act,story);
+                CheckRoutes(map);
+                if(story) CheckXiangfanRoutes(map);
+                Check(map.Width(1)==3 && map.Entrance(0)!=map.Entrance(1) &&
+                    map.Entrance(1)!=map.Entrance(2) && map.Entrance(0)!=map.Entrance(2),"Three different lanes");
+                orders.Add(map.Entrance(0).ToString()+map.Entrance(1));
+                // Carry the intersection of decision bands seen on EVERY path to
+                // this node, including branches that change lanes on their way.
+                var covered=new int[RouteMap.Steps+1,RouteMap.Columns];
+                for(int r=1;r<=RouteMap.Steps;r++) for(int c=0;c<map.Width(r);c++) covered[r,c]=3;
+                for(int r=1;r<RouteMap.Steps;r++) {
+                    for(int c=0;c<old.Width(r);c++) if(old.At(r,c)==Room.Elite) {
+                        oldElite++;
+                        if(CampAfter(old,r,c,2)) oldRecovery++;
+                    }
+                    for(int c=0;c<map.Width(r);c++) {
+                        var type=map.At(r,c);
+                        if(act==1) {
+                            Check(r>1 || type==Room.Skirmish,"Keep opening skirmishes");
+                            Check(r>=4 || type!=Room.Quartermaster,"No early shops");
+                            Check(r>=5 || type!=Room.Elite,"No early elites");
+                            if(r==4 && type==Room.Quartermaster) earliest++;
+                        }
+                        if(type==Room.Elite) {
+                            elites++;
+                            if(CampAfter(map,r,c,2)) recovery++;
+                            Check(act!=1 || map.CanAvoidElite(r,c),"No forced elite chain");
+                        }
+                        int mask=0, options=0, special=0;
+                        for(int j=0;j<map.Width(r+1);j++) if(map.Linked(r,c,j)) {
+                            var next=map.At(r+1,j);
+                            Check(type!=next || type!=Room.Training && type!=Room.Quartermaster,"No repeated support");
+                            int bit=1<<(int)next;
+                            Check((mask&bit)==0,"No duplicate exits from a room");
+                            mask|=bit;
+                            options++;
+                            if(next==Room.Training || next==Room.Quartermaster || next==Room.Elite) special++;
+                        }
+                        if(options>1) changes++;
+                        int bands=covered[r,c];
+                        if(special>=2) bands|=r>=4 && r<=6?1:r>=8 && r<=10?2:0;
+                        for(int j=0;j<map.Width(r+1);j++) if(map.Linked(r,c,j)) covered[r+1,j]&=bands;
+                    }
+                }
+                Check(covered[RouteMap.Steps,0]==3,"Both decision bands on all routes");
+                Check(elites-initial==3*act+3,"Elite density per map");
+            }
+            Check(orders.Count==6 && (act>1 || earliest>0),"Random order and fourth-step shops");
+            Check(elites>prior && (long)recovery*oldElite>(long)oldRecovery*elites,"More elites per act and better access to camps");
+            prior=elites;
+            permutations+=orders.Count;
+            Console.WriteLine($"Act {act}: {samples} maps, {elites} elite nodes, camp in 2 steps {recovery*100.0/elites:F1}% (SC69 {oldRecovery*100.0/oldElite:F1}%), {changes} forks, {earliest} step-four shops");
+        }
+        foreach(string line in System.IO.File.ReadAllLines("Tests/RouteMysteriesSC70.txt")) {
+            var pair=line.Split(' ');
+            var r=RoadRun(pair[1].Substring(0,pair[1].Length-3));
+            int col=pair[1][pair[1].Length-2]-'0';
+            bool normal=pair[0]=="normal";
+            Check(r.Act==1 && r.Row>=4 && r.Map.At(r.Row+1,col)==Room.Mystery &&
+                r.MysteryHint.Contains(normal?"大战 10%":"大战 0%"),"Correct hidden odds "+pair[0]);
+            if(pair[0]=="before") Check(!r.Map.CanAvoidElite(r.Row+1,col),"Only elite exits");
+            if(pair[0]=="after") Check(r.Current==Room.Elite,"After a resolved elite");
+            Check(r.Enter(col) && (r.Current==Room.Elite)==normal && r.ReplayCode==pair[1],
+                "Hidden elite protection and ordinary risk "+pair[0]);
+        }
+        CheckOpeningVictory("SC70");
+        Console.WriteLine($"PASS SC70 {samples*3} maps, {permutations} lane permutations, all paths and victory");
+    }
+
+    static void BattleReviews()
+    {
+        int count=0,acts=0;
+        foreach(var job in new[]{StarterSet.Cavalry,StarterSet.Infantry,StarterSet.Shield,StarterSet.Archer}) {
+            int before=count;
+            for(int seed=0;seed<50 && count-before<5;seed++) {
+                var r=new Campaign(seed,"SC69",15,job,seed==0 && job==StarterSet.Cavalry,true);
+                if(r.Council) { r.Decide(2); r.Continue(); }
+                if(!r.Enter(0) || r.Fight==null) continue;
+                string start=r.ReplayCode;
+                Check(!BattleReview.TryOpen(BattleReview.Pack(start),out _),"No live run as review");
+                string hand=string.Join(",",r.Fight.Hand), deck=string.Join(",",r.Fight.Deck);
+                for(int i=0;i<30 && r.Fight.State==Phase.Command;i++) r.Fight.EndRound();
+                if(r.Fight.State!=Phase.Overrun) continue;
+                string token=BattleReview.Pack(r.ReplayCode);
+                Check(BattleReview.TryOpen(token,out var result) && result.ReplayCode==r.ReplayCode &&
+                    result.Fight.FatalSource!=null && result.Fight.LifeLost>=result.Fight.FatalLoss &&
+                    result.Fight.FatalLoss>0,"Valid defeat and fatal loss");
+                Check(BattleReview.TryRestart(result,out var fresh,out var actions) &&
+                    fresh.ReplayCode==start && string.Join(",",fresh.Fight.Hand)==hand &&
+                    string.Join(",",fresh.Fight.Deck)==deck && fresh.Profession==r.Profession &&
+                    fresh.TutorialRun==r.TutorialRun && fresh.MemorialUnlocked && fresh.ShopUnlocks==15,
+                    "Resume only same battle, loadout, deck order and opening");
+                foreach(var a in actions) { Check(a.Kind=='E',"Only final battle"); fresh.Fight.EndRound(); }
+                Check(fresh.ReplayCode==r.ReplayCode && fresh.Fight.FatalSource==result.Fight.FatalSource &&
+                    fresh.Fight.State==Phase.Overrun,"Replay defeat");
+                Check(!BattleReview.TryOpen(token.Substring(0,token.Length-1),out _) &&
+                    !BattleReview.TryOpen(token+".",out _) && !BattleReview.TryOpen(token+"!",out _),"Truncated and malformed");
+                count++;
+            }
+            Check(count-before==5,"All professions");
+        }
+        string victory=System.IO.File.ReadAllText("Tests/ChapterVictorySC69.txt").Trim();
+        var bear=RoadRun(victory.Substring(0,153));
+        for(int i=0;i<7;i++) bear.Fight.EndRound();
+        Check(bear.Fight.LifeLost==90 && bear.Fight.FatalLoss==30 && bear.Fight.FatalDamage==40,
+            "Overkill vs life lost "+bear.Fight.FatalDamage);
+        Check(BattleReview.Pack(bear.ReplayCode)=="BR1_SC69-399-.Q1XzPGyKFyAGAyADFyFPyKI3zFByFBFyPRAyUH3z.J013z3z.J033zKEyyyyyyy",
+            "Keep BR1 links stable");
+        Check(!BattleReview.TryOpen(BattleReview.Pack(victory),out _) &&
+            !BattleReview.TryOpen("BR1_SC69-1-"+new string('A',6000),out _) &&
+            !BattleReview.TryOpen("BR1_SC999-1-A",out _),"Reject wins, expansion overflow, versions");
+        for(int i=9;i<victory.Length;i+=3) {
+            if(victory[i]!='R') continue;
+            string prefix=victory.Substring(0,i+3);
+            var run=RoadRun(prefix);
+            if(run.Fight==null) continue;
+            int life=run.Health;
+            for(int n=0;n<30 && run.Fight.State==Phase.Command;n++) run.Fight.EndRound();
+            if(run.Fight.State!=Phase.Overrun) continue;
+            string token=BattleReview.Pack(run.ReplayCode);
+            Check(token.Length<=BattleReview.CardLimit && BattleReview.TryOpen(token,out var original) &&
+                BattleReview.TryRestart(original,out var start,out _) && start.ReplayCode==prefix &&
+                start.Health==life && start.Step==run.Step && start.Act==run.Act,"Late battle restored");
+            acts|=1<<(run.Act-1);
+            count++;
+        }
+        Check(acts==7,"All acts");
+        Console.WriteLine("PASS battle review: "+count+" defeats, 4 professions, 3 acts and malformed codes");
+    }
+
+    static void ChapterTiers()
+    {
+        int maps=0, battles=0;
+        foreach(string line in System.IO.File.ReadAllLines("Tests/ChapterTiers.txt")) {
+            var pair=line.Split(' ');
+            var key=pair[0].Split('-');
+            string code=pair[1];
+            var r=RoadRun(code);
+            var f=r.Fight;
+            if(key[0]=="map") {
+                var before=RoadRun(code.Substring(0,code.Length-3));
+                int col=r.Column(r.Row);
+                var enemy=before.PursuitAt(r.Row,col);
+                Check(enemy.ToString()==key[1] && before.PursuitAt(r.Row,col)==enemy,"Stable forecast "+line);
+                Check(enemy==Army.None ? r.Map.At(r.Row,col)==Room.Mystery &&
+                    (f.ZhaoScouts || f.Special==Army.Nomad || f.Special==Army.WeiScout) :
+                    r.Map.At(r.Row,col)==Room.Skirmish && enemy==f.Special,"Keep hidden pursuit secret "+line);
+                Check(before.Enter(col) && before.Fight.Special==f.Special && before.ReplayCode==code &&
+                    before.SkirmishesThisAct==r.SkirmishesThisAct && before.Fight.ScoutTeams==f.ScoutTeams &&
+                    string.Join(",",before.Fight.Hand)==string.Join(",",f.Hand),"Forecast never consumes a draw "+line);
+                maps++;
+                continue;
+            }
+            Check(r.Act==int.Parse(key[0]) && f.Special.ToString()==key[1] &&
+                r.CurrentSkirmishTier.ToString()==key[2],"Recorded chapter and tier "+line);
+            if(r.Act==1) CheckPoolFormation(r);
+            else Check(r.CurrentSkirmishTier==SkirmishTier.None,"No tier after first chapter");
+            bool easy=key[2]=="Easy";
+            if(f.ZhaoScouts) Check(f.ScoutTeams==int.Parse(key[3]),"Scout team size "+line);
+            if(f.Special==Army.ZhaoAmbush || f.Special==Army.Mountain) {
+                if(f.Round==1) {
+                    Check(f.EncounterHint.Contains(easy?"翼有伏兵":"两翼有伏兵"),"Ambush hint");
+                    f.EndRound();
+                }
+                Check(f.Round==2 && f.Center.Alive && (easy ? f.Enemies[1].Alive!=f.Enemies[2].Alive :
+                    f.FullRanks),"Correct number of reinforcements "+line);
+                if(key.Length==4) {
+                    int wing=key[3]=="L"?1:2;
+                    Check(f.Enemies[wing].Alive,"Correct ambush side");
+                    var early=RoadRun(code.Substring(0,code.Length-3)).Fight;
+                    Check(early.EncounterHint.Contains(wing==1?"左翼":"右翼"),"Correct side forecast");
+                    early.ChangeMorale(10);
+                    early.Hand.Clear(); early.Hand.Add(Strike);
+                    Check(early.Play(0,early.Center) && early.Enemies[wing].JustSummoned &&
+                        !early.Enemies[3-wing].Alive && early.Incoming==0,"Early single wing waits");
+                    early.EndRound();
+                    Check(early.Enemies[wing].Alive && !early.Enemies[3-wing].Alive,"No second reveal");
+                }
+            }
+            if(f.Special==Army.WeiScout || f.Special==Army.Nomad) {
+                bool wei=f.Special==Army.WeiScout;
+                int last=(wei?2:3)+(easy?1:0);
+                if(key.Length==4) {
+                    Check(key[3]=="wait" ? f.Round==last-1 && f.Center.Intent=="准备撤离" && f.Incoming==0 :
+                        f.Round==last && f.Center.Intent.StartsWith(wei?"逃跑":"射后撤"),"Intent matches timing");
+                }
+                // Isolate the escape timer when a recorded route arrives at low health.
+                if(f.Health<=60) foreach(var unit in f.Enemies) unit.Morale=-10;
+                for(int turn=f.Round;turn<last;turn++) {
+                    f.EndRound();
+                    Check(f.State==Phase.Command && f.Round==turn+1,"Pursuit still active "+line);
+                }
+                f.EndRound();
+                Check(f.State==Phase.Escaped && r.Reward==0 && r.GrainRaid==wei,"Correct withdrawal "+line);
+            }
+            battles++;
+        }
+        Check(maps==4 && battles>=25,"Pursuit map and tier fixtures");
+        foreach(var set in new[]{StarterSet.Cavalry,StarterSet.Infantry,StarterSet.Shield,StarterSet.Archer}) {
+            for(int seed=0;seed<256;seed++) {
+                var run=new Campaign(seed,"SC69",0,set);
+                if(run.Council) Check(run.Decide(2) && run.Continue(),"Council before preview");
+                int column=seed%3;
+                var prediction=run.PursuitAt(1,column);
+                Check(run.PursuitAt(2,0)==Army.None && run.SkirmishesThisAct==0 && run.Enter(column),"Only next reachable row");
+                var f=run.Fight;
+                Check(prediction==(f.ZhaoScouts || f.Special==Army.WeiScout || f.Special==Army.Nomad ?
+                    f.Special : Army.None),"Preview on all four professions");
+                var old=RoadRun(run.ReplayCode.Replace("SC69-","SC68-")).Fight;
+                Check(f.Special==old.Special && string.Join(",",old.Hand)==string.Join(",",f.Hand),"Keep chapter odds and hand");
+                if(f.ZhaoScouts) Check(f.ScoutTeams==2,"Easy scouts never start as three");
+            }
+        }
+        Check(RoadRun("SC68-38-Q1XR0X").Fight.ScoutTeams==3 && RoadRun("SC69-38-Q1XR0X").Fight.ScoutTeams==2,
+            "Version-specific first skirmish");
+        var tutorial=new Campaign(38,"SC69",0,StarterSet.Cavalry,true);
+        Check(tutorial.PursuitAt(1,0)==Army.None && tutorial.Enter(0) && tutorial.Fight.TutorialWolf,"No tutorial pursuit");
+        CheckOpeningVictory("SC69");
+        Console.WriteLine($"PASS SC69 {maps} map forecasts, {battles} chapter checkpoints, 1024 openings and victory");
+    }
+
     static void FirstActPools()
     {
         CheckChapterPoolVisits();
@@ -7383,15 +7692,18 @@ static class BattleChecks
             CheckPoolFormation(run);
             // SC65 changes map draws before the first shuffle. Compare the two
             // versions on the same map-generation rules for the SC62 boundary.
-            var beforeMapChange=RoadRun(run.ReplayCode.Replace(Campaign.Version+"-","SC64-"));
-            var previous=RoadRun(run.ReplayCode.Replace(Campaign.Version+"-","SC61-"));
+            var old=new Campaign(seed,"SC64");
+            if(old.Council) Check(old.Decide(2) && old.Continue(),"Legacy council");
+            Check(old.Enter(seed%3),"Legacy first encounter");
+            var beforeMapChange=RoadRun(old.ReplayCode);
+            var previous=RoadRun(old.ReplayCode.Replace("SC64-","SC61-"));
             Check(previous.CurrentSkirmishTier==SkirmishTier.None &&
                 string.Join(",",previous.Fight.Hand)==string.Join(",",beforeMapChange.Fight.Hand),"Keep pre-pool initial shuffle");
             Check(previous.Fight.Special==Shachang.Encounter.ZhaoCharge ? beforeMapChange.Fight.ZhaoScouts :
                 previous.Fight.Special==beforeMapChange.Fight.Special,"Preserve chapter-specific draw except early charges");
         }
-        Check(combinations.Count==63,"All campaign combinations");
-        var changping=new Campaign(1,Campaign.Version);
+        Check(combinations.Count==(Campaign.HasYiling(Campaign.Version)?152:120),"All campaign combinations");
+        var changping=new Campaign(1,"SC71");
         Check(changping.Changping && changping.Enter(0),"Changping repeat check");
         for(int i=0;i<5;i++)
             Check(changping.PickEncounter(true,20,false)!=Shachang.Encounter.ZhaoCharge,
@@ -7476,8 +7788,11 @@ static class BattleChecks
                 Check(run.Enter(0),"Ordinary first battle");
                 var fight=run.Fight;
                 string hand=string.Join(",",fight.Hand);
-                var previous=RoadRun(run.ReplayCode.Replace(Campaign.Version+"-","SC59-")).Fight;
-                var legacy=RoadRun(run.ReplayCode.Replace(Campaign.Version+"-","SC60-")).Fight;
+                var prior=new Campaign(seed,"SC60",0,set);
+                if(prior.Council) Check(prior.Decide(2) && prior.Continue(),"Original tutorial council");
+                Check(prior.Enter(0),"Original tutorial opener");
+                var previous=RoadRun(prior.ReplayCode.Replace("SC60-","SC59-")).Fight;
+                var legacy=RoadRun(prior.ReplayCode).Fight;
                 Check(!fight.TutorialWolf && string.Join(",",legacy.Hand)==string.Join(",",previous.Hand) &&
                     legacy.Incoming==previous.Incoming,"SC60 ordinary opener unchanged "+set);
                 foreach(var enemy in legacy.Enemies) {
@@ -7559,7 +7874,7 @@ static class BattleChecks
                 Check(army==Army.None || army!=previous,"No consecutive army "+army);
                 previous=army;
                 if(army==Army.None) continue;
-                Check((room==Room.Skirmish)==fight.Leaderless,"Victory condition "+army);
+                Check((room==Room.Skirmish || army==Army.Dongcheng)==fight.Leaderless,"Victory condition "+army);
                 if(fight.ScriptedEncounter) Check(fight.EncounterName.Length>0 && fight.EncounterRule.Length>0,"Help "+army);
                 if(chapter==Campaign.Chapter.Xiangfan) Check(army==Army.Cao || army==Army.Reinforcements,"Early Cao army");
                 foreach(var enemy in fight.Enemies) if(enemy.Alive)
@@ -7689,12 +8004,477 @@ static class BattleChecks
         }
         Check(seen.Count==fights.Count,"All formations reachable in real replays");
         foreach(string version in new[]{"SC60","SC61","SC62","SC63"}) CheckOpeningVictory(version);
-        Console.WriteLine("PASS 28 chapter formations, guarantees, Xiangfan decisions, relief, escape and full replays");
+        Console.WriteLine($"PASS {seen.Count} chapter formations, guarantees, Xiangfan decisions, relief, escape and full replays");
+    }
+
+    static void FinalBossChecks()
+    {
+        string code=System.IO.File.ReadAllText("Assets/Resources/Jieting/StoryFinal.txt").Trim();
+        var gate=RoadRun(code.Substring(0,code.Length-3));
+        int bank=gate.TotalEarned;
+        Check(gate.Complete && gate.FinalReady && gate.EnterFinal() && gate.TotalEarned==bank &&
+              gate.ReplayCode==code && !gate.EnterFinal() && !gate.Continue(),"One final encounter per clear");
+        Check(!RunAction.TryRead("SC71-1-Q1XZ0X",out _,out _) &&
+              !RunAction.TryRead(code+"Z0X",out _,out _) &&
+              !RunAction.TryRead(code.Replace("SC71-","SC70-"),out _,out _),"No early or legacy entry");
+        var g=gate.Fight;
+        Check(g.FinalBoss && g.Health==g.HealthLimit && !g.BossProtected && g.RiderCapacity==3 &&
+              g.Boss.Name=="？" && !g.Bitiguan && !g.JinGeneral && !g.ZhangHe,"Standalone final formation");
+        int attack=g.Hand.IndexOf(Strike),power=g.PreviewAttack(Strike,g.Boss);
+        Check(g.Play(attack,g.Boss) && g.FinalDamage==power && g.Boss.Alive,"No score cap at enemy HP");
+        for(int i=0;i<10 && g.State==Phase.Command;i++) Next(g);
+        var restored=RoadRun(gate.ReplayCode);
+        Check(g.State==Phase.Overrun && restored.Fight.FinalDamage==g.FinalDamage &&
+              restored.Fight.State==Phase.Overrun && restored.Complete && restored.ClearedActs==3,"Replay defeat preserves clear");
+
+        g=RoadRun(code).Fight;
+        Play(g,Thunder);
+        Next(g);
+        Check(g.Round==1 && g.Incoming==100 && g.IsExtraTurn,"Extra turn preserves intent");
+        Play(g,Unyielding);
+        for(int i=1;i<=7;i++) {
+            Check(g.Round==i && g.Boss.Damage==(100<<(i-1)),"Doubling round "+i);
+            g.Boss.Doubt=true;
+            Next(g);
+        }
+        g.Riders.Clear();
+        for(int i=0;i<3;i++) g.Riders.Add(new Rider { Life=50 });
+        Play(g,Guard);
+        g.Acquire(Treasure.HeartMirror);
+        g.Boss.Doubt=true;
+        Check(g.Executing && g.EnemyActs && g.Guard>0,"Judgment ignores missed turn");
+        Next(g);
+        Check(g.Round==9 && g.Revived && g.Health==1 && g.MirrorReady && g.Riders.Count==3,"One final reprieve");
+        long before=g.FinalDamage;
+        Play(g,Strike,g.Boss);
+        Check(g.FinalDamage>before,"Last turn still scores");
+        g.Boss.Doubt=true;
+        Next(g);
+        Check(g.State==Phase.Overrun && g.Round==9 && g.Health==0 && g.MirrorReady,"Ninth judgment is final");
+        var run=RoadRun(code);
+        g=run.Fight;
+        run.FamilyWine=true;
+        for(int i=0;i<7;i++){g.Boss.Doubt=true;Next(g);}
+        Next(g);
+        Check(g.Round==9 && g.WineUsed && g.Health==31,"Wine can save on eight");
+        g.Hand.Add(Unyielding);
+        Check(!g.Play(g.Hand.Count-1),"Cannot stack revivals");
+        run.FamilyWine=true;
+        Next(g);
+        Check(g.Health==0 && g.State==Phase.Overrun,"No escape via wine");
+        run=RoadRun(code);
+        g=run.Fight;
+        Play(g,Unyielding);
+        run.FamilyWine=true;
+        for(int i=1;i<8;i++){
+            if(!g.Revived) g.Riders.Clear();
+            else g.Boss.Doubt=true;
+            Next(g);
+        }
+        Check(g.Round==8 && g.Revived && !g.WineReady,"Prior revival uses allowance");
+        Next(g);
+        Check(g.State==Phase.Overrun && g.Round==8,"No second save");
+        g=RoadRun(code).Fight;
+        Play(g,Overrun);
+        Play(g,Retreat);
+        int charge=g.PreviewAttack(Charge,g.Boss);
+        before=g.FinalDamage;
+        Play(g,Charge,g.Boss);
+        Check(g.FinalDamage-before==charge && g.Boss.Alive,"No overrun spill back onto immortal boss");
+        g=RoadRun(code).Fight;
+        g.Riders.Clear();
+        for(int i=0;i<3;i++) g.Riders.Add(new Rider { Life=50 });
+        g.Boss.Doubt=true;
+        before=g.FinalDamage;
+        Next(g);
+        Check(g.FinalDamage-before==g.LastRiderDamage && g.LastRiderDamage>0,"All three squads contribute");
+        g=RoadRun(code).Fight;
+        Play(g,ShieldSpikes);
+        before=g.FinalDamage;
+        Next(g);
+        Check(g.LastRetaliation==10 && g.FinalDamage-before==10+(g.WhistleUsed?100:0),$"Retaliation and whistle count once {g.LastRetaliation} {g.FinalDamage-before} {g.WhistleUsed}");
+        g=RoadRun(code).Fight;
+        Play(g,Guard);
+        g.Boss.Guard=5;
+        power=g.PreviewAttack(Strike,g.Boss);
+        Play(g,Strike,g.Boss);
+        Check(g.Boss.Guard==0 && g.FinalDamage==power-5,"Only post-defense damage counts");
+        Console.WriteLine("PASS SC71 final boss, scoring, formation, lethal rules and replay");
+    }
+
+    static void YongwangChecks()
+    {
+        var codes=new System.Collections.Generic.Dictionary<string,string>();
+        foreach(var line in System.IO.File.ReadAllLines("Tests/Yongwang.txt")) {
+            var pair=line.Split(' ');
+            codes.Add(pair[0],pair[1]);
+            var c=RoadRun(pair[1]);
+            Check(c.Yongwang && c.ReplayCode==pair[1],"Replay "+pair[0]);
+            if(pair[0]=="FirstBoat")
+                Check(c.Fight.Boats==1 && c.Fight.Enemies[1].Health==20 && c.Fight.Center.Health==120 &&
+                    c.Fight.Enemies[2].Health==90 && c.Fight.Boss.Health==360,"Full line stops first cut");
+            if(pair[0]=="SwordWin")
+                Check(c.Infantry && c.Fight.State==Phase.Held && c.Fight.Boats==3 &&
+                    System.Linq.Enumerable.Contains(c.Deck,TenSteps) && System.Linq.Enumerable.Contains(c.Deck,LeaveNoTrace) &&
+                    c.FerryPrize=="十步杀一人、千里不留行","Sword victory grants both poems");
+            if(pair[0].StartsWith("End")) {
+                int count=pair[0][3]-'0';
+                Check(c.Fight.State==Phase.Held && c.Fight.Boats==count && c.Fight.Boss.Health==0 &&
+                    !c.Fight.Hand.Contains(Ferry) && !c.Fight.Deck.Contains(Ferry) && !c.Fight.Discard.Contains(Ferry) &&
+                    !c.Fight.Exhausted.Contains(Ferry) && !System.Linq.Enumerable.Contains(c.Deck,Ferry),"Actual boat count "+count);
+                Check(!System.Linq.Enumerable.Contains(c.Deck,TenSteps) &&
+                    System.Linq.Enumerable.Contains(c.Deck,LeaveNoTrace)==(count==3),"Cavalry rewards "+count);
+            }
+        }
+        CheckOpeningVictory("SC72");
+        CheckOpeningVictory("SC73");
+        Check(!Battle.IsInfantryExclusive(LeaveNoTrace) && Battle.RankOf(LeaveNoTrace)==CardRank.Tian &&
+            Battle.IsInfantryExclusive(TenSteps) && Battle.RankOf(TenSteps)==CardRank.Tian,"Tian eligibility");
+        var t=Battle.Cards[(int)Ferry];
+        Check(t.Cost==2 && t.Exhaust && t.Retain && t.Temporary && !Battle.NeedsTarget(Ferry),"Ferry keywords");
+        foreach(var set in new[]{StarterSet.Cavalry,StarterSet.Infantry,StarterSet.Shield,StarterSet.Archer}) {
+            bool sword=set==StarterSet.Infantry, drew=false, missed=false;
+            int poems=Campaign.TianBit(TenSteps)|Campaign.TianBit(LeaveNoTrace);
+            var current=new Campaign(525,Campaign.Version,0,set,tianUnlocks:poems);
+            var pool=current.TianCards(false);
+            Check(pool.Contains(LeaveNoTrace) && pool.Contains(TenSteps)==sword,"Unlocked poem pool "+set);
+            for(int i=0;i<80;i++) {
+                var run=new Campaign(525,"SC73",0,set);
+                Check(run.Yongwang && !System.Linq.Enumerable.Contains(run.Chapters,Campaign.Chapter.Tongguan),"Era conflict");
+                var g=new Battle(i,run.RulesVersion,new RunRandom(i),new System.Text.StringBuilder(),Room.Boss,1,run);
+                typeof(Campaign).GetProperty("Fight").SetValue(run,g,null);
+                Check(g.Yongwang && g.LeftAlly==BattleAlly.LiBai && g.RiderCapacity==2 && g.Hand.Count==5 &&
+                    g.Hand.FindAll(x=>x==Ferry).Count+g.Deck.FindAll(x=>x==Ferry).Count==3,"Three shuffled ferries");
+                drew|=g.Hand.Contains(Ferry); missed|=!g.Hand.Contains(Ferry);
+                if(i>4)continue;
+                if(i==0) {
+                    g.Hand.Clear();g.Hand.Add(Ferry);g.Hand.Add(Ferry);
+                    g.EndRound();
+                    Check(g.Hand[0]==Ferry && g.Hand[1]==Ferry && g.Play(0) && g.Boats==1 && g.Grain==1 &&
+                        g.Enemies[1].Health==20 && g.Center.Health==120 && g.Enemies[2].Health==90 &&
+                        g.Boss.Health==360 && g.Exhausted.Contains(Ferry) && !g.Play(0),"Retain, pay two, stop at full left");
+                    g.EndRound();
+                    Check(g.Play(0) && g.Boats==2 && !g.DodgeAll,"Second boat");
+                    g.EndRound();
+                    int hp=g.Health;
+                    Play(g,Ferry);
+                    Check(g.DodgeAll && g.Boats==3,"Third boat");
+                    g.EndRound();
+                    Check(g.Health==hp && !g.DodgeAll && g.State==Phase.Command,"Cover lasts one turn without winning");
+                } else {
+                    int boats=i-1;
+                    if(boats>0) {
+                        foreach(var e in g.Enemies) if(e!=g.Boss) e.Health=80;
+                        if(boats==1)g.Boss.Health=80;
+                        Play(g,Ferry);
+                        Check(!g.Center.Alive && !g.Enemies[1].Alive && !g.Enemies[2].Alive &&
+                            g.Boss.Health==(boats==1?0:280),"Four swords after preparation");
+                        for(int k=1;k<boats;k++) {g.EndRound();Play(g,Ferry);}
+                    }
+                    if(g.State==Phase.Command){g.Center.Health=0;g.Boss.Health=1;Play(g,Strike,g.Boss);}
+                    Check(g.State==Phase.Held && g.Boats==boats,"Victory does not launch boats");
+                    Check(run.EarnedTian==((sword && boats>0?16:0) | (boats==3?32:0)),"Separate poem unlocks");
+                    Check((run.FerryPrize?.Contains("十步杀一人")==true)==(sword && boats>0) &&
+                        (run.FerryPrize?.Contains("千里不留行")==true)==(boats==3),"Poems "+set+" "+boats);
+                }
+            }
+            Check(drew && missed,"Not guaranteed in opening hand");
+        }
+        Console.WriteLine("PASS Yongwang four classes, shuffled and retained ferries, 80 damage, cover, endings, SC72/73 replays");
+    }
+
+    static void WujiangChecks()
+    {
+        var routes=new System.Collections.Generic.Dictionary<string,string>();
+        foreach(string line in System.IO.File.ReadAllLines("Tests/Wujiang.txt")) {
+            var row=line.Split(' ');
+            routes.Add(row[0],row[1]);
+            Check(RoadRun(row[1]).Wujiang,"Wujiang checkpoint "+row[0]);
+        }
+        var draws=new System.Collections.Generic.HashSet<string>();
+        for(int i=0;i<3000;i++) {
+            var run=new Campaign(i,"SC72");
+            draws.Add(string.Join(",",run.Chapters));
+            Check(!System.Linq.Enumerable.Contains(run.Chapters,Campaign.Chapter.Wujiang) ||
+                !System.Linq.Enumerable.Contains(run.Chapters,Campaign.Chapter.Mobei),"At most one Han chapter");
+        }
+        Check(draws.Count==88,"All SC72 draws");
+        var order=RoadRun(routes["Decision"]);
+        Check(order.AwaitingDecision && !order.Decide(3) && order.Decide(1) && !order.Decide(2),"Two mutually exclusive orders");
+        foreach(string ending in new[]{"East","Empty","Seat"}) {
+            var run=RoadRun(routes[ending]);
+            var f=run.Fight;
+            Check(f.State==Phase.Held && !f.Boss.Alive && f.XiangFell==(ending=="Empty") &&
+                f.XiangPresent==(ending!="Empty") && f.ReturnOrder==(ending!="East"),"Ending "+ending);
+            Check(!System.Linq.Enumerable.Contains(run.Deck,Overlord) && run.Continue() && !run.Continue() &&
+                run.Act==2 && RoadRun(run.ReplayCode).Act==2,"One settlement");
+        }
+        foreach(string name in new[]{"Early1","Early2"}) {
+            var f=RoadRun(routes[name]).Fight;
+            Check(f.FerryTaken && f.Round==f.ArrivalRound && f.Round<=4 && f.Boss.MaxHealth==240 &&
+                !f.BossProtected && f.Enemies[1].MaxHealth==60 && !f.Enemies[2].Alive,"Open flank "+name);
+            foreach(var e in f.Enemies) if(e.Alive) Check(e.Doubt && e.Status.ExposedRounds==1,"First turn effects");
+            f.EndRound();
+            Check(!f.Boss.Doubt && f.Boss.Status.ExposedRounds==0 && f.Boss.PursuitTurn==0 && f.Boss.Power==0,"Doubt delays setup");
+        }
+        foreach(string name in new[]{"Late1","Late2"}) {
+            var f=RoadRun(routes[name]).Fight;
+            Check(!f.FerryTaken && f.ArrivalRound==4 && f.BossProtected && f.XiangPresent &&
+                !f.CanTarget(Overlord,f.Boss) && f.Boss.MaxHealth==240 && f.FerryRemainder>0,"Reinforcements "+name);
+            foreach(var e in f.Enemies) Check(!e.Doubt && e.Status.ExposedRounds==0 && e.PursuitTurn==0,"Fresh army");
+        }
+        var g=RoadRun(routes["Boss1"]).Fight;
+        Check(g.XiangLife==60 && g.RiderCapacity==2 && g.Cost(Overlord)==0 && Copies(g,Overlord)==1,"Xiang Yu joins");
+        g.EndRound();
+        Check(g.XiangLife==50 && g.Enemies[1].TargetsXiang,"Left rider targets ally");
+        g=RoadRun(routes["Boss1"]).Fight;
+        for(int i=1;i<3 && !g.Hand.Contains(Overlord);i++) g.EndRound();
+        Check(g.Hand.Contains(Overlord),"First fifteen");
+        int grain=g.Grain;
+        Check(g.Play(g.Hand.IndexOf(Overlord),g.Center) && g.Grain==grain && g.Center.Health<=20 &&
+            g.Exhausted.Contains(Overlord) && Copies(g,Overlord)==1,"Single use attack");
+        for(int round=1;round<=3;round++) {
+            g=RoadRun(routes["Boss2"]).Fight;
+            while(g.Round<round) {
+                foreach(var enemy in g.Enemies) enemy.Doubt=true;
+                g.EndRound();
+            }
+            g.Enemies[1].Health=g.Enemies[2].Health=0;
+            g.Center.Health=1;
+            Play(g,Strike,g.Center);
+            Check(g.FerryTaken && g.ArrivalRound==round+1 && g.Round==round+1 && g.Boss.Doubt &&
+                g.Boss.Status.ExposedRounds==1 && g.XiangPresent && g.State==Phase.Command,"Clear on round "+round);
+        }
+        g=RoadRun(routes["Boss2"]).Fight;
+        Play(g,Cavalry); Play(g,Cavalry); Play(g,Cavalry);
+        var middle=g.Riders[1];
+        var right=g.Riders[2];
+        g.Enemies[1].Health=g.Enemies[2].Health=0;
+        g.Center.Health=1;
+        g.EndRound();
+        Check(g.XiangPresent && g.Riders.Count==2 && g.Riders[0]==middle && g.Riders[1]==right &&
+            g.RiderFile(0)==0 && g.RiderFile(1)==2,"Ally takes left, preserves right and newest two");
+        Play(g,Cavalry);
+        Check(g.Riders[0]==right && g.RiderFile(0)==2 && g.RiderFile(1)==0,"Replace only the oldest squad");
+        g.EndRound(); g.EndRound();
+        Check(g.XiangFell && g.RiderFile(0)==2 && g.RiderFile(1)==0,"Keep files when left opens");
+        if(g.State==Phase.Command) {
+            Play(g,Cavalry);
+            Check(g.RiderFile(2)==1,"Use newly vacant left file");
+        }
+        var origin=RoadRun(routes["Boss2"]);
+        var second=RoadRun(routes["Second"]);
+        Check(second.Act==2 && second.Fight.Enemies[1].Health==80 && second.Fight.Enemies[2].Health==80,"Second act wings");
+        for(int hp=1;hp<=260;hp++) {
+            var campaign=hp<=220?origin:second;
+            g=new Battle(campaign.Seed,Campaign.Version,new RunRandom(campaign.Seed),new System.Text.StringBuilder(),Room.Boss,campaign.Act,campaign);
+            Check(!g.XiangPresent && Copies(g,Overlord)==0 && g.RiderCapacity==3,"Three free files");
+            for(int i=0;i<3;i++) {
+                g.Bag.Add(Kit.Prepared);
+                Check(g.UseKit(g.Bag.Count-1),"Protect the test army from the scout penalty");
+                Play(g,Guard);
+                if(i<2) g.EndRound();
+            }
+            var old=g.Center;
+            old.Health=Math.Min(hp,100);
+            g.Enemies[1].Health=Math.Max(0,Math.Min(hp-100,g.Enemies[1].MaxHealth));
+            g.Enemies[2].Health=Math.Max(0,hp-100-g.Enemies[1].Health);
+            old.Status.Expose(4);
+            old.Doubt=true;
+            g.EndRound();
+            Check(g.Round==4 && g.FerryRemainder==hp && !g.FerryTaken && old!=g.Center &&
+                g.Center.Status.ExposedRounds==0 && g.Boss.Health==(campaign.Act==1?240:300) && !g.Boss.Doubt,$"New formation {hp} R{g.Round} HP {g.Health} rem {g.FerryRemainder} boss {g.Boss.Health}");
+            int j=0;
+            foreach(int slot in new[]{1,0,2}) {
+                var e=g.Enemies[slot];
+                Check(e.Health==e.MaxHealth && e.Health==80+(hp+2-j++)/3,"Exact shares "+hp);
+            }
+            Play(g,Thunder);
+            g.EndRound();
+            Check(g.Round==4 && g.XiangPresent && g.IsExtraTurn,"Extra turn does not advance charge");
+            g.EndRound();
+            Check(g.Round==5 && g.XiangPresent && !g.XiangFell,"Second full round");
+            int before=hp==260?300:hp;
+            g.Boss.Health=before;
+            g.EndRound();
+            Check(g.Round==6 && g.XiangFell && g.ChargeBefore==before && g.Boss.Health==(before<100?1:20) &&
+                !g.XiangPresent && g.RiderCapacity==3 && g.BossProtected && !g.CanTarget(Strike,g.Boss),
+                "Charge leaves guards intact "+hp);
+        }
+        foreach(string line in System.IO.File.ReadAllLines("Tests/ChapterEncounters.txt")) {
+            var row=line.Split(' ');
+            if(!row[1].StartsWith("SC72-")) continue;
+            g=RoadRun(row[1]).Fight;
+            int deadline=g.RiverLimit;
+            for(int i=0;i<deadline;i++) { Check(!g.PursuersHere,"No early arrivals"); foreach(var enemy in g.Enemies) enemy.Doubt=true; g.EndRound(); }
+            Check(g.ArrivalRound==deadline+1 && g.Enemies[g.Special==Army.Dongcheng?3:g.Special==Army.MarshRiders?2:0].Alive,
+                "Reinforcement "+row[0]);
+        }
+        Console.WriteLine("PASS SC72 Wujiang formations, 80 base, charge threshold, two orders, three endings and replay");
+    }
+
+    static void TianRewards()
+    {
+        CheckOpeningVictory("SC74");
+        foreach(string invalid in new[]{"SC73-9-W01Q1X","SC74-9-W00Q1X","SC74-9-W64Q1X",
+            "SC74-9-WA1Q1X","SC74-9-W01W02Q1X","SC74-9-Q1XW01"})
+            Check(!RunAction.TryRead(invalid,out _,out _),"Reject invalid unlock "+invalid);
+        foreach(var set in new[]{StarterSet.Cavalry,StarterSet.Archer,StarterSet.Infantry,StarterSet.Shield}) {
+            var fresh=new Campaign(9,Campaign.Version,0,set);
+            var run=new Campaign(9,Campaign.Version,15,set,memorialUnlocked:true,tianUnlocks:63);
+            var copy=RoadRun(run.ReplayCode);
+            Check(copy.TianUnlocks==63 && copy.EarnedTian==0 && copy.MemorialUnlocked && copy.ShopUnlocks==15 &&
+                copy.Profession==set,"Replay uses independent departure snapshots");
+            var shop=run.TianCards(true);
+            var boss=run.TianCards(false);
+            var expected=new System.Collections.Generic.HashSet<Card>{Fury,United};
+            if(run.Archer) expected.UnionWith(new[]{FlyingGeneral,MasterArcher,LightningRide,Unerring,HalberdShot,
+                CarvedBow,HeartShot,NockedArrow,SunShot});
+            else if(run.Shield) expected.UnionWith(new[]{Unyielding,StandFirm,Bulwark});
+            else if(run.Infantry) expected.UnionWith(new[]{TenBlades,SplitSky,SwordStorm});
+            else expected.UnionWith(new[]{ThousandRide,IronTorrent,SevenCharges,WindRider,Overrun,Decapitate});
+            Check(expected.SetEquals(shop) && expected.SetEquals(fresh.TianCards(true)) &&
+                expected.SetEquals(fresh.TianCards(false)) && !run.RegularCards().Exists(c=>Battle.RankOf(c)==CardRank.Tian),
+                "Independent shop and ordinary pools "+set);
+            expected.UnionWith(new[]{Stronghold,PaperStrategy,Flood,LeaveNoTrace});
+            if(run.Archer) expected.Add(MountedArchery);
+            if(run.Infantry) expected.Add(TenSteps);
+            Check(expected.SetEquals(boss) && expected.SetEquals(copy.TianCards(false)),"Full boss pool "+set);
+        }
+        var oldWins=new[]{"Stronghold","PaperStrategy","Flood","MountedArchery"};
+        for(int i=0;i<oldWins.Length;i++) {
+            var victory=RoadRun(System.IO.File.ReadAllText("Assets/Resources/Jieting/Story"+oldWins[i]+".txt").Trim());
+            Check(victory.EarnedTian==(1<<i),"Credit actual boss outcome "+oldWins[i]);
+        }
+        var rows=System.IO.File.ReadAllLines("Tests/TianRewards.txt");
+        string code=rows[0].Split(' ')[1];
+        var first=RoadRun(code);
+        Check(first.EarnedTian==1 && first.TianUnlocks==0 && first.CardRewards[0]==Stronghold &&
+            first.CardRewards[1]==Decapitate && first.Continue(0) && !first.TianCards(false).Contains(Stronghold),
+            "Skipping the fixed reward still unlocks it for later runs only");
+        var next=new Campaign(9,"SC74",0,StarterSet.Cavalry,tianUnlocks:first.EarnedTian);
+        Check(next.TianCards(false).Contains(Stronghold) && !next.TianCards(false).Contains(PaperStrategy) &&
+            !next.TianCards(true).Contains(Stronghold),"One unlock cannot release another card");
+        var later=RoadRun(code.Replace("-Q1X","-W63Q1X"));
+        Check(later.CardRewards[0]==Stronghold && later.CardRewards[1]==Flood && later.EarnedTian==1 &&
+            later.Continue(2) && System.Linq.Enumerable.Contains(RoadRun(later.ReplayCode).Deck,Flood),
+            "Unlocked random card alongside fixed reward, including replay");
+        var vendor=RoadRun(rows[1].Split(' ')[1].Replace("-Q1X","-W63Q1X"));
+        CheckShop(vendor);
+        int slot=0;
+        while(slot<vendor.Stock.Count && (!vendor.Stock[slot].Tactic.HasValue ||
+            Battle.RankOf(vendor.Stock[slot].Tactic.Value)!=CardRank.Tian)) slot++;
+        int merit=vendor.Merit;
+        Check(slot<vendor.Stock.Count && vendor.Buy(slot) && vendor.Merit==merit-120 && !vendor.Buy(slot) &&
+            System.Linq.Enumerable.Contains(RoadRun(vendor.ReplayCode).Deck,vendor.Stock[slot].Tactic.Value),
+            "Quartermaster purchase and replay");
+        Console.WriteLine("PASS Tian cards, four professions, boss unlocks, departure snapshots, shops and replays");
+    }
+
+    static void YilingMapChecks(RouteMap map)
+    {
+        int flags=0, seen=0;
+        int[] lo=new int[4], hi=new int[4];
+        for(int r=1;r<=15;r++) {
+            int[] nextLo={99,99,99,99}, nextHi={-99,-99,-99,-99};
+            for(int j=0;j<map.Width(r);j++) {
+                var team=map.FlagAt(r,j);
+                int n=team==YilingTeam.None?0:1;
+                if(n==1) { flags++; seen|=1<<(int)team; }
+                for(int i=0;i<map.Width(r-1);i++) if(map.Linked(r-1,i,j)) {
+                    nextLo[j]=Math.Min(nextLo[j],lo[i]+n);
+                    nextHi[j]=Math.Max(nextHi[j],hi[i]+n);
+                }
+            }
+            lo=nextLo; hi=nextHi;
+        }
+        Check(flags==6 && seen==126 && Array.IndexOf(lo,0)>=0 && Array.IndexOf(hi,6)>=0,"Yiling must allow zero and six rescues");
+    }
+
+    static void YilingChecks()
+    {
+        var codes=new System.Collections.Generic.Dictionary<string,string>();
+        foreach(var line in System.IO.File.ReadAllLines("Tests/Yiling.txt")) {
+            var pair=line.Split(' ');
+            codes.Add(pair[0],pair[1]);
+            var c=RoadRun(pair[1]);
+            Check(c.Yiling,"Yiling replay "+pair[0]);
+            var g=c.Fight;
+            switch(pair[0]) {
+                case "Convoy": case "Boats":
+                    for(int choice=0;choice<2;choice++) {
+                        var visit=RoadRun(pair[1]);
+                        Check(visit.AwaitingVisit && visit.ChooseVisit(choice) && visit.RescueCount==c.RescueCount+1 &&
+                            (pair[0]=="Boats"?visit.WaterChosen==(choice==0):visit.GrainChosen==(choice==1)) &&
+                            !visit.ChooseVisit(choice) && RoadRun(visit.ReplayCode).RescueCount==visit.RescueCount,"One rescue per choice");
+                    }
+                    break;
+                case "Council": Check(c.Row==16 && !c.AwaitingDecision && c.RescueCount==0,"No extra council choice"); break;
+                case "Count6": Check(c.RescueCount==6 && g.Round==1 && !g.RoadOpen,"Six before battle"); break;
+                case "Cart": Check(g.Hand.Contains(CartShield) && g.Round==2,"Cart support"); break;
+                case "Opened": Check(g.RoadOpen && !g.Hand.Exists(Battle.IsExit) && !g.Center.Alive,"No mid-turn draw"); break;
+                case "Land": case "Boat":
+                    Check(g.Hand[0]==(pair[0]=="Land"?MountainExit:BoatExit) && g.Hand.FindAll(Battle.IsExit).Count==1,"Withdrawal ordered before normal draw");
+                    break;
+                case "火断归途": Check(g.State==Phase.Overrun && c.YilingEnding==null && g.Report.Contains(pair[0]),"Failure awards nothing"); break;
+                default:
+                    Check(c.YilingEnding==pair[0] && g.State==Phase.Held && c.CardRewards.Count==(g.Withdrew?0:4) &&
+                        !g.Hand.Exists(Battle.IsExit),"Unique outcome "+pair[0]);
+                    break;
+            }
+        }
+        for(int act=1;act<=3;act++) {
+            YilingMapChecks(new RouteMap(act));
+            for(int seed=0;seed<100;seed++) YilingMapChecks(RouteMap.YilingMap(new RunRandom(seed),"SC75",act));
+        }
+        foreach(var set in new[]{StarterSet.Cavalry,StarterSet.Infantry,StarterSet.Archer,StarterSet.Shield}) {
+            var c=new Campaign(162,"SC75",0,set);
+            var g=new Battle(162,"SC75",new RunRandom(162),new System.Text.StringBuilder(),Room.Boss,1,c);
+            Check(g.Yiling && g.LeftAlly==BattleAlly.ZhaoYun && g.RightAlly==BattleAlly.LiuBei &&
+                g.RiderCapacity==1 && g.Center.Health==80 && g.Boss.Health==260,"Shared escort formation "+set);
+            typeof(Battle).GetProperty("Health").SetValue(g,900,null);
+            foreach(int attack in new[]{20,40,20,50,40}) {
+                Check(g.Incoming==attack && g.RoadOpen==(g.Round>=5),"Lu Xun round "+g.Round+" power "+g.Incoming);
+                if(g.Round<5) g.EndRound();
+            }
+            Check(g.Hand[0]==MountainExit && g.Hand.Count==5,"Fifth round one plus four");
+        }
+        foreach(int target in new[]{5,9,10}) {
+            var g=RoadRun(codes["Count6"]).Fight;
+            typeof(Battle).GetProperty("DodgeDraw").SetValue(g,target-5,null);
+            g.EndRound();
+            Check(g.Hand.Count==Math.Min(10,target+1) && g.Hand[g.Hand.Count-1]==FieldRations,"Grain reserves a slot "+target);
+            g.EndRound();
+            Check(g.Hand.FindAll(x=>x==FieldRations).Count==1 && g.Play(g.Hand.IndexOf(FieldRations)) &&
+                !g.Discard.Contains(FieldRations),"Retain and exhaust support");
+        }
+        var battle=RoadRun(codes["Count6"]).Fight;
+        battle.Hand.Clear();
+        typeof(Battle).GetField("grain",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).SetValue(battle,20);
+        Play(battle,Cavalry); Play(battle,Cavalry);
+        var middle=battle.Riders[0];
+        battle.Center.Health=1;
+        Play(battle,Strike,battle.Center);
+        Check(battle.RoadOpen && battle.RiderCapacity==3 && battle.Riders[0]==middle &&
+            battle.RiderFile(0)==0 && !battle.Hand.Exists(Battle.IsExit),"Keep middle through escort");
+        Play(battle,Cavalry); Play(battle,Cavalry); Play(battle,Cavalry);
+        Check(battle.Riders.Count==3 && battle.RiderFile(0)==1 && battle.RiderFile(1)==2 &&
+            battle.RiderFile(2)==0 && !battle.Riders.Contains(middle),"Replace oldest in its file");
+        CheckOpeningVictory("SC75");
+        Console.WriteLine("PASS Yiling routes, 4 professions, formations, support, withdrawal, 6 endings and campaign replay");
     }
 
     static void Main(string[] args)
     {
+        if(args.Length==0 || Array.IndexOf(args,"--yiling")>=0) { YilingChecks(); if(args.Length>0) return; }
+        if(args.Length==0 || Array.IndexOf(args,"--tian")>=0) { TianRewards(); if(args.Length>0) return; }
+        if(args.Length==0 || Array.IndexOf(args,"--yongwang")>=0) { YongwangChecks(); if(args.Length>0) return; }
+        if(args.Length==0 || Array.IndexOf(args,"--wujiang")>=0) { WujiangChecks(); if(args.Length>0) return; }
+        if(args.Length==0 || Array.IndexOf(args,"--final-boss")>=0) { FinalBossChecks(); if(args.Length>0) return; }
         if(args.Length==0 || Array.IndexOf(args,"--memorial")>=0) { Memorial(); if(args.Length>0) return; }
+        if(args.Length==0 || Array.IndexOf(args,"--route-choices")>=0) { RouteChoices(); if(args.Length>0) return; }
+        if(args.Length==0 || Array.IndexOf(args,"--battle-review")>=0) { BattleReviews(); if(args.Length>0) { XiangfanOrders(); return; } }
+        if(args.Length==0 || Array.IndexOf(args,"--chapter-tiers")>=0) { ChapterTiers(); if(args.Length>0) return; }
         if(args.Length==0 || Array.IndexOf(args,"--scout-leak")>=0) { ScoutLeak(); if(args.Length>0) { ZhaoEncounters(); return; } }
         if(args.Length==0 || Array.IndexOf(args,"--encounter-pacing")>=0) { EncounterPacing(); if(args.Length>0) return; }
         if(args.Length==0 || Array.IndexOf(args,"--chapter-fights")>=0) { ChapterFights(); if(args.Length>0) return; }
@@ -7733,6 +8513,7 @@ static class BattleChecks
         }
         if(Array.IndexOf(args,"--changping-balance")>=0) { ChangpingBalance(); return; }
         if(args.Length==0 || Array.IndexOf(args,"--bitiguan")>=0) { BitiguanChecks(); if(args.Length>0) return; }
+        if(Array.IndexOf(args,"--allies")>=0) { AllyFormationChecks(); return; }
         if(Array.IndexOf(args,"--tumu")>=0) { TumuChecks(); return; }
         Mobei();
         if(Array.IndexOf(args,"--mobei")>=0) return;

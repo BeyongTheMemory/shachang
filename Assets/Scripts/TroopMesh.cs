@@ -77,7 +77,7 @@ namespace Shachang
         // Foot professions share one sampler to stay within the shader limit.
         public void SetBattleSheets(Battle game)
         {
-            SetChapterRanks(game.Special);
+            SetChapterRanks(game);
             atlas[(int)Sheet.Infantry]=game.Archer ? "Archer" : game.Shield ? "Shield" : "Infantry";
         }
 

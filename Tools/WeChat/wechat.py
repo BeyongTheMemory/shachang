@@ -136,6 +136,20 @@ def adapt_wasm_loader(path):
     # no browser fetch. WXGameKit supplies the compressed subpackage path.
     js = path.read_text(encoding='utf-8')
     original = js
+    # Unity 6.7 keeps these views local, but the WeChat audio bridge reads
+    # Module.HEAPU8 on sound load and Module.HEAPF32 on PCM playback.
+    # Publish the fresh views on every memory growth, including startup.
+    if 'window.WXWASMSDK._JS_Sound_Load' in js:
+        for name, array in (('HEAPU8', 'Uint8Array'), ('HEAPF32', 'Float32Array')):
+            view = f'{name}=new {array}(b)'
+            if f'Module.{name}=' not in js and f'Module["{name}"]=' not in js:
+                if js.count(view) != 1:
+                    raise ValueError(f'无法定位微信音频内存视图 {name}')
+                js = js.replace(view, f'Module.{name}=' + view)
+        # The SDK's getWasmTableEntry fallback is absent from this player.
+        callback = 'dynCall_vi=dynCalls["vi"]=wasmExports["dynCall_vi"]'
+        if 'function getWasmTableEntry(' not in js and ';'+callback in js:
+            js = js.replace(';'+callback, ';Module.dynCall_vi='+callback)
     # The Unity browser audio timer is unavailable in the mini game.
     js = js.replace('var _JS_Sound_Init=function(){',
                     'var _JS_Sound_Init=window.WXWASMSDK._JS_Sound_Init || function(){')

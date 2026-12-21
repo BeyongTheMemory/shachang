@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>十面埋伏 · 霸王渡江 | 无限沙场</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 40% 30%,#343b3b,#111d23 65%,#0a1419);min-height:100vh;color:#ffefd2;font:15px/1.6 system-ui,"PingFang SC",sans-serif}
+main{max-width:940px;padding:26px;margin:auto;display:grid;grid-template-columns:minmax(345px,394px) 1fr;gap:64px;align-items:center}
+section{background:#162529;container-type:inline-size;box-shadow:0 0 0 1px #dfb16a,0 0 0 5px #0b171b,0 20px 60px #0007}
+#view{min-height:188cqw;display:flex;flex-direction:column;font-size:4cqw}
+h1,h2,b,.verse{font-family:"Songti SC",STSong,serif}h1,h2,p{margin:0}h1{font-size:44px;letter-spacing:.1em;color:#ffe1a8}h2{font-size:6.6cqw;letter-spacing:.06em}
+header,.row{display:flex;justify-content:space-between;align-items:center;gap:2cqw}header{height:10cqw;padding:0 4cqw;font-size:3.4cqw;color:#f1c585;border-bottom:1px solid #987142;letter-spacing:.08em}
+.art,.arena{background:url(RiverDawn.png) 0 0/200% auto;position:relative;image-rendering:pixelated}
+.art{height:99.7cqw}.rise{background-position:100% 0}.boat{background-position:100% 100%}.shore{background-position:0 100%}.battle .piece.protected{opacity:1}.protected .plate{border-color:#88caca}.unit.charging{z-index:5;pointer-events:none}
+.art:after{content:"";position:absolute;inset:68% 0 0;background:linear-gradient(transparent,#162529)}
+.copy{display:flex;flex-direction:column;position:relative;gap:2.4cqw;padding:0 4.6cqw 4cqw;margin-top:-9cqw;flex:1}.push{flex:1}.verse{font-weight:bold;font-size:4.7cqw;line-height:1.7;color:#ffe5b4}
+button{font:inherit;line-height:1.5;border:1px solid #65716a;background:#233639;color:#fff1d5;cursor:pointer;border-radius:4px;padding:8px 12px}button:enabled:hover,button:focus-visible{outline:2px solid #efc784;outline-offset:1px;filter:brightness(1.14)}button:disabled{opacity:.42;cursor:default}
+.copy button{padding:2.2cqw 3cqw;text-align:left}.copy button b{color:#ffca78;margin-right:2cqw}.copy button small{display:block;color:#b1d7cf;font-size:3.35cqw;margin-top:.8cqw}.copy .main,.main{background:linear-gradient(#ffdf9f,#dfa858);border-color:#ffdda4;color:#382417;text-align:center;font-weight:bold}
+.copy .key{background:#512c28;border-color:#c7774b}.key small{color:#ffd1a1!important}
+aside{color:#b8cbc7}aside p{margin:10px 0 22px}aside .tag{letter-spacing:.22em;font-size:13px;color:#f5bc78}aside nav{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:24px 0 12px}nav button{text-align:left;font-size:14px}nav button.active{border-color:#edb465;color:#ffdc9b;background:#473222}aside .row{gap:9px}aside .row button{flex:1}hr{border:0;border-top:1px solid #405054;margin:24px 0}
+footer{font-size:13px;color:#99b2b0}a,.gold{color:#ffd188}.red{color:#ffac8a}.mint{color:#a8e0d5}
+#view,.panel{position:relative}
+.battle{background:#162136;color:#ffefcf;font-size:3.7cqw;font-weight:600;font-family:system-ui,"PingFang SC",sans-serif}
+.battle header{height:9.5cqw;border:none;padding:0 1.2cqw;font-size:4.1cqw;color:#ffda89}
+.battle button{border-radius:1px;background:#233046;padding:.65cqw 3cqw;border-color:#b28d58}
+.battle header button{font-size:3.7cqw}
+.arena{--h:19cqw;height:118cqw;background-position:0 100%;background-size:200% 200%;overflow:hidden}
+.piece,.unit{position:absolute;transform:translateX(-50%);text-align:center;width:30cqw;font-size:3.25cqw;line-height:1.3}
+.battle .piece{top:28%;background:none;border:0;padding:0;color:#ffeccc}
+.battle .piece.boss{top:1%}.unit.squad{bottom:26%}
+/* 两骑共用马蹄线。白马图格底部透明 17.5/313.5，乌骓 16/1254。 */
+.arena{--ground:1.9%}
+.unit.hero{bottom:calc(var(--ground) - var(--h)*.06629)}
+.unit.xiang{bottom:calc(var(--ground) - var(--h)*.01066)}
+.battle .piece.chosen .plate{border-color:#ffcd54;box-shadow:0 0 0 1px #835321}
+.plate{display:inline-block;background:#141e32f7;border:1px solid #8b99a8;min-width:21cqw;padding:.2cqw 1.2cqw;white-space:nowrap;vertical-align:top}
+.intent{display:block;color:#ffc28b;border-top:1px solid #657382}.idle{color:#93dec8}
+.meter{display:block;background:#4c4150;height:1cqw}.meter i{display:block;background:#4ed6bd;height:100%}
+.piece .meter i{background:#ec9760}
+.sprite{display:block;margin:auto;--size:calc(var(--h)*.67);width:var(--size);height:var(--size);background:url(../../../Assets/Resources/Jieting/Pixel/CavalryRanks.png) 0 33.333% /400% 400%}
+.p1 .sprite{background-position:0 66.667%;--size:calc(var(--h)*.76)}.p2 .sprite{background-position:0 0}.elite .sprite{--size:calc(var(--h)*.72)}
+.boss .sprite{background-image:url(../../../Assets/Resources/Jieting/Pixel/WeiRanks.png);background-position:0 100%;--size:calc(var(--h)*1.07)}
+.hero .sprite{background-image:url(../../../Assets/Resources/Jieting/Pixel/Chibi.png);background-position:0 0;--size:calc(var(--h)*1.1875)}
+.xiang .sprite{image-rendering:auto;background:url(XiangYuRear.png) center/contain no-repeat;--size:calc(var(--h)*.8353)}
+.squad{width:31cqw}.ranks{position:relative;height:calc(var(--h)*.88)}
+.ranks i{image-rendering:auto;position:absolute;width:calc(var(--h)*.71);height:calc(var(--h)*.71);transform:translateX(-50%);background:url(../../../Assets/Resources/Jieting/Pixel/Squad.png) 0 0/400% 400%}
+.stats{display:flex;align-items:center;gap:4cqw;height:18.3cqw;padding:1cqw 2cqw;text-align:center}
+.avatar{width:16cqw;height:16cqw;background:url(../../../Assets/Resources/Jieting/Pixel/ChibiCards.png) 100% 100%/300% 200%;image-rendering:pixelated}
+.stats .meter{height:3cqw;width:32cqw;border:1px solid #ffd892}.stats .meter i{background:#a0e3ff}
+.tabs{border-block:1px solid #617089;display:flex;height:10cqw}
+.tabs button{flex:1;background:none;border:none;color:#adbfd1;font-size:4cqw}
+.tabs .current{color:#ffd68c;box-shadow:inset 0 -2px #ffd68c}
+.empty{height:37cqw;display:grid;place-items:center;color:#b9c8da}
+.battle .end{background:#bd4023;border-color:#f29260;padding:1.7cqw 3.6cqw}
+.foot .pile{min-width:15cqw;padding:1.6cqw 1cqw}
+.pop{position:absolute;inset:0;background:#050e1fc4;display:grid;place-items:center;z-index:8}
+.window{background:#15233a;border:2px solid #dca75e;width:90%;padding:4cqw;line-height:1.8;font-weight:400;max-height:90%;overflow:auto}
+.window h2{font-size:5cqw;color:#ffda89}.window p{margin:3cqw 0}.window button{width:100%;margin-top:2cqw}
+.compact .arena{height:77cqw;--h:10.6cqw}
+.compact .piece,.compact .unit{font-size:2.95cqw}.compact .unit.squad{bottom:25%}
+.compact .piece{top:29%}.compact .ranks i{width:7.5cqw}
+@media(max-height:710px){#view .arena{height:77cqw;--h:10.6cqw}#view .unit.squad{bottom:25%}#view .piece,#view .unit{font-size:2.95cqw}#view .piece{top:29%}#view .boss{top:1%}}
+.hand{height:37cqw;display:flex;align-items:center;justify-content:center;gap:.6cqw}
+.battle .hand button{width:19cqw;height:33cqw;padding:0;background:#ffebbd;color:#392311;border:2px solid #cc9849;border-radius:2px;font-weight:bold;font-size:3.1cqw;line-height:1.25;position:relative;overflow:hidden}
+.hand b{display:block;background:#55301b;color:#ffedcd;font-size:3.65cqw;padding:.6cqw 0;margin-bottom:.6cqw}
+.print{display:block;height:16cqw;background:url(../../../Assets/Resources/Jieting/Pixel/ChibiCards.png) 0 0/300% 200%;image-rendering:pixelated}
+.rider .print{background-position:100% 0}.guard .print{background-position:50% 0}.strike .print{background:url(RiverDawn.png) 96% 6%/325% auto;image-rendering:pixelated}
+.strike b{background:#792c1a}.cost{position:absolute;left:0;top:0;width:5cqw;background:#15222b;color:#ffdc9a;border:1px solid #ffdb83;font-size:3.5cqw}
+.foot{padding:2cqw 2.5cqw;border-top:1px solid #67583b;font-size:3.6cqw}.end{background:#b93f26;border:1px solid #ee965b;padding:2cqw 4cqw;font-weight:bold}
+@media(max-width:770px){main{display:flex;flex-direction:column;gap:28px;max-width:436px;padding:10px}section{width:100%}aside{padding:6px}h1{font-size:32px}}
+.board{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;max-width:none;padding:18px;align-items:start;pointer-events:none}
+.panel{display:flex;flex-direction:column;font-size:4cqw;min-height:220cqw}
+.compact .panel{min-height:0}.battle .hand .strike{border-color:#f5c264}.battle .hand .strike b{background:#952d24}
+.demo .panel{min-height:0}
+.xiang .sprite{position:relative;z-index:2;pointer-events:none}
+.piece .sprite{image-rendering:auto}
+</style>
+<main><section><div id="view" aria-live="polite"></div></section>
+<aside><div class="tag">无限沙场　／　楚汉　／　关卡推演</div>
+<h1>十面埋伏</h1>
+<div class="verse" style="font-size:20px">身后五千骑，江边一条船。</div>
+<p>三轮之内夺下渡船，趁追兵阵脚未稳迎击灌婴。超时后，夺舟军的剩余生命会加给灌婴的三队卫骑。击退灌婴才能渡江。</p>
+<nav></nav><div class="row"><button id="undo" onclick="undo()">退一步</button><button onclick="jump(1)">重选劝词</button></div>
+<hr><div class="tag" id="tip"></div><p id="note"></p>
+<footer>关底样例 · 固定种子，每轮抽五张。跳转可对比两个相邻轮次。满编样例含骑兵队，距离固定为零。省略行军、职业加成、宝物和复活。除项羽外的兵将借用项目图集。<br><a href="Design.md">完整关卡案</a>　／　<a href="RiverDawn.png">场景原图</a></footer>
+</aside></main>
+<script src="Chase.js"></script>
+<script>
+const $=q=>document.querySelector(q);
+const steps=['垓下突围','乌江劝渡','抽到霸王出击','超时合围','满编迎援','左骑点名','死亡冲锋','灌婴剩 99 血','全歼夺船','追兵整队'];
+let page=1,s=null,stack=[],tab=0,pop='';
+function save(){stack.push([page,structuredClone(s),tab])}
+function undo(){if(stack.length){[page,s,tab]=stack.pop();pop='';draw()}}
+function jump(i){
+ save();page=[0,1,2,3,6,7,8,9,10,11][i];tab=0;pop='';
+ s=i>=8?example():i>=6?beforeCharge():i===4?formation():i===5?start():i>=2?example(i===3,i===2):null;
+ if(i>=8)act(s,'card',s.hand.indexOf('hit'));
+ if(i===9)act(s,'end');
+ if(i===7){s.life[1]=0;s.life[3]=99;s.target=3}
+ draw();
+}
+function choose(i){save();s=start(i);page=4;tab=0;pop='';draw()}
+const still=['#board','#formation','#short','#acting','#chargeboard'].includes(location.hash);
+async function animateCharge(frame){
+ const main=$('main');
+ main.inert=true;
+ try{
+   $('#view').innerHTML=fight(frame);
+   $('#tip').textContent='劝归 · 死亡冲锋';
+   $('#note').textContent='项羽从左翼直取灌婴。';
+   const rider=$('.xiang'),boss=$('.boss .sprite');
+   rider.classList.add('charging');
+   const a=$('.xiang .sprite').getBoundingClientRect(),b=boss.getBoundingClientRect();
+   const dx=b.left-a.right+b.width*.24,dy=b.top-a.top+b.height*.2;
+   const move=(x,y)=>'translate(calc(-50% + '+x+'px),'+y+'px)';
+   await rider.animate([
+     {transform:move(0,0),offset:0},
+     {transform:move(0,0),offset:.19},
+     {transform:move(-a.width*.13,dy*.42),offset:.62},
+     {transform:move(dx,dy),offset:1}
+   ],{duration:930,easing:'ease-in',fill:'forwards'}).finished;
+   const plate=$('.boss .plate');
+   plate.firstChild.nodeValue='灌婴 '+s.life[3]+'/'+s.bossMax;
+   $('.boss .meter i').style.width=100*s.life[3]/s.bossMax+'%';
+   boss.animate([{filter:'brightness(3)',transform:'translateY(-12%)'},{filter:'brightness(1)',transform:'translateY(0)'}],300);
+   $('.xiang .plate').innerHTML='项羽 0/60'+meter(0,60);
+   await rider.animate([{opacity:1,transform:move(dx,dy)},{opacity:1,transform:move(dx,dy),offset:.32},
+     {opacity:0,transform:move(dx-a.width*.25,dy+a.height*.46)+' rotate(-34deg)'}],
+     {duration:920,fill:'forwards'}).finished;
+ }finally{main.inert=false;draw()}
+}
+function play(key,i){
+ if(pop||$('main').inert)return;
+ const hit=key==='card'&&s.hand[i]==='strike',target=s.target,wasHere=!!s.allies[0];
+ let frame;
+ const animate=!still&&typeof window!=='undefined'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches&&typeof $('main').animate==='function';
+ save();act(s,key,i,animate?state=>frame=state:null);page=5;
+ if(frame)return animateCharge(frame);
+ draw();
+ if(s.phase!=='fight'||!animate)return;
+ const actor=$('.xiang .sprite');
+ if(!s.allies[0]||!actor?.animate)return;
+ if(hit){
+   const enemy=$('.p'+target+' .sprite');
+   const from=actor.getBoundingClientRect(),to=enemy?.getBoundingClientRect()||$('.arena').getBoundingClientRect();
+   const dx=(enemy?to.x+to.width*.42:to.x+to.width*[.17,.5,.83,.5][target])-from.right;
+   const dy=(enemy?to.y+to.height*.68:to.y+to.height*(target===3?.2:.45))-from.y;
+   actor.animate([{transform:'translate(0,0)'},{transform:'translate('+dx+'px,'+dy+'px)',offset:.47},{transform:'translate(0,0)'}],{duration:490,easing:'ease-in-out'});
+   enemy?.animate([{filter:'brightness(1)'},{filter:'brightness(2.3)'},{filter:'brightness(1)'}],{delay:170,duration:170});
+ }else if(!wasHere)actor.animate([{transform:'translateX(-100%)'},{transform:'translateX(0)'}],300);
+}
+function show(name){pop=name;draw()}
+function restart(){save();s=start(s.order);page=5;tab=0;pop='';draw()}
+function story(title,picture,copy){
+  return '<header>十面埋伏<span>'+title+'</span></header><div class="art '+picture+'"></div><div class="copy">'+copy+'</div>';
+}
+function cta(text,action){return '<div class="push"></div><button class="main" onclick="'+action+'">'+text+'</button>'}
+const ui=(text,code,klass='')=>'<button class="'+klass+'" onclick="'+code+'">'+text+'</button>';
+const meter=(hp,max)=>'<span class="meter"><i style="width:'+100*hp/max+'%"></i></span>';
+function chargeInfo(){
+ if(s.sacrificed)return '项羽已战死。';
+ if(s.order!==1||s.wounded)return '';
+ const when=s.joined?'第 '+s.chargeRound+' 轮开始时项羽将发动死亡冲锋，含本轮还可打 '+(s.chargeRound-s.round)+' 轮。':'灌婴到场两轮后项羽将发动死亡冲锋。';
+ return when+'冲锋无视中军保护。命中前灌婴不足 100 血则剩 1 血，否则剩 20 血。项羽随后战死。冲锋前击退灌婴可救下他。';
+}
+function formationInfo(s){
+ const front=s.maxLife.slice(0,3);
+ const remaining=front.reduce((total,hp)=>total+hp-guardBase,0);
+ return '夺舟军退场时共剩 '+remaining+' 血，均分给三队卫骑。每队基础 '+guardBase+' 血，入场时左、中、右各有 '+front.join('、')+' 血。';
+}
+function popup(){
+ if(!pop)return '';
+ let text='';
+ if(pop==='军略')text=ui('战斗要点',"show('战斗要点')");
+ else if(pop==='战斗要点')text=ui('胜利条件',"show('胜利条件')")+ui('友军与承伤',"show('友军与承伤')");
+ else if(pop==='胜利条件'){
+   const goal=s.joined?'第二阶段 · 击退灌婴。击退灌婴即渡江，其他汉军随他撤走。':'第一阶段 · 争夺渡船。含本轮还可打 '+(s.limit-s.round+1)+' 轮。全歼立即转入第二阶段，追兵全体狐疑、破绽各 1 轮。超时则第 '+(s.limit+1)+' 轮灌婴率三队卫骑入场。夺舟军退场，剩余生命总和均分给三队卫骑，每队另有 '+guardBase+' 点基础生命。两种情况都要击退灌婴才能渡江。';
+   const lineup=s.joined&&!s.cleared?'<p>'+formationInfo(s)+'</p>':'';
+   const rules=openingAdvantage(s)?'本轮全体敌军狐疑，跳过一次行动，下轮整队。破绽使本轮受到的伤害增加 50%。':protectedBoss(s)?'亲卫骑保护灌婴，普通攻击须先击退亲卫骑。':'';
+   text='<p>'+goal+'</p>'+lineup+(rules?'<p>'+rules+'</p>':'')+'<p>'+chargeInfo()+'</p><p>不能主动撤离。中军阵亡且未复活，本局失败。</p>';
+ }
+ else if(pop==='友军与承伤')text='<p>'+(s.sacrificed?'项羽冲锋战死，左格已开放。':s.wounded?'项羽已负伤离阵，左格重新开放。':s.allies[0]?'项羽在玩家左侧，锁定前排左格，前排中、右格可召唤。':deployment[s.order]+'归队时若满编，最早入场的一队让位。')+'</p><p>友军与中军分别承伤。左骑在项羽在场时攻击他。灌婴的全军攻击分别命中双方，防御与召唤物只保护中军。项羽重伤离阵仍可过关。</p>';
+ else if(pop==='重开')text='<p>从本次劝词对应的关底第一轮重新开始。</p>'+ui('重开战斗','restart()');
+ else text='<p>'+((pop==='抽牌堆'?s.deck:s.discard).map(c=>cards[c].name).join('　')||'空')+'</p>';
+ return '<div class="pop"><div class="window"><h2>'+pop+'</h2>'+text+ui('返回战斗',"show('')")+'</div></div>';
+}
+function friend(cls,x,name,hp,max,art='<i class="sprite"></i>'){
+ return '<div class="unit '+cls+'" style="left:'+x+'%"><div class="plate">'+name+' '+hp+'/'+max+meter(hp,max)+'</div>'+art+'</div>';
+}
+function fight(s){
+ const damage=intents(s);
+ let out='<div class="battle"><header>'+ui('军略',"show('军略')")+'十面埋伏 · 第 '+s.round+' 轮'+ui('重开',"show('重开')")+'</header><div class="arena">';
+ s.life.forEach((v,i)=>{
+   if(!v)return;
+   const max=s.maxLife[i];
+   const shield=i===3&&protectedBoss(s);
+   const intent=openingAdvantage(s)?'狐疑 1 · 破绽 1':(shield?'中军保护 · ':'')+(damage[i]?targetOf(s,i)+' '+damage[i]:'整队');
+   out+='<button class="piece p'+i+(i===3?' boss':'')+(shield?' protected':'')+(s.names[i]==='汉精骑'?' elite':'')+(s.target===i?' chosen':'')+'" style="left:'+([17,50,83,50][i])+'%" '+(shield?'disabled':'')+' onclick="play(\'aim\','+i+')"><span class="plate">'+s.names[i]+' '+v+'/'+max+meter(v,max)+'<span class="intent '+(openingAdvantage(s)?'gold':damage[i]?'':'idle')+'">'+intent+'</span></span><i class="sprite"></i></button>';
+ });
+ const slots=[17,50,83];
+ if(s.allies[0])out+=friend('xiang',slots[0],'项羽',s.allies[0].hp,60);
+ for(const u of s.troops){
+   let art='<div class="ranks">';
+   for(let j=0;j<6;j++)art+='<i style="left:'+(22+(j%3)*24+(j>=3?8:0))+'%;bottom:'+(j>=3?0:19)+'%"></i>';
+   out+=friend('squad',slots[u.slot],'骑兵'+('甲乙丙丁戊己庚辛壬癸'[u.id-1]||u.id),u.hp,10,art+'</div>');
+ }
+ out+=friend('hero',50,'中军',s.hp,100)+'</div>';
+ const hand=s.hand.map((id,i)=>{
+   const c=cards[id];
+   const text=id==='rider'?'召唤 1 队<br>骑兵':c.block?'获得 10 点<br>防御':'伤害 '+c.damage+'<br>'+(c.temporary?'临时 · 消失':'单体');
+   return '<button class="'+id+'" onclick="play(\'card\','+i+')" '+(s.food<c.cost?'disabled':'')+'><i class="print"></i><span class="cost">'+c.cost+'</span><b>'+c.name+'</b>'+text+'</button>';
+ }).join('');
+ out+='<div class="stats"><i class="avatar"></i><div>中军<br>'+s.hp+' / 100</div>'+meter(s.hp,100)+'<div>防御 '+s.block+'<br>距离 0</div></div>';
+ out+='<div class="tabs">'+['行动','锦囊','宝物'].map((name,i)=>ui(name,'tab='+i+';draw()',i===tab?'current':'')).join('')+'</div>';
+ out+=tab?'<div class="empty">'+(tab===1?'暂无锦囊':'暂无宝物')+'</div>':'<div class="hand">'+hand+'</div>';
+ return out+'<div class="row foot"><span class="gold">粮草 '+s.food+'/3</span>'+ui('抽 '+s.deck.length,"show('抽牌堆')",'pile')+ui('弃 '+s.discard.length,"show('弃牌堆')",'pile')+ui('结束回合',"play('end')",'end')+'</div>'+popup()+'</div>';
+}
+function draw(){
+ let out,tip='乌江劝渡',note='选一句话，看项羽如何答你。也可以直接跳到「抽到霸王出击」，打出这张牌后，比较补一击和结束回合的结果。';
+ if(page===0){
+   tip='两支追兵';note='十四步行军中，先在专属小战学习限时歼敌，再在东城精英战决定是否抢杀拦路军。推演从第十四步后的军议开始。';
+   out=story('垓下至东城','rise','<h2>楚歌四起</h2><p>八百骑趁夜出营。渡淮，百余骑。到东城，左右只剩二十八骑。</p><p>斥候　灌婴还在后头！有一队汉骑抄近道，直奔乌江渡口去了！</p><p>小将　大王，他们要夺船，断咱们的退路！</p><p class="verse">项羽　追！抢在他们前头！</p>'+cta('赶到乌江　→','jump(1)'));
+ }else if(page===1){
+   out=story('乌江 · 劝渡','','<h2>霸王不渡</h2><p>马蹄声一近，项羽握戟的手又紧了。</p><p class="verse">“八千子弟随我过江。见了他们的爹娘，我拿什么还？”</p><div class="push"></div>'+
+   orders.map(([name,line,effect],i)=>'<button class="'+(i===0?'key':'')+'" onclick="choose('+i+')"><b>'+name+'</b>'+line+'<small>'+effect+'</small></button>').join(''));
+ }else if(page===4){
+   const beat=['项羽撑着戟站起来。第一口气没接上，他停了一停。','项羽望了望渡船，把缰绳从亭长手里接了回来。'][s.order];
+   out=story('项羽 · '+orders[s.order][0],'rise','<h2>霸王起身</h2><p>'+beat+'</p><p class="verse">“'+orders[s.order][3]+'”</p><p>亭长　坡下那三队已摸到船边了！</p><p class="gold">'+orders[s.order][2]+'</p><p>'+deployment[s.order]+(s.order===1?'冲锋无视中军保护，提前获胜可救下项羽。':'')+'</p><p>'+s.limit+' 轮内全歼，追兵全体狐疑、破绽各 1 轮。击退灌婴才能渡江。</p>'+cta('随霸王夺船　→','pageFight()'));
+ }else if(s.phase==='fight'){
+   out=fight(s);tip=s.joined?'第二阶段 · 击退灌婴':'第一阶段 · 争夺渡船';
+   note=s.joined?(protectedBoss(s)?'亲卫骑保护灌婴，先击退亲卫骑。':'击退灌婴即可渡江，无须清掉两翼。'):'三轮内全歼，追兵全体狐疑、破绽各 1 轮。超时则夺舟军退场，剩余生命均分给三队卫骑。'+(s.order===0?'「霸王出击」占一个正常抽牌位，0 粮可用，打出后消失。':'');
+   if(s.serial&&s.joined)note='归队时项羽和玩家并排，锁定前排左格。你可以继续召唤，最早入场的骑兵会让位。';
+   if(s.serial&&!s.joined)note='满编样例。先打防御再结束回合，观察甲队让位，乙、丙保留。再打骑兵队，项羽仍在玩家左侧。';
+   if(pendingCharge(s)){
+     tip='劝归 · 第 '+s.chargeRound+' 轮开始时冲锋';
+     note=(s.round===s.chargeRound-1?'点「结束回合」观看冲锋。':'项羽归队，与玩家并骑。')+chargeInfo();
+   }
+   if(s.joined&&!s.cleared&&s.round===s.joinedRound)note=formationInfo(s)+note;
+   if(openingAdvantage(s)){
+     tip='第二阶段 · 追兵狐疑';
+     note='本轮灌婴和汉精骑跳过行动，受到的伤害增加 50%。一张「出击」能打 30 点。下轮两项状态消失，追兵整队。'+(pendingCharge(s)?'第 '+s.chargeRound+' 轮开始时项羽将冲锋。':'');
+   }else if(s.cleared&&s.round===s.joinedRound+1)note='狐疑与破绽已结束，追兵恢复原定的整队行动。出击伤害恢复为 20。'+(pendingCharge(s)?'这是救下项羽的最后一轮。':'');
+   if(s.sacrificed){tip='项羽战死 · 灌婴剩 '+s.life[3]+' 血';note=(protectedBoss(s)?'先击退亲卫骑，解除中军保护。':'')+'击退灌婴才能渡江。'}
+   if(page===7)note='左骑点名项羽。打出防御再结束回合，查看项羽和中军的生命变化。';
+ }else{
+   const lost=s.phase==='lost';
+   tip=lost?'战败复盘':'反攻 · 击退灌婴';
+   note=lost?'中军阵亡，本局结束。可以退一步重试。':'本战共 '+s.round+' 轮，剩余生命 '+s.hp+'。击退灌婴，结算一次守关奖励。';
+   if(s.sacrificed){
+     tip=lost?'江岸失守':'劝归 · 空席';
+     out=story(tip,'shore','<h2>'+(lost?'渡口失守':'船上留了一席')+'</h2><p>项羽战死。'+(lost?'汉骑踏上江滩，渡船被急流冲走。':'灌婴收兵。船离岸了，船头还空着一个位子。')+'</p>'+(lost?'':'<p class="verse">亭长　将军，往前坐坐吧。<br>小将　那儿有人了。</p>')+cta('重回乌江','jump(1)'));
+   }else out=story(tip,lost?'rise':'boat','<h2>'+(lost?'江岸失守':'击退灌婴')+'</h2><p>'+(lost?'渡口失守，船被急流冲走。':s.wounded?'亲骑扶项羽登船。乌骓跟着走上跳板。':'灌婴收兵。项羽最后一个上船，亲手斩断缆绳。')+'</p><p class="verse">'+(lost?(s.wounded?'汉骑冲上江滩。':'项羽　旗给我。'):[
+     '小将　大王，船晃，您坐。<br>项羽　这会儿，倒许我坐了？',
+     '小将　大王，位子给您留着呢。<br>项羽　好。往里挪挪。'
+   ][s.order])+'</p>'+cta('重回乌江','jump(1)'));
+ }
+ $('#view').innerHTML=out;$('#tip').textContent=tip;$('#note').textContent=note;
+ $('nav').innerHTML=steps.map((name,i)=>'<button class="'+(page===[0,1,2,3,6,7,8,9,10,11][i]?'active':'')+'" onclick="jump('+i+')">'+String(i+1).padStart(2,"0")+'　'+name+'</button>').join('');
+ $('#undo').disabled=!stack.length;
+}
+function pageFight(){save();page=5;draw()}
+draw()
+if(location.hash==='#charge')jump(6);
+if(location.hash==='#low')jump(7);
+if(location.hash==='#full')jump(4);
+if(location.hash==='#target')jump(5);
+if(location.hash==='#card')jump(2);
+if(location.hash==='#last'){jump(2);play('card',s.hand.indexOf('strike'))}
+if(location.hash==='#clear')jump(8);
+if(location.hash==='#join')jump(3);
+if(still){
+ const acting=location.hash==='#acting';
+ const frames=[];
+ function capture(){frames.push('<section><div class="panel">'+$('#view').innerHTML+'</div></section>')}
+ if(location.hash==='#chargeboard'){
+   jump(4);play('card',s.hand.indexOf('guard'));play('end');capture();
+   jump(6);capture();play('end');capture();
+   play('card',s.hand.indexOf('hit'));play('card',s.hand.indexOf('hit'));capture();
+ }else if(['#formation','#short'].includes(location.hash)){
+   jump(4);play('card',s.hand.indexOf('guard'));capture();
+   play('end');capture();play('card',s.hand.indexOf('rider'));capture();
+   jump(5);play('card',s.hand.indexOf('guard'));play('end');capture();
+ }else if(acting){
+   capture();choose(0);capture();
+   jump(8);
+   while(s.phase==='fight'&&s.round<=10){
+     while(s.phase==='fight'&&s.food&&s.hand.includes('hit'))play('card',s.hand.indexOf('hit'));
+     if(s.phase==='fight')play('end');
+   }
+   capture();
+ }else{
+   jump(2);capture();play('card',s.hand.indexOf('strike'));capture();
+   play('card',s.hand.indexOf('hit'));capture();jump(3);capture();
+ }
+ $('main').innerHTML=frames.join('');$('main').className='board'+(location.hash==='#short'?' compact':'');
+ if(['#short','#formation'].includes(location.hash))$('main').className+=' demo';
+ if(acting)$('main').style.gridTemplateColumns='repeat(3,1fr)';
+}
+</script>
+</html>

@@ -1,6 +1,6 @@
-# 九关专属敌军图册
+# 战役专属敌军图册
 
-[造型与动作帧表](../Pixel/FullArt.md#战役专属遭遇) · [28 段实战回放](../../../Tests/ChapterEncounters.txt)
+[造型与动作帧表](../Pixel/FullArt.md#战役专属遭遇) · [专属遭遇实战回放](../../../Tests/ChapterEncounters.txt)
 
 每关先列小型遭遇，再列大型遭遇。襄樊的曹军援军与白衣渡江分别出现在前七步与第八步以后。截图来自 Mac 试玩版，点开可查看完整战场。
 
@@ -40,6 +40,14 @@
 | --- | --- | --- |
 | [![叛军诱兵](Decoy.png)](Decoy.png) | [![山间伏兵](Mountain.png)](Mountain.png) | [![燕军铁骑](Yan.png)](Yan.png) |
 
+## 永王东征
+
+| 江口巡舟 | 横江索 | 火舟前锋 |
+| --- | --- | --- |
+| [![江口巡舟](RiverPatrol.png)](RiverPatrol.png) | [![横江索](RiverChain.png)](RiverChain.png) | [![火舟前锋](FireShip.png)](FireShip.png) |
+
+[江口军议、李白追斩与渡船奖励](../Yongwang/Design.md)
+
 ## 岳飞北伐
 
 | 金军游骑 | 女真弓手 | 铁浮屠与拐子马 |
@@ -57,3 +65,18 @@
 | 足轻枪兵 | 铁炮足轻 | 武士大将 |
 | --- | --- | --- |
 | [![足轻枪兵](Spears.png)](Spears.png) | [![铁炮足轻](Guns.png)](Guns.png) | [![武士大将](Samurai.png)](Samurai.png) |
+
+
+## 十面埋伏
+
+| 渡口探骑 | 大泽弩骑 | 东城围骑 |
+| --- | --- | --- |
+| [![渡口探骑](FerryScout.png)](FerryScout.png) | [![大泽弩骑](MarshRiders.png)](MarshRiders.png) | [![东城围骑](Dongcheng.png)](Dongcheng.png) |
+
+[汉军动作图集](../../../Assets/Resources/Jieting/Pixel/WujiangRanks.png) · [守关与战前劝渡](../Wujiang/Design.md)
+
+| 阵容 | 开局 | 增援 |
+|---|---|---|
+| 渡口探骑 | 左右哨骑轮流射击 | 通常第 3 轮中位追骑入场，简单档第 4 轮 |
+| 大泽弩骑 | 弩骑上弦，轻骑接战 | 第 3 轮右翼弩手入场 |
+| 东城围骑 | 都尉居中，两翼轮刺 | 第 4 轮赤泉侯入场，击退他即可过关 |

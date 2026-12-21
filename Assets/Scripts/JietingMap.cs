@@ -31,14 +31,17 @@ namespace Shachang
             ? "营地" : RoomNames[(int)room];
 
         internal void StartCampaign(int seed,string version=Campaign.Version,int? snapshot=null,StarterSet starters=StarterSet.Cavalry,
-            bool? recordedTutorial=null,bool? recordedMemorial=null)
+            bool? recordedTutorial=null,bool? recordedMemorial=null,int? recordedTian=null)
         {
+            ferryBeat=riverBeat=0; yilingIntro=yilingRoster=false;
             currentRun=null;
             playbackRun=false;
+            recordedDefeat=null;
             bool tutorial=recordedTutorial ?? (!PreviewClock && journal.tutorialBattlePending &&
                 Campaign.HasRandomOpening(version) && starters==StarterSet.Cavalry);
             bool memorial=recordedMemorial ?? (!PreviewClock && Campaign.HasMemorial(version) && journal.northernVictory);
-            campaign=new Campaign(seed,version,snapshot ?? (version==Campaign.Version ? journal.shopUnlocks : 0),starters,tutorial,memorial);
+            int tian=recordedTian ?? (!PreviewClock && Campaign.HasTianRewards(version) ? journal.tianUnlocks : 0);
+            campaign=new Campaign(seed,version,snapshot ?? (version==Campaign.Version ? journal.shopUnlocks : 0),starters,tutorial,memorial,tian);
             ResetShop();
             mapPressed=false;
             HighlightedRoom=null;
@@ -70,6 +73,10 @@ namespace Shachang
             if(campaign.Row==0) HighlightedRoom=null;
             FocusRoute();
             ShowBattle(campaign.Fight);
+            if(campaign.Yongwang && campaign.OnMap && !Replaying && !PreviewClock &&
+                (campaign.Row==4 || campaign.Row==9)) ferryBeat=campaign.Row;
+            if(campaign.Wujiang && campaign.OnMap && !Replaying && !PreviewClock &&
+                (campaign.Row==4 || campaign.Row==10 || campaign.Row==14)) riverBeat=campaign.Row;
             if(campaign.Act!=previousAct) {
                 RecordProgress();
                 BeginActIntro();
@@ -105,7 +112,7 @@ namespace Shachang
 
         internal void MapInput(EventType type,Vector2 point,float wheel=0)
         {
-            if(ShowingActIntro || restart || !campaign.OnMap || Replaying) return;
+            if(yilingIntro || yilingRoster || ferryBeat>0 || riverBeat>0 || ShowingActIntro || restart || !campaign.OnMap || Replaying) return;
             bool inside=point.x>=0 && point.x<Width && point.y>=MapTop && point.y<MapBottom;
             if(type==EventType.ScrollWheel && inside && !Overview) {
                 scroll=Mathf.Clamp(scroll-wheel*32,0,MaxScroll);
@@ -168,6 +175,32 @@ namespace Shachang
             Tile(new Rect(center.x-size/2,center.y-size/2,size,size),marks,(int)room);
         }
 
+        void PursuitIcon(Vector2 center,float radius)
+        {
+            Icon(Symbol.Flag,center.x+radius*.31f,center.y-radius*.33f,radius*.94f);
+            Icon(Symbol.Horse,center.x-radius*.13f,center.y+radius*.08f,radius*1.52f);
+            if(Overview) return;
+            float x=center.x-35, y=center.y+22;
+            Box(x-2,y-2,74,34,Ink);
+            Box(x,y,70,30,Gold);
+            Box(x+2,y+2,66,26,Hex(0x8c241a));
+            Text(x,y,70,30,"追击",22,Paper,true,true);
+        }
+
+        string PursuitHint()
+        {
+            int row=campaign.Row+1;
+            for(int col=0;col<campaign.Map.Width(row);col++) {
+                var enemy=campaign.PursuitAt(row,col);
+                if(enemy==Encounter.None) continue;
+                if(enemy==Encounter.FerryScout || enemy==Encounter.MarshRiders)
+                    return "追击 · "+(enemy==Encounter.FerryScout?"渡口探骑":"大泽弩骑")+" · 第 "+(campaign.NextPursuitRounds(enemy)+1)+" 轮援军到";
+                string name=enemy==Encounter.ZhaoScout ? "赵军斥候" : enemy==Encounter.WeiScout ? "魏军斥候" : "匈奴游骑";
+                return $"追击 · {name} · 第 {campaign.NextPursuitRounds(enemy)} 轮末撤离";
+            }
+            return null;
+        }
+
         void Road(int row,int from,int to)
         {
             var a=MapPoint(row,from);
@@ -209,6 +242,37 @@ namespace Shachang
             Box(-half,-half,size*1.12f,2*half,Color.white);
             Box(-half,-size*.65f,2*half,size*.65f,Color.white);
             GUI.matrix=saved;
+        }
+
+        static readonly string[] RouteNames={"稳健","补给","强攻"};
+        string RouteName(int column) => RouteNames[(int)campaign.Map.Entrance(column)];
+
+        void EntranceLabel(Vector2 center,int column)
+        {
+            float x=center.x-46, y=center.y+56;
+            var style=campaign.Map.Entrance(column);
+            Color color=style==RouteMap.Tendency.Steady ? Hex(0x006755) :
+                style==RouteMap.Tendency.Supply ? Hex(0x254976) : Hex(0x912e21);
+            Box(x-2,y-2,96,40,Ink);
+            Box(x,y,92,36,Gold);
+            Box(x+2,y+2,88,32,color);
+            Text(x,y,92,36,RouteName(column),24,Paper,true,true);
+        }
+
+        internal string DecisionHint()
+        {
+            int row=campaign.Row+1;
+            if(!Campaign.HasRouteChoices(campaign.RulesVersion) || !((row>=5 && row<=7) || (row>=9 && row<=11))) return null;
+            int count=0;
+            string rooms="";
+            for(int col=0;col<campaign.Map.Width(row);col++) {
+                if(!campaign.CanEnter(col)) continue;
+                Room type=campaign.Map.At(row,col);
+                if(type==Room.Training || type==Room.Quartermaster || type==Room.Elite) count++;
+                if(rooms.Length>0) rooms+=" / ";
+                rooms+=type==Room.Elite?"精英":type==Room.Skirmish?"小战":type==Room.Mystery?"问号":RoomName(type);
+            }
+            return count>=2 ? $"第 {row} 步 · {rooms}" : null;
         }
 
         void MapNode(int row,int column)
@@ -265,9 +329,15 @@ namespace Shachang
                 string label=room==Room.Mystery?"奇遇":room==Room.Elite?"大战":"小战";
                 Text(center.x-radius,center.y-radius,radius*2,radius*2,label,Overview?15:30,
                     room==Room.Mystery?Hex(0x006755):room==Room.Elite?Red:Ink,true,true);
+            } else if(open && campaign.PursuitAt(row,column)!=Encounter.None) {
+                PursuitIcon(center,radius);
             } else RoomIcon(room,center,radius*1.46f);
             if(faded || (HighlightedRoom.HasValue && !match && !open && !here))
                 Disc(center,radius,new Color(.94f,.86f,.72f,faded && !match ? .67f : .45f));
+            if(row==1 && campaign.Row==0 && !Overview && !ShowingActIntro && Campaign.HasRouteChoices(campaign.RulesVersion))
+                EntranceLabel(center,column);
+            if(campaign.Map.FlagAt(row,column)!=YilingTeam.None)
+                DrawRescueFlag(center,radius,row,column);
             if(Cleared(row,column))
                 CheckMark(center+new Vector2(.75f,.7f)*radius,Overview?11:17);
         }
@@ -317,7 +387,14 @@ namespace Shachang
             }
             PanelBand(0,MapTop);
             string title=campaign.Shopping?"军需官":campaign.ActName;
-            Text(16,0,132,MapTop,title,title.Length>4?25:31,Gold,false,true);
+            if(campaign.Yiling && !campaign.Shopping) {
+                Text(8,2,134,41,title,27,Gold,true,true);
+                Text(8,43,134,35,"接应 "+campaign.RescueCount+"/6",22,Gold,true);
+                if(campaign.OnMap && !restart && !Replaying && !yilingIntro && Click(new Rect(0,0,144,MapTop))) {
+                    yilingRoster=!yilingRoster;
+                    mapPressed=panning=false;
+                }
+            } else Text(16,0,132,MapTop,title,title.Length>4?25:31,Gold,false,true);
             if(campaign.HasQuartermasters) {
                 string progress=campaign.Map.IsExtra(campaign.Row) && !campaign.OnMap
                     ? "额外房间 · 不计步" : $"第 {campaign.Act}/{Campaign.Acts} 关   {campaign.Step}/{RouteMap.Steps} 步";
@@ -333,6 +410,7 @@ namespace Shachang
             } else if(Button(580,12,122,64,"重开",false,!restart)) OpenRestart();
 
             if(!campaign.OnMap) {
+                if(campaign.FinalReady) return;
                 if(restart || campaign.Recalled) { Overlay(); return; }
                 if(campaign.Visit!=null) DrawVisit();
                 else if(campaign.Shopping) DrawShop();
@@ -340,11 +418,21 @@ namespace Shachang
                 else DrawRoomPage();
                 return;
             }
+            if(yilingIntro && campaign.Yiling && !restart && !Replaying) { DrawYilingIntro(); return; }
+            if(yilingRoster && !restart) { DrawYilingRoster(); return; }
+            if(ferryBeat>0 && !restart) { DrawFerryBeat(); return; }
+            if(riverBeat>0 && !restart) { DrawRiverBeat(); return; }
             PanelBand(MapBottom,MapFooter);
             bool enabled=!restart && !Replaying;
             bool locate=!Overview && Mathf.Abs(scroll-FocusScroll)>10;
             string hint=Overview?"全图预览 · 点击地图返回":locate?"拖动查看路线，定位返回当前房间":"点青圈前进 · 点图例高亮";
+            if(Campaign.HasRouteChoices(campaign.RulesVersion)) {
+                if(Overview) hint=$"入口    左 · {RouteName(0)}    中 · {RouteName(1)}    右 · {RouteName(2)}";
+                else if(!locate) hint=campaign.Row==0?"稳健多营地 · 补给多军需官 · 强攻多精英":DecisionHint() ?? hint;
+            }
             if(HighlightedRoom.HasValue) hint="金圈标出"+RoomName(HighlightedRoom.Value)+" · 再点取消";
+            if(!Overview && !locate && (!HighlightedRoom.HasValue || HighlightedRoom==Room.Skirmish))
+                hint=PursuitHint() ?? hint;
             if(!Overview && !locate && (campaign.AttackBonus>0 || campaign.GuardBonus>0))
                 hint=WithBonuses("下一战");
             if(!Overview && !locate && campaign.Map.IsExtra(campaign.Row+1))
@@ -391,6 +479,9 @@ namespace Shachang
         void DrawRoomPage()
         {
             bool history=campaign.HistoricalEvent;
+            if(history && campaign.Yiling) { DrawYilingCouncil(); return; }
+            if(history && campaign.Yongwang) { DrawFerryCouncil(); return; }
+            if(history && campaign.Wujiang) { DrawRiverOrder(); return; }
             bool camp=campaign.Current==Room.Training;
             int scene=!history ? (camp?0:1) :
                 campaign.Changping?2:campaign.Council?3:campaign.Jieting?4:5;
@@ -460,7 +551,7 @@ namespace Shachang
                 Text(0,MapBottom-70-extra*.06f,Width,62,hint,26,Jade,true,true);
             }
             Box(36,MapBottom,648,2,Rule);
-            string proceed=recall?(campaign.Act==Campaign.Acts?"班师 · 通关结算":"进入下一关"):"继续行军";
+            string proceed=recall?(campaign.Act==Campaign.Acts?(Campaign.HasFinalBoss(campaign.RulesVersion)?"班师 · 三关告捷":"班师 · 通关结算"):"进入下一关"):"继续行军";
             if(Button(48,MapBottom+35,624,94,proceed,true,!Replaying)) ContinueRoute();
         }
 
@@ -482,7 +573,7 @@ namespace Shachang
                 kind==Campaign.RoadKind.Tomb || kind==Campaign.RoadKind.Ruins || kind==Campaign.RoadKind.General ||
                 kind==Campaign.RoadKind.Letter || kind==Campaign.RoadKind.Ferry ? SceneStrip.Rain :
                 kind==Campaign.RoadKind.Smith || kind==Campaign.RoadKind.Station || kind==Campaign.RoadKind.Bridge ? SceneStrip.Fortress : SceneStrip.Camp;
-            Banner(y,scene,visit.Origin ?? (kind==Campaign.RoadKind.Zhao?"长平旧事":"行军途中"),visit.Title);
+            Banner(y,scene,campaign.CurrentRescue!=YilingTeam.None?"夷陵军情":visit.Origin ?? (kind==Campaign.RoadKind.Zhao?"长平旧事":"行军途中"),visit.Title);
             if(!campaign.AwaitingVisit) {
                 Icon(Symbol.Flag,360,y+360,148);
                 Paragraph(62,y+474,596,220,campaign.EventText,30,Paper);

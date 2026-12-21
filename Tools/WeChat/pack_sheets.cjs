@@ -9,7 +9,8 @@ const sharp = require(require.resolve('sharp', {paths: [
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 20)
 const boot = new Set(['OpeningDusk', 'OpeningWindow', 'MainMenu', 'ChibiCards'])
 function limit(name) {
-  if (name === 'BattleFx') return 2048
+  if (name === 'XiangYuRear') return 128
+  if (name === 'YilingEscort' || name === 'BattleFx') return 2048
   if (['Immovable', 'LeadCharge', 'LongRaid', 'TongguanTrench'].includes(name)) return 256
   if (name.endsWith('Ranks') || ['Items','OpeningTreasures','Marks','Dialogs','QArmy','QOutlaws','QCardsA','QCardsB','HuanRear'].includes(name)) return 512
   return 1024

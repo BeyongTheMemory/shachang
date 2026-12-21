@@ -159,6 +159,7 @@ namespace Shachang
 
         void OnDestroy()
         {
+            ReleaseFinalArt();
             PixelSheets.Clear();
             SetProfileButton(default);
             if(playerName) Destroy(playerName);
@@ -199,7 +200,11 @@ namespace Shachang
             if(game.ScoutPursuit) caption=game.ScoutResult;
             if(game.ScriptedEncounter && !game.DeliveredLetter) caption=game.EncounterResult;
             Banner(y,SceneStrip.Victory,caption,campaign.Current==Room.Elite?"大获全胜":headline);
-            if(game.Tongguan) PassReport(y+176,84,PassEnding);
+            if(game.Yiling) Text(Left,y+176,Span,84,YilingReport,23,Gold,true);
+            else if(campaign.CurrentRescue!=YilingTeam.None) Text(Left,y+176,Span,84,
+                Campaign.RescueNames[(int)campaign.CurrentRescue]+"已接应 · "+campaign.TeamSupply(campaign.CurrentRescue),24,Jade,true);
+            else if(game.Wujiang) Text(Left,y+176,Span,84,RiverSummary,23,Gold,true);
+            else if(game.Tongguan) PassReport(y+176,84,PassEnding);
             else if(game.Mobei) {
                 Text(Left,y+176,Span,84,game.SealedSummit?"霍去病赠你冠军侯印。每战首次冲锋时，\n保留距离并抽一张牌。":"你率部追上左贤王，击溃了王庭亲卫。",25,Gold,true);
             } else if(game.LiMu) {
@@ -294,7 +299,7 @@ namespace Shachang
                     case 6: Icon(Symbol.Deck,109,top+53,56); break;
                 }
                 Text(155,top+15,480,49,game.Archer && (i==4 || i==5) ? (i==4?"距离与伤害":"隐蔽与精准") : game.Shield && (i==4 || i==5) ? (i==4?"盾阵":"盾兵召唤") : game.Infantry && i>=4 && i<=5 ? (i==4?"连击":"士气与伤害") : rules[i],28,Gold,false,true);
-                Lines(155,top+60,480,h-74,tips[i].Replace("，\n","，"),24,Paper);
+                Lines(155,top+60,480,h-74,tips[i].Replace("，\n","，"),i==0 && (game.Yongwang || game.Wujiang)?20:24,Paper);
                 top+=h;
                 Box(Left,top,Span,2,Divider);
             }
@@ -414,7 +419,7 @@ namespace Shachang
         {
             var foe=game.Leaderless?game.Center:game.Boss;
             Stat(0,y,game.Leaderless?"敌军":"敌方主将",foe.Name);
-            Stat(1,y,"敌军生命",foe.Health.ToString());
+            Stat(1,y,"敌军生命",game.FinalBoss?"？":foe.Health.ToString());
             Stat(2,y,"我方生命",game.Health.ToString(),game.Health<=0);
         }
 

@@ -3,6 +3,73 @@ using System.Text;
 
 namespace Shachang
 {
+    // The card carries only the deterministic transcript. Never deserialize a remote save.
+    internal static class BattleReview
+    {
+        internal const string Prefix="BR1_";
+        internal const int CardLimit=950;
+        const string Alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        // One URL-safe character per common command. A dot escapes a literal triplet
+        // (including both halves of variable-length L/V selections).
+        const string Common="P0XP00P01P02P03P1XP10P11P12P13P2XP20P21P22P23P3XP30P31P32P33P4XP40P41P42P43"+
+            "P5XP50P51P52P53P6XP60P61P62P63P7XP70P71P72P73P8XP80P81P82P83P9XP90P91P92P93"+
+            "E0XR0XR1XR2XR3XC0XC1XC2XC3XS0XH0XH1XH2XK0X";
+
+        internal static string Pack(string code)
+        {
+            int head=code.LastIndexOf('-')+1;
+            var result=new StringBuilder(Prefix).Append(code,0,head);
+            for(int i=head;i<code.Length;i+=3) {
+                int j=0;
+                while(j<Common.Length && string.CompareOrdinal(code,i,Common,j,3)!=0) j+=3;
+                if(j<Common.Length) result.Append(Alphabet[j/3]);
+                else result.Append('.').Append(code,i,3);
+            }
+            return result.ToString();
+        }
+
+        internal static bool TryOpen(string token,out Campaign defeat)
+        {
+            defeat=null;
+            if(token==null || token.Length>RunAction.MaxCodeLength || !token.StartsWith(Prefix,System.StringComparison.Ordinal)) return false;
+            int first=token.IndexOf('-',Prefix.Length);
+            int second=first<0 ? -1 : token.IndexOf('-',first+1);
+            if(second<0 || second>24 || !Campaign.Supports(token.Substring(Prefix.Length,first-Prefix.Length))) return false;
+            var code=new StringBuilder(token.Substring(Prefix.Length,second+1-Prefix.Length));
+            for(int i=second+1;i<token.Length;i++) {
+                int j=Alphabet.IndexOf(token[i]);
+                if(j>=0) code.Append(Common,3*j,3);
+                else if(token[i]=='.' && i+3<token.Length) {
+                    code.Append(token,i+1,3);
+                    i+=3;
+                } else return false;
+                if(code.Length>RunAction.MaxCodeLength) return false;
+            }
+            string raw=code.ToString();
+            if(!RunAction.TryRead(raw,out _,out _,out _,out _,out var run) ||
+                run?.Fight?.State!=Phase.Overrun || run.ReplayCode!=raw) return false;
+            defeat=run;
+            return true;
+        }
+
+        internal static bool TryRestart(Campaign defeat,out Campaign start,out RunAction[] moves)
+        {
+            start=null;
+            moves=null;
+            if(defeat?.Fight?.State!=Phase.Overrun) return false;
+            string raw=defeat.ReplayCode;
+            int length=raw.LastIndexOf('-')+1+defeat.BattleStart;
+            if(!RunAction.TryRead(raw.Substring(0,length),out _,out var prior,out _,out _,out var opening) ||
+                opening?.Fight?.State!=Phase.Command ||
+                !RunAction.TryRead(raw,out _,out var all,out _,out _,out var original) ||
+                original?.Fight?.State!=Phase.Overrun || original.ReplayCode!=raw) return false;
+            moves=new RunAction[all.Length-prior.Length];
+            System.Array.Copy(all,prior.Length,moves,0,moves.Length);
+            start=opening;
+            return true;
+        }
+    }
+
     public enum Room { Mystery, Training, Skirmish, Elite, Quartermaster, Boss, Start }
 
     [System.Flags]
@@ -38,6 +105,7 @@ namespace Shachang
     public enum BitiOrder { None, Cavalry, Infantry, Cannon }
     public enum TumuOrder { None, Emperor, Army, Both }
     public enum MobeiOrder { None, Vanguard, March, Escort }
+    public enum WujiangOrder { None, Challenge, Return }
     public enum YianOrder { None, GuardCamp, Unite, Follow }
 
     internal enum Encounter
@@ -45,13 +113,15 @@ namespace Shachang
         None, ZhaoScout, ZhaoCharge, Rampart, Border, ZhaoAmbush, Yanmen,
         Nomad, HorseBow, Chieftain, Cao, Navy, Reinforcements, Disguise,
         WeiScout, Supplies, Tigers, Decoy, Mountain, Yan,
-        Jin, Archers, Armor, Oirat, Raiders, Siege, Spears, Guns, Samurai
+        Jin, Archers, Armor, Oirat, Raiders, Siege, Spears, Guns, Samurai, FerryScout, MarshRiders, Dongcheng, RiverPatrol, RiverChain, FireShip, WuChase, Torch, Overseer, FordAmbush
     }
 
     public enum XiangfanEvent { None, Garrison, Commanders, Reinforcements }
 
     // Row 0 is the camp. A bit in exits[row,column] always points one row up.
-    public sealed class RouteMap
+    internal enum YilingTeam { None, Wounded, Convoy, Boats, Feng, Zhang, Fu }
+
+    public sealed partial class RouteMap
     {
         public const int Steps=15, Columns=4;
         public const int MaxRow=Steps+2;
@@ -90,7 +160,10 @@ namespace Shachang
             BossRow=row;
             rooms[BossRow,0]=Room.Boss;
 
-            if(extraRooms || version=="SC6" || version=="SC5")
+            if(Campaign.HasRouteChoices(version)) {
+                tendencies=System.Array.ConvertAll(Permutation(random),i=>(Tendency)i);
+                Generate(random,act==1,act==1,act);
+            } else if(extraRooms || version=="SC6" || version=="SC5")
                 Generate(random,version!="SC5" && act==1,act==1 && Campaign.HasEncounterPacing(version));
             else Legacy(random,version=="SC4");
             for(int i=0;i<widths[1];i++) exits[0,0]|=1<<i;
@@ -171,8 +244,111 @@ namespace Shachang
             }
         }
 
-        void Generate(RunRandom random,bool openingSkirmish,bool protectOpening)
+        internal enum Tendency { Steady, Supply, Assault }
+        readonly Tendency[] tendencies;
+        internal Tendency Entrance(int column) => tendencies[column];
+
+        static int[] Permutation(RunRandom random)
         {
+            int[] values={0,1,2};
+            for(int i=2;i>0;i--) {
+                int j=random.Next(i+1);
+                int t=values[i]; values[i]=values[j]; values[j]=t;
+            }
+            return values;
+        }
+
+        // Each lane owns one distinct row in each decision band. The fourth node
+        // offers an alternative to its specialty, so no story room can be skipped.
+        sealed class LanePlan
+        {
+            internal readonly Room[] lane=new Room[Steps], alternatives=new Room[Steps];
+            readonly int act,first,second;
+            readonly RunRandom random;
+            internal LanePlan(RunRandom random,int act,Tendency style,int first,int second,int required)
+            {
+                this.random=random;
+                this.act=act;
+                this.first=first;
+                this.second=second;
+                for(int r=1;r<Steps;r++) lane[r]=Room.Skirmish;
+                bool steady=style==Tendency.Steady, supply=style==Tendency.Supply;
+                Room specialty=steady ? Room.Training : supply ? Room.Quartermaster : Room.Elite;
+                lane[first]=lane[second]=specialty;
+                bool flip=random.Next(2)==0;
+                alternatives[flip?first:second]=steady ? Room.Quartermaster : Room.Training;
+                alternatives[flip?second:first]=steady || supply ? Room.Elite : Room.Quartermaster;
+
+                Place(Room.Elite,steady?act-1:act);
+                Place(Room.Training,steady || supply?1:2);
+                Place(Room.Quartermaster,1);
+                Place(Room.Mystery,System.Math.Max(required,(supply?4:2)+random.Next(2)));
+            }
+
+            // Reserve the two split rooms before filling in the rest. A camp
+            // within one or two moves after a large encounter gets first pick.
+            bool Has(int r,Room type) => r>0 && r<Steps &&
+                (lane[r]==type || ((r==first || r==second) && alternatives[r]==type));
+            void Place(Room type,int count)
+            {
+                for(int n=0;n<count;n++) {
+                    int pick=0, best=-1, ties=0;
+                    for(int r=act==1?2:1;r<Steps;r++) {
+                        if(lane[r]!=Room.Skirmish) continue;
+                        if(type==Room.Elite && act==1 && (r<5 || Has(r-1,type))) continue;
+                        if(type==Room.Quartermaster && act==1 && r<4) continue;
+                        if(type==Room.Training && r==Steps-1) continue; // mandatory camp next
+                        if(type==Room.Training || type==Room.Quartermaster) {
+                            if(Has(r-1,type) || Has(r+1,type)) continue;
+                        }
+                        int score=0;
+                        if(type==Room.Elite) {
+                            if(Has(r+1,Room.Training) || Has(r+2,Room.Training)) score++;
+                            if(!Has(r-1,type) && !Has(r+1,type)) score+=act==3 ? 1 : 3;
+                        }
+                        if(type==Room.Training) {
+                            if(Has(r-1,Room.Elite)) score+=2;
+                            if(Has(r-2,Room.Elite)) score+=2;
+                        }
+                        if(score>best) { best=score; ties=0; }
+                        if(score==best && random.Next(++ties)==0) pick=r;
+                    }
+                    if(pick==0) break;
+                    lane[pick]=type;
+                }
+            }
+        }
+
+        static int Band(int row) => row>=5 && row<=7 ? 0 : row>=9 && row<=11 ? 1 : -1;
+
+        bool CanCross(int[][] bands,int row,int source,int dest,int from,int to)
+        {
+            // A diagonal must not jump from before one decision to the far
+            // side of the neighbouring lane's decision.
+            int band=Band(row+1);
+            if(band>=0) {
+                int offset=row+1-(band==0?5:9);
+                if(bands[band][source]>offset && bands[band][dest]<=offset) return false;
+            }
+            Room target=rooms[row+1,to];
+            if((target==Room.Training || target==Room.Quartermaster) && rooms[row,from]==target) return false;
+            for(int i=0;i<widths[row+1];i++)
+                if(Linked(row,from,i) && rooms[row+1,i]==target) return false;
+            return true;
+        }
+
+        internal bool CanAvoidElite(int row,int column)
+        {
+            for(int i=0;i<Width(row+1);i++)
+                if(Linked(row,column,i) && At(row+1,i)!=Room.Elite) return true;
+            return false;
+        }
+
+        void Generate(RunRandom random,bool openingSkirmish,bool protectOpening,int act=0)
+        {
+            bool planned=tendencies!=null;
+            var bands=planned ? new[]{Permutation(random),Permutation(random)} : null;
+            var plans=planned ? new LanePlan[Lanes] : null;
             var first=new int[Steps,Lanes+1];
             var lanes=new Room[Lanes][];
             var count=new int[Lanes,(int)Room.Boss];
@@ -180,8 +356,13 @@ namespace Shachang
             int fullLane=events==null ? -1 : random.Next(Lanes);
             for(int lane=0;lane<Lanes;lane++) {
                 int required=events==null ? 0 : lane==fullLane ? 3 : 2;
-                lanes[lane]=DrawLane(random,openingSkirmish,required);
-                if(protectOpening) ProtectOpening(random,lanes[lane]);
+                if(planned) {
+                    plans[lane]=new LanePlan(random,act,tendencies[lane],5+bands[0][lane],9+bands[1][lane],required);
+                    lanes[lane]=plans[lane].lane;
+                } else {
+                    lanes[lane]=DrawLane(random,openingSkirmish,required);
+                    if(protectOpening) ProtectOpening(random,lanes[lane]);
+                }
                 if(events!=null) HideEvents(random,lanes[lane],hidden,lane,required);
                 for(int row=1;row<Steps;row++) count[lane,(int)lanes[lane][row]]++;
             }
@@ -192,9 +373,13 @@ namespace Shachang
             int previous=-1;
             for(int row=1;row<Steps;row++) {
                 int split=-1;
-                if(row>1 && row<Steps-1 && random.Next(2)==0) {
+                int band=Band(row);
+                if(planned && band>=0) split=System.Array.IndexOf(bands[band],row-(band==0?5:9));
+                else if(row>1 && row<Steps-1 && random.Next(2)==0) {
                     split=random.Next(previous<0?Lanes:Lanes-1);
                     if(previous>=0 && split>=previous) split++;
+                    // Two successive splits of one lane would form a crossing.
+                    if(planned && Band(row+1)>=0 && bands[Band(row+1)][split]==0) split=-1;
                 }
                 int col=0;
                 for(int lane=0;lane<Lanes;lane++) {
@@ -203,6 +388,17 @@ namespace Shachang
                     if(events!=null) events[row,col]=hidden[row,lane];
                     rooms[row,col++]=original;
                     if(lane!=split || EventAt(row,col-1)!=XiangfanEvent.None) continue;
+                    if(planned) {
+                        // Away from the two big decisions only offer a small fight
+                        // vs. an event. Never add a bypass around a story or a camp.
+                        if(band>=0) rooms[row,col++]=plans[lane].alternatives[row];
+                        else if(original==Room.Mystery) rooms[row,col++]=Room.Skirmish;
+                        else if(original==Room.Skirmish && count[lane,(int)Room.Mystery]<Limit(Room.Mystery)) {
+                            rooms[row,col++]=Room.Mystery;
+                            count[lane,(int)Room.Mystery]++;
+                        }
+                        continue;
+                    }
                     int n=0;
                     for(Room type=0;type<Room.Boss;type++)
                         if(type!=original && count[lane,(int)type]<Limit(type) &&
@@ -233,8 +429,8 @@ namespace Shachang
                 CountMaxima(prefix,row,1);
                 for(int lane=1;lane<Lanes;lane++) {
                     int a=first[row,lane], b=first[row+1,lane];
-                    bool right=Fits(prefix,suffix,row,a-1,b);
-                    bool left=Fits(prefix,suffix,row,a,b-1);
+                    bool right=Fits(prefix,suffix,row,a-1,b) && (!planned || CanCross(bands,row,lane-1,lane,a-1,b));
+                    bool left=Fits(prefix,suffix,row,a,b-1) && (!planned || CanCross(bands,row,lane,lane-1,a,b-1));
                     if(right && (!left || random.Next(2)==0)) exits[row,a-1]|=1<<b;
                     else if(left) exits[row,a]|=1<<(b-1);
                 }
@@ -323,10 +519,16 @@ namespace Shachang
     // Values are the infantry starter revisions encoded by I1X through I9X. IAX adds Bamboo Break, IBX adds the five sword schools. D1X preserves the original shield pool, D2X adds six shield tactics, D3X adds Immovable, D4X replaces automatic shield attacks with guard, D5X adds six more shield tactics, D6X adds perfect blocks, D7X adds six shield maneuvers, D8X adds Unyielding. G1X keeps the original archer pool, G2X adds Arrow Rain, G3X awards Mounted Archery after defeating Li Mu, G4X adds Snipe, G5X adds distance tactics, G6X adds the archer treasures and 14 tactics, G7X adds Fiery Assault, G8X adds twelve archer maneuvers, G9X adds fourteen draw cards, GAX adds bow power.
     internal enum StarterSet { Cavalry=0, InfantryOriginal=1, InfantryInsight=2, InfantryFervor=3, InfantryTwelve=4, InfantryForest=5, InfantryFive=6, InfantryLamp=7, InfantryRelentless=8, InfantryWave=9, ShieldOriginal=10, ArcherOriginal=11, ArcherRain=12, ArcherMounted=13, ArcherSnipe=14, ArcherTactics=15, ArcherArts=16, ShieldTactics=17, ShieldImmovable=18, ShieldPassive=19, ShieldArts=20, InfantryBamboo=21, ShieldCounters=22, ArcherFire=23, ArcherManeuvers=24, ShieldManeuvers=25, Shield=26, ArcherFlow=27, Infantry=28, LegacyCavalry=29, Archer=30 }
 
-    public sealed class Campaign
+    public sealed partial class Campaign
     {
-        public const string Version="SC68";
-        internal static bool HasScoutPursuit(string version) => version==Version;
+        public const string Version="SC75";
+        internal static bool HasYiling(string version) => version==Version;
+        internal static bool HasTianRewards(string version) => HasYiling(version) || version=="SC74";
+        internal static bool HasYongwang(string version) => HasTianRewards(version) || version=="SC73";
+        internal static bool HasFinalBoss(string version) => HasYongwang(version) || version=="SC72" || version=="SC71";
+        internal static bool HasRouteChoices(string version) => HasFinalBoss(version) || version=="SC70";
+        internal static bool HasChapterTiers(string version) => HasRouteChoices(version) || version=="SC69";
+        internal static bool HasScoutPursuit(string version) => HasChapterTiers(version) || version=="SC68";
         internal static bool HasInnate(string version) => HasScoutPursuit(version) || version=="SC67";
         internal static bool HasMemorialGifts(string version) => HasInnate(version) || version=="SC66";
         internal static bool HasEncounterPacing(string version) => HasMemorialGifts(version) || version=="SC65";
@@ -422,6 +624,7 @@ namespace Shachang
                 case CardRank.Huang: return 15;
                 case CardRank.Xuan: return 30;
                 case CardRank.Di: return 60;
+                case CardRank.Tian: return 120;
                 default: throw new System.InvalidOperationException("Campaign rewards cannot be sold.");
             }
         }
@@ -447,18 +650,81 @@ namespace Shachang
         void TakeCard(Card card)
         {
             deck.Add(card);
+            if(card==Card.Unyielding) unyieldingAwarded=true;
             if(!GrantsUnyielding(card)) return;
             deck.Add(Card.Unyielding);
             unyieldingAwarded=true;
+        }
+
+        // Stable bit positions in local saves and Wdd replay headers. Append only.
+        static readonly Card[] bossCards={
+            Card.Stronghold, Card.PaperStrategy, Card.Flood, Card.MountedArchery,
+            Card.TenSteps, Card.LeaveNoTrace
+        };
+        internal static readonly int TianMask=(1<<bossCards.Length)-1;
+        internal readonly int TianUnlocks;
+        internal int EarnedTian { get; private set; }
+        internal static int TianBit(Card card)
+        {
+            int index=System.Array.IndexOf(bossCards,card);
+            return index<0 ? 0 : 1<<index;
+        }
+
+        internal static string TianNames(int bits)
+        {
+            var names=new List<string>();
+            foreach(var card in bossCards)
+                if((bits&TianBit(card))!=0) names.Add(Battle.Cards[(int)card].Name);
+            return string.Join("、",names);
+        }
+
+        // Only departure unlocks affect drafts. Shops never see a boss-specific card.
+        internal List<Card> TianCards(bool shop)
+        {
+            var pool=new List<Card>();
+            if(!HasTianRewards(RulesVersion)) return pool;
+            for(int i=0;i<Battle.Cards.Length;i++) {
+                var card=(Card)i;
+                if(Battle.RankOf(card)!=CardRank.Tian || Battle.Cards[i].Temporary || Battle.Cards[i].Unplayable) continue;
+                int bit=TianBit(card);
+                if(bit!=0 && (shop || (TianUnlocks&bit)==0)) continue;
+                if((!Archer && Battle.IsArcherExclusive(card)) || (!Shield && Battle.IsShieldExclusive(card)) ||
+                   (!Infantry && Battle.IsInfantryExclusive(card)) || (Profession!=StarterSet.Cavalry && Battle.IsCavalryExclusive(card))) continue;
+                pool.Add(card);
+            }
+            return pool;
+        }
+
+        public string FerryPrize { get; private set; }
+        int ferryMerit;
+        void AwardPoem(Card card)
+        {
+            EarnedTian|=TianBit(card);
+            bool duplicate=deck.Contains(card);
+            if(duplicate) ferryMerit+=60;
+            else TakeCard(card);
+            string prize=Battle.Cards[(int)card].Name+(duplicate?"（军功＋60）":"");
+            FerryPrize=FerryPrize==null ? prize : FerryPrize+"、"+prize;
         }
 
         internal void VictoryRewards()
         {
             if(!HasCardRewards(RulesVersion) || Fight?.EarnsRewards!=true || settled) return;
             settled=true;
+            if(Yiling && !Fight.FinalBoss) {
+                if(Fight.Yiling) {
+                    YilingEnding=YilingResult(Fight.Withdrew,false);
+                    if(Fight.Withdrew || Act==Acts) return;
+                } else if(Fight.State==Phase.Held) RescueTeam(CurrentRescue);
+            }
             if(Fight.JinGeneral && Obeyed==false && !Fight.Boss.Alive) NorthernVictory=true;
             // Boss rewards can skip the normal banking step (e.g. Xu Huang).
             if(Fight.DeliveredLetter) { balance+=60; bankedEarnings+=60; }
+            if(Fight.Yongwang) {
+                if(Infantry && Fight.Boats>0) AwardPoem(Card.TenSteps);
+                if(Fight.Boats==Battle.FerryCount) AwardPoem(Card.LeaveNoTrace);
+                return;
+            }
             if(Fight.Bitiguan) return;
             if(Fight.Tongguan) {
                 if(Fight.Withdrew || Act==Acts) return;
@@ -484,6 +750,7 @@ namespace Shachang
                 return;
             }
             if(Xiangfan && Current==Room.Boss) {
+                if(EarnsFlood && defeatedXuHuang) EarnedTian|=TianBit(Card.Flood);
                 if(EarnsFlood) deck.Add(Card.Flood);
                 return;
             }
@@ -492,33 +759,50 @@ namespace Shachang
                 droppedTreasures.Add(Treasure.ChampionSeal);
             }
             // Award once per run, even if training later removes the card.
-            if(HasShieldArts && Current==Room.Elite && !bulwarkAwarded) {
+            bool legacyElite=Current==Room.Elite && !HasTianRewards(RulesVersion);
+            if(HasShieldArts && legacyElite && !bulwarkAwarded) {
                 deck.Add(Card.Bulwark);
                 bulwarkAwarded=EarnedBulwark=true;
-            } else if(HasResolveCards && Current==Room.Elite && !standAwarded) {
+            } else if(HasResolveCards && legacyElite && !standAwarded) {
                 deck.Add(Card.StandFirm);
                 standAwarded=EarnedLastStand=true;
             }
-            if(EarnsMountedArchery) deck.Add(Card.MountedArchery);
+            if(EarnsMountedArchery) {
+                EarnedTian|=TianBit(Card.MountedArchery);
+                deck.Add(Card.MountedArchery);
+            }
             if(Yian && Current==Room.Boss && Fight.HuanSurvived) {
                 equipment.Add(Treasure.RavenWhistle);
                 droppedTreasures.Add(Treasure.RavenWhistle);
             }
-            // Preserve all four rolls and the subsequent campaign RNG state.
-            var choices=RollCards(RewardCount,byRank:HasRankedCards(RulesVersion));
+            var choices=RollCards(shop:false);
             if(Changping && Current==Room.Boss && !Fight.Boss.Alive) {
                 if(HasStronghold(RulesVersion) && StratagemAccepted==false) {
                     choices[0]=Card.Stronghold;
                     zhaoSurvivors=true;
                 }
                 if(HasPaperStrategy(RulesVersion) && StratagemAccepted==true) choices[0]=Card.PaperStrategy;
+                EarnedTian|=TianBit(choices[0]);
             }
-            // Reserve one elite reward for a profession without changing legacy rolls.
-            if((CavalryArts || Starters==StarterSet.Infantry) && Current==Room.Elite) {
+            if(HasTianRewards(RulesVersion) && BossCleared && random.Next(2)==0) {
+                var manuals=TianCards(shop:false);
+                // Keep the fixed Changping option and avoid duplicating Li Mu's automatic award.
+                manuals.Remove(choices[0]);
+                if(EarnsMountedArchery) manuals.Remove(Card.MountedArchery);
+                if(manuals.Count>0) choices[Changping?1:0]=manuals[random.Next(manuals.Count)];
+            }
+            if(legacyElite && (CavalryArts || Starters==StarterSet.Infantry || HasYongwang(RulesVersion))) {
                 var manuals=new List<Card>();
-                for(Card card=CavalryArts ? Card.Whip : Card.Swallow;card<=(CavalryArts ? Card.Decapitate : Card.SwordUnity);card++)
-                    if(Battle.RankOf(card)==CardRank.Tian && !deck.Contains(card)) manuals.Add(card);
-                if(manuals.Count>0) choices[0]=manuals[random.Next(manuals.Count)];
+                if(CavalryArts || Starters==StarterSet.Infantry) {
+                    for(Card card=CavalryArts ? Card.Whip : Card.Swallow;card<=(CavalryArts ? Card.Decapitate : Card.SwordUnity);card++)
+                        if(Battle.RankOf(card)==CardRank.Tian && !deck.Contains(card)) manuals.Add(card);
+                }
+                if(HasYongwang(RulesVersion) && Starters!=StarterSet.Infantry && !deck.Contains(Card.LeaveNoTrace))
+                    manuals.Add(Card.LeaveNoTrace);
+                // Shield and bow have no dedicated manual slot. Match the one-in-five
+                // chance of this common card in the original sword pool.
+                if(manuals.Count>0 && (CavalryArts || Infantry || random.Next(5)==0))
+                    choices[0]=manuals[random.Next(manuals.Count)];
             }
             CardRewards=System.Array.AsReadOnly(choices);
             if(HasBattleDrops(RulesVersion) && (!Fight.ScoutPursuit || Fight.ScoutKills>=2)) RollDrops();
@@ -641,10 +925,12 @@ namespace Shachang
             return pool;
         }
 
-        Card[] RollCards(int count,bool byRank)
+        Card[] RollCards(bool shop)
         {
             var pool=RegularCards();
-            var choices=new Card[count];
+            if(shop) pool.AddRange(TianCards(shop:true));
+            bool byRank=!shop && HasRankedCards(RulesVersion);
+            var choices=new Card[shop ? ShopCardCount : RewardCount];
             for(int i=0;i<choices.Length;i++) {
                 // Remove only the chosen card so the next slot keeps the same rank odds.
                 var candidates=pool;
@@ -733,7 +1019,7 @@ namespace Shachang
         // Include the current victory immediately, then bank it once when leaving the room.
         int balance;
         public int Reward => !HasQuartermasters || Fight?.EarnsRewards!=true ? 0 :
-            Fight.ScoutPursuit ? Fight.ScoutMerit :
+            Fight.Yongwang ? ferryMerit : Fight.ScoutPursuit ? Fight.ScoutMerit :
             Current==Room.Skirmish ? 20+Fight.EncounterMerit : Current==Room.Elite ? 50+Fight.EncounterMerit : ((Fight.DefendingCamp || Fight.GuardingPass) && !Fight.Boss.Alive) ? 50 : 0;
         public int Merit => balance+Reward;
         int bankedEarnings;
@@ -743,17 +1029,20 @@ namespace Shachang
         readonly RunRandom random;
         readonly StringBuilder history=new StringBuilder();
         // Historical order. The route position still determines encounter strength and loot.
-        internal enum Chapter { Changping, Yian, Mobei, Xiangfan, Jieting, NorthernExpedition, Tumu, Tongguan, Bitiguan }
+        internal enum Chapter { Changping, Yian, Mobei, Xiangfan, Jieting, NorthernExpedition, Tumu, Tongguan, Bitiguan, Wujiang, Yongwang, Yiling }
         internal enum Era { WarringStates, WesternHan, ThreeKingdoms, Tang, SouthernSong, Ming }
         // One chronological catalog. Sample uniformly from valid triples, not from fixed era slots.
         static readonly (Chapter chapter, Era era)[] catalog={
             (Chapter.Changping,Era.WarringStates), (Chapter.Yian,Era.WarringStates),
-            (Chapter.Mobei,Era.WesternHan),
-            (Chapter.Xiangfan,Era.ThreeKingdoms), (Chapter.Jieting,Era.ThreeKingdoms),
-            (Chapter.Tongguan,Era.Tang), (Chapter.NorthernExpedition,Era.SouthernSong), (Chapter.Tumu,Era.Ming), (Chapter.Bitiguan,Era.Ming)
+            (Chapter.Wujiang,Era.WesternHan), (Chapter.Mobei,Era.WesternHan),
+            (Chapter.Xiangfan,Era.ThreeKingdoms), (Chapter.Yiling,Era.ThreeKingdoms), (Chapter.Jieting,Era.ThreeKingdoms),
+            (Chapter.Tongguan,Era.Tang), (Chapter.Yongwang,Era.Tang), (Chapter.NorthernExpedition,Era.SouthernSong), (Chapter.Tumu,Era.Ming), (Chapter.Bitiguan,Era.Ming)
         };
         static readonly List<Chapter[]> combinations=ValidCombinations();
-        static readonly List<Chapter[]> sc50=combinations.FindAll(group=>System.Array.IndexOf(group,Chapter.Bitiguan)<0);
+        static readonly List<Chapter[]> sc74=combinations.FindAll(group=>System.Array.IndexOf(group,Chapter.Yiling)<0);
+        static readonly List<Chapter[]> sc72=sc74.FindAll(group=>System.Array.IndexOf(group,Chapter.Yongwang)<0);
+        static readonly List<Chapter[]> sc71=sc72.FindAll(group=>System.Array.IndexOf(group,Chapter.Wujiang)<0);
+        static readonly List<Chapter[]> sc50=sc71.FindAll(group=>System.Array.IndexOf(group,Chapter.Bitiguan)<0);
         static readonly List<Chapter[]> sc49=sc50.FindAll(group=>System.Array.IndexOf(group,Chapter.Tongguan)<0);
         static readonly List<Chapter[]> sc48=sc49.FindAll(group=>System.Array.IndexOf(group,Chapter.Tumu)<0);
         static readonly List<Chapter[]> sc47=sc48.FindAll(group=>System.Array.IndexOf(group,Chapter.Mobei)<0);
@@ -787,6 +1076,9 @@ namespace Shachang
         public BitiOrder Advance { get; private set; }
         public bool Tumu => CurrentChapter==Chapter.Tumu;
         public TumuOrder RescueOrder { get; private set; }
+        public bool Yongwang => CurrentChapter==Chapter.Yongwang;
+        public bool Wujiang => CurrentChapter==Chapter.Wujiang;
+        public WujiangOrder RiverOrder { get; private set; }
         public bool Mobei => CurrentChapter==Chapter.Mobei;
         public MobeiOrder MarchOrder { get; private set; }
         public bool Yian => CurrentChapter==Chapter.Yian;
@@ -795,7 +1087,7 @@ namespace Shachang
         public bool Xiangfan => CurrentChapter==Chapter.Xiangfan;
         public bool Jieting => HasStoryChapters(RulesVersion) && CurrentChapter==Chapter.Jieting;
         public bool NorthernExpedition => HasStoryChapters(RulesVersion) && CurrentChapter==Chapter.NorthernExpedition;
-        public string ActName => Bitiguan ? "碧蹄馆之战" : Tongguan ? "潼关之战" : Tumu ? "土木堡之变" : Mobei ? "漠北之战" : Yian ? "宜安之战" : Changping ? "长平之战" : Xiangfan ? "襄樊之战" : Jieting ? "街亭" : NorthernExpedition ? "岳飞北伐" : "行军图";
+        public string ActName => Yiling ? "夷陵之战" : Yongwang ? "永王东征" : Wujiang ? "十面埋伏" : Bitiguan ? "碧蹄馆之战" : Tongguan ? "潼关之战" : Tumu ? "土木堡之变" : Mobei ? "漠北之战" : Yian ? "宜安之战" : Changping ? "长平之战" : Xiangfan ? "襄樊之战" : Jieting ? "街亭" : NorthernExpedition ? "岳飞北伐" : "行军图";
         internal bool ChapterEncounters => HasChapterEncounters(RulesVersion);
         internal bool? GarrisonHeld { get; private set; }
         internal bool ReplacedCommanders { get; private set; }
@@ -837,12 +1129,15 @@ namespace Shachang
                 if(chapter==Chapter.Xiangfan && !late)
                     group=(Encounter.Cao,Encounter.Cao,Encounter.Reinforcements);
                 // Exclude the vanguard before both the draw and the repeat fallback.
+                if(firstActPools && small && chapter==Chapter.Wujiang && SmallVisits<=2) group.second=group.first;
                 if(firstActPools && small && chapter==Chapter.Changping && (row<5 || SmallVisits<=2))
                     group.second=group.first;
                 var pick=small ? (roll%40<20 ? group.first : group.second) :
+                    chapter==Chapter.Yiling && roll%40>=20 ? Encounter.FordAmbush :
                     late ? Encounter.Disguise : group.elite;
                 if(pick==previous) {
                     if(small && group.first!=group.second) pick=pick==group.first?group.second:group.first;
+                    else if(chapter==Chapter.Yiling && !small) pick=pick==Encounter.Overseer?Encounter.FordAmbush:Encounter.Overseer;
                     else if(!force) return previous=Encounter.None;
                 }
                 if(small) smallSeen=true;
@@ -855,9 +1150,12 @@ namespace Shachang
             new Dictionary<Chapter,(Encounter,Encounter,Encounter)> {
                 {Chapter.Changping,(Encounter.ZhaoScout,Encounter.ZhaoCharge,Encounter.Rampart)},
                 {Chapter.Yian,(Encounter.Border,Encounter.ZhaoAmbush,Encounter.Yanmen)},
+                {Chapter.Wujiang,(Encounter.FerryScout,Encounter.MarshRiders,Encounter.Dongcheng)},
                 {Chapter.Mobei,(Encounter.Nomad,Encounter.HorseBow,Encounter.Chieftain)},
                 {Chapter.Xiangfan,(Encounter.Cao,Encounter.Navy,Encounter.Reinforcements)},
                 {Chapter.Jieting,(Encounter.WeiScout,Encounter.Supplies,Encounter.Tigers)},
+                {Chapter.Yiling,(Encounter.WuChase,Encounter.Torch,Encounter.Overseer)},
+                {Chapter.Yongwang,(Encounter.RiverPatrol,Encounter.RiverChain,Encounter.FireShip)},
                 {Chapter.Tongguan,(Encounter.Decoy,Encounter.Mountain,Encounter.Yan)},
                 {Chapter.NorthernExpedition,(Encounter.Jin,Encounter.Archers,Encounter.Armor)},
                 {Chapter.Tumu,(Encounter.Oirat,Encounter.Raiders,Encounter.Siege)},
@@ -872,6 +1170,26 @@ namespace Shachang
             encounters.Pick(CurrentChapter,Row,small,roll,tutorial,FirstActPools,HasEncounterPacing(RulesVersion));
         internal int PreviousGroup(bool small) => HasEncounterPacing(RulesVersion) ? encounters.PreviousGroup(small) : -1;
         internal void RecordGroup(bool small,int group) => encounters.RecordGroup(small,group);
+
+        // All reachable, explicit skirmishes share the next draw. Later rooms depend on
+        // what happens en route. Never expose a mystery, even after a chart reveals its type.
+        Encounter? nextSmall;
+        internal Encounter PursuitAt(int row,int column)
+        {
+            if(!HasChapterTiers(RulesVersion) || row!=Row+1 || !CanEnter(column) ||
+                Map.At(row,column)!=Room.Skirmish || (TutorialRun && Act==1 && row==1))
+                return Encounter.None;
+            if(!nextSmall.HasValue) {
+                var preview=encounters;
+                var stream=random.Copy();
+                Battle.ShuffleDeck(stream,deck.Count);
+                nextSmall=preview.Pick(CurrentChapter,row,true,stream.Next(100),false,FirstActPools,true);
+            }
+            var enemy=nextSmall.Value;
+            return Battle.PursuitRounds(enemy,false)>0 ? enemy : Encounter.None;
+        }
+        internal int NextPursuitRounds(Encounter enemy) =>
+            Battle.PursuitRounds(enemy,FirstActPools && SkirmishPools.Tier(SkirmishesThisAct+1,Row+1)==SkirmishTier.Easy);
 
         readonly HashSet<int> scoutRooms=new HashSet<int>();
         internal bool ScoutRoom(int row,int column) =>
@@ -895,13 +1213,13 @@ namespace Shachang
         public bool? Summit { get; private set; }
         public bool? Obeyed { get; private set; }
         public bool Recalled { get; private set; }
-        public string HistoryTitle => Bitiguan ? "王京急报" : Tongguan ? "中使催兵" : Tumu ? "土木惊变" : Mobei ? "骠骑问策" : Yian ? "桓齮分兵" : Decision==XiangfanEvent.Garrison ? "荆州守军" :
+        public string HistoryTitle => Yiling ? "江边点名" : Yongwang ? "江口军议" : Wujiang ? "乌江劝渡" : Bitiguan ? "王京急报" : Tongguan ? "中使催兵" : Tumu ? "土木惊变" : Mobei ? "骠骑问策" : Yian ? "桓齮分兵" : Decision==XiangfanEvent.Garrison ? "荆州守军" :
             Decision==XiangfanEvent.Commanders ? "临阵换将" :
             Decision==XiangfanEvent.Reinforcements ? "上庸求援" : Council ? "中军议事" : Jieting ? "街亭设防" :
             NorthernExpedition ? "金牌催归" : "范雎献计";
-        public bool AwaitingDecision => Bitiguan ? HistoricalEvent && Advance==BitiOrder.None : Tongguan ? HistoricalEvent && !HoldPass.HasValue : Tumu ? HistoricalEvent && RescueOrder==TumuOrder.None : Mobei ? HistoricalEvent && MarchOrder==MobeiOrder.None : Yian ? HistoricalEvent && Order==YianOrder.None : Decision!=XiangfanEvent.None ? EventText==null : HistoricalEvent && !(Council ? SupportedMaSu :
+        public bool AwaitingDecision => Yiling ? false : Yongwang ? false : Wujiang ? HistoricalEvent && RiverOrder==WujiangOrder.None : Bitiguan ? HistoricalEvent && Advance==BitiOrder.None : Tongguan ? HistoricalEvent && !HoldPass.HasValue : Tumu ? HistoricalEvent && RescueOrder==TumuOrder.None : Mobei ? HistoricalEvent && MarchOrder==MobeiOrder.None : Yian ? HistoricalEvent && Order==YianOrder.None : Decision!=XiangfanEvent.None ? EventText==null : HistoricalEvent && !(Council ? SupportedMaSu :
             Jieting ? Summit : NorthernExpedition ? Obeyed : StratagemAccepted).HasValue;
-        public string BossName => Bitiguan ? "小早川隆景" : Tongguan ? "崔乾祐" : Tumu ? "也先" : Mobei ? "左贤王" : Yian ? "李牧" : Changping ? (StratagemAccepted==true?"赵括":"廉颇") :
+        public string BossName => Yiling ? "陆逊" : Yongwang ? "永王李璘" : Wujiang ? "灌婴" : Bitiguan ? "小早川隆景" : Tongguan ? "崔乾祐" : Tumu ? "也先" : Mobei ? "左贤王" : Yian ? "李牧" : Changping ? (StratagemAccepted==true?"赵括":"廉颇") :
             XuHuangFirst ? "徐晃" : Xiangfan ? "吕蒙" : Jieting ? "张郃" : NorthernExpedition ? "金兀术" :
             Act==1?"偏将":Act==2?"副将":"张郃";
         public int StratagemCost => System.Math.Min(balance,200);
@@ -922,7 +1240,25 @@ namespace Shachang
         public int AttackBonus { get; private set; }
         public int GuardBonus { get; private set; }
         bool BossCleared => Current==Room.Boss && !FightingXuHuang && Fight?.State==Phase.Held;
-        public bool Complete => Recalled || (Act==Acts && BossCleared);
+        public bool Complete => FinalStarted || Recalled || (Act==Acts && BossCleared);
+        public bool FinalStarted { get; private set; }
+        public bool FinalReady => HasFinalBoss(RulesVersion) && Complete && !FinalStarted && CardRewards.Count==0;
+
+        // A separate encounter, not another chapter. Bank the last reward before replacing Fight.
+        public bool EnterFinal()
+        {
+            if(!FinalReady) return false;
+            bankedEarnings+=Reward;
+            balance=Merit;
+            history.Append(new RunAction('Z',0,-1));
+            FinalStarted=true;
+            Current=Room.Start;
+            EventText=null;
+            Fight=null;
+            marchHealth=HealthLimit;
+            StartFight();
+            return true;
+        }
         // A finished boss counts on the reward screen and stays counted after Act advances.
         public int ClearedActs => Complete ? Acts : Act-1+(BossCleared?1:0);
         public bool OnMap { get; private set; }=true;
@@ -971,7 +1307,7 @@ namespace Shachang
         internal readonly bool MemorialUnlocked;
         internal bool NorthernVictory { get; private set; }
 
-        internal Campaign(int seed,string version,int shopUnlocks,StarterSet starters,bool tutorialRun=false,bool memorialUnlocked=false)
+        internal Campaign(int seed,string version,int shopUnlocks,StarterSet starters,bool tutorialRun=false,bool memorialUnlocked=false,int tianUnlocks=0)
         {
             if(!Supports(version)) throw new System.ArgumentException(nameof(version));
             if(tutorialRun && (!HasRandomOpening(version) || starters!=StarterSet.Cavalry))
@@ -987,6 +1323,10 @@ namespace Shachang
                 history.Append("N1X");
                 consequences.Add(RoadKind.Memorial);
             }
+            if((tianUnlocks&~TianMask)!=0 || (tianUnlocks!=0 && !HasTianRewards(version)))
+                throw new System.ArgumentException(nameof(tianUnlocks));
+            TianUnlocks=tianUnlocks;
+            if(tianUnlocks!=0) history.Append('W').Append(tianUnlocks.ToString("D2"));
             RulesVersion=version;
             marchHealth=HealthLimit;
             if(starters==StarterSet.Archer && !HasEncounterOrders(version)) starters=StarterSet.ArcherFlow;
@@ -1004,14 +1344,16 @@ namespace Shachang
             random=new RunRandom(seed);
             // Uniformly remove chapters without disturbing the order of those retained.
             if(HasShopUnlocks(version) || version=="SC48" || version=="SC47") {
-                var pool=version=="SC47"?sc47:version=="SC48"?sc48:version=="SC49"?sc49:version=="SC50"?sc50:combinations;
+                var pool=version=="SC47"?sc47:version=="SC48"?sc48:version=="SC49"?sc49:version=="SC50"?sc50:HasYiling(version)?combinations:HasYongwang(version)?sc74:version=="SC72"?sc72:sc71;
                 chapters.Clear();
                 chapters.AddRange(pool[random.Next(pool.Count)]);
             } else if(HasRandomChapters(version)) {
                 while(chapters.Count>Acts) chapters.RemoveAt(random.Next(chapters.Count));
             } else chapters.Remove(Chapter.Xiangfan);
             // Battle length and route decisions cannot change later maps.
-            for(int i=0;i<Acts;i++) maps[i]=new RouteMap(random,version,i+1,chapters[i]==Chapter.Xiangfan);
+            for(int i=0;i<Acts;i++) maps[i]=chapters[i]==Chapter.Yiling
+                ? RouteMap.YilingMap(random,version,i+1)
+                : new RouteMap(random,version,i+1,chapters[i]==Chapter.Xiangfan);
             if(Jieting) OnMap=false;
             // Reserve map coordinates once, independently of the route actually taken.
             if(ChapterEncounters || !Changping || !HasZhao(version)) return;
@@ -1046,7 +1388,7 @@ namespace Shachang
                     if(TumuLoot.Grants(ShopUnlocks,item) && !Owns(item)) treasures.Add(new Offer(item,TumuLoot.Price));
                 AddOffers(stock,treasures);
                 AddOffers(stock,kits);
-                foreach(var card in RollCards(ShopCardCount,byRank:false)) stock.Add(new Offer(card,ShopCardPrice(card)));
+                foreach(var card in RollCards(shop:true)) stock.Add(new Offer(card,ShopCardPrice(card)));
             }
             Stock=stock.AsReadOnly();
         }
@@ -1135,7 +1477,7 @@ namespace Shachang
 
         // SC55. The visit freezes its choices until a valid command advances it.
         // Menu presentation and replay validation share this exact list.
-        internal enum RoadKind { Doctor, Tomb, Smith, General, Swordsman, Fire, Station, Sage, Ruins, Merchant, Zhao, Letter, Lost, Riders, Ferry, Bridge, Memorial }
+        internal enum RoadKind { Doctor, Tomb, Smith, General, Swordsman, Fire, Station, Sage, Ruins, Merchant, Zhao, Letter, Lost, Riders, Ferry, Bridge, Memorial, YilingSupply, YilingBoats }
         static readonly int[] roadWeights={15,10,10,10,10,10,10,5,10,10};
         static readonly int[] roadLimits={2,1,2,1,2,1,2,1,1,2,1};
         readonly int[] roadVisits=new int[(int)RoadKind.Memorial+1];
@@ -1228,9 +1570,9 @@ namespace Shachang
             if(next>Map.BossRow || next==Map.HistoricalRow) return 0;
             for(int col=0;col<Map.Width(next);col++) {
                 if(!Map.Linked(Row,path[Row],col) || Map.At(next,col)!=Room.Mystery ||
-                    Map.EventAt(next,col)!=XiangfanEvent.None) continue;
+                    Map.EventAt(next,col)!=XiangfanEvent.None || Map.FlagAt(next,col)!=YilingTeam.None) continue;
                 count++;
-                if(reveal) chart[col]=RollMystery(next);
+                if(reveal) chart[col]=RollMystery(next,col);
             }
             return count;
         }
@@ -1319,6 +1661,34 @@ namespace Shachang
             internal string Story { get; private set; }
             internal bool Picking { get; private set; }
             internal Treasure? Find { get; private set; }
+
+            internal RoadVisit(Campaign campaign,YilingTeam flag)
+            {
+                run=campaign;
+                if(flag==YilingTeam.Convoy) {
+                    Kind=RoadKind.YilingSupply;
+                    Page("粮队 · 车与粮","民夫　将军，粮车过不了这道坎。人都到了，车和粮怎么用？");
+                    Add("拆车架盾","第 2 轮得车阵，0 费，本轮防御 +20。可保留。",()=>Supply(false));
+                    Add("分发军粮","第 2 轮得军粮，0 费，粮草 +1，抽 1 张。可保留。",()=>Supply(true));
+                } else {
+                    Kind=RoadKind.YilingBoats;
+                    Page("舟师 · 江上残灯","舟师　弟兄们都上岸了。剩下几条船，接驾还是运械？");
+                    Add("留舟接驾","守完第 3 轮开放水路。撤离牌占一次起手抽牌。",()=>Boats(true));
+                    Add("运送军械","陆逊战第 3 轮开始时额外抽 2 张牌。",()=>Boats(false));
+                }
+            }
+            void Supply(bool grain)
+            {
+                run.GrainChosen=grain;
+                run.RescueTeam(YilingTeam.Convoy);
+                End("粮队归队。陆逊战第 2 轮获得「"+(grain?"军粮":"车阵")+"」，占一格手牌。");
+            }
+            void Boats(bool afloat)
+            {
+                run.WaterChosen=afloat;
+                run.RescueTeam(YilingTeam.Boats);
+                End("舟师归队。"+(afloat?"守完第 3 轮开放水路。":"第 3 轮额外抽 2 张牌。"));
+            }
 
             internal RoadVisit(Campaign campaign,RoadKind kind)
             {
@@ -1714,10 +2084,15 @@ namespace Shachang
             act==1 ? (row<=4 ? 0 : 10) : act==2 ? 15 : 20;
         internal static Room MysteryOutcome(int act,int row,int roll) =>
             roll<35 ? Room.Skirmish : roll<35+HiddenElitePercent(act,row) ? Room.Elite : Room.Mystery;
-        Room RollMystery(int row)
+        // Current is the previous resolved room until Enter commits the new one.
+        bool ProtectMystery(int row,int column) => Act==1 && HasRouteChoices(RulesVersion) &&
+            (Current==Room.Elite || !Map.CanAvoidElite(row,column));
+        Room RollMystery(int row,int column)
         {
             if(!HasEncounterPacing(RulesVersion)) return MysteryOutcome(random.Next(10));
-            return visitedMystery ? MysteryOutcome(Act,row,random.Next(100)) : Room.Mystery;
+            if(!visitedMystery) return Room.Mystery;
+            Room roll=MysteryOutcome(Act,row,random.Next(100));
+            return roll==Room.Elite && ProtectMystery(row,column) ? Room.Mystery : roll;
         }
         internal string MysteryHint {
             get {
@@ -1725,6 +2100,8 @@ namespace Shachang
                 for(int i=0;i<chart.Length;i++) if(chart[i].HasValue) return "舆图已查明前方问号";
                 if(!visitedMystery) return "首次普通问号必遇事件";
                 int elite=HiddenElitePercent(Act,Row+1);
+                for(int col=0;col<Map.Width(Row+1);col++)
+                    if(CanEnter(col) && Map.At(Row+1,col)==Room.Mystery && Map.FlagAt(Row+1,col)==YilingTeam.None && ProtectMystery(Row+1,col)) elite=0;
                 return $"问号 · 事件 {65-elite}%  小战 35%  大战 {elite}%";
             }
         }
@@ -1732,14 +2109,16 @@ namespace Shachang
         public bool Enter(int column)
         {
             if(!CanEnter(column)) return false;
+            nextSmall=null;
             OnMap=false;
             path[++Row]=column;
             history.Append(new RunAction('R',column,-1));
-            Current=Map.At(Row,column);
-            if(Current==Room.Mystery && !HistoricalEvent && HasMysteryRolls) {
-                Current=chart[column] ?? RollMystery(Row);
+            Room entered=Map.At(Row,column);
+            if(entered==Room.Mystery && CurrentRescue==YilingTeam.None && !HistoricalEvent && HasMysteryRolls) {
+                entered=chart[column] ?? RollMystery(Row,column);
                 visitedMystery=true;
             }
+            Current=entered;
             System.Array.Clear(chart,0,chart.Length);
             switch(Current) {
                 case Room.Quartermaster: OpenShop(); break;
@@ -1749,7 +2128,15 @@ namespace Shachang
                     EventText="全军在营房休整，士气大振。\n下一战士气 +1";
                     break;
                 case Room.Mystery:
-                    if(HistoricalEvent) break;
+                    if(HistoricalEvent) {
+                        if(Yiling) EventText=YilingBrief;
+                        else if(Yongwang) EventText="高适　守住江口，我在对岸接船。别忘了把太白也带回来。";
+                        break;
+                    }
+                    if(CurrentRescue!=YilingTeam.None) {
+                        Visit=new RoadVisit(this,CurrentRescue);
+                        break;
+                    }
                     if(HasRoadEvents(RulesVersion)) { RollVisit(); break; }
                     if(HasMysteryRolls) {
                         EventText="松林里只见一盏孤灯。\n大军沿石阶穿过山道，一路无事。";
@@ -1771,8 +2158,12 @@ namespace Shachang
             return true;
         }
 
+        internal int BattleStart { get; private set; }
         void StartFight()
         {
+            BattleStart=history.Length;
+            FerryPrize=null;
+            ferryMerit=0;
             settled=false;
             Fight=new Battle(Seed,RulesVersion,random,history,Current,Act,this);
             GrainRaid=false;
@@ -1812,6 +2203,12 @@ namespace Shachang
             if(Yian && choice==2 && balance<UniteCost) return false;
             if(Jieting && !Council && choice==2 && SupportedMaSu!=false) return false;
             history.Append(new RunAction('H',choice,-1));
+            if(Wujiang) {
+                RiverOrder=(WujiangOrder)choice;
+                EventText=RiverOrder==WujiangOrder.Challenge ? "大丈夫当如是！我们一同杀回去！" :
+                    "这话，还是我自己去答。你去夺船，给我留个位子。";
+                return true;
+            }
             if(Bitiguan) {
                 Advance=(BitiOrder)choice;
                 if(!LegacyEnemyDistance(RulesVersion)) {
@@ -1987,5 +2384,173 @@ namespace Shachang
             EventText=null;
             return true;
         }
+    }
+}
+
+namespace Shachang
+{
+    public sealed partial class RouteMap
+    {
+        YilingTeam[,] flags;
+        internal YilingTeam FlagAt(int row,int col) => flags==null ? YilingTeam.None : flags[row,col];
+
+        // This search consumes no run randomness. Scan ties in stable row/column order.
+        // A candidate path carries the positions of its marks and its room columns.
+        // State = early skirmish (0..1) + 2*mysteries (0..2) + 6*elites (0..2).
+        struct Plan { public int Score, Rows, Columns; }
+        static int PlanColumn(Plan p, int row) => (p.Columns >> (2*(row-1))) & 3;
+        static bool Marked(Plan p, int row) => (p.Rows & (1<<row))!=0;
+        static int Advance(int state, int row, Room room)
+        {
+            if(row<2 || state==18) return -1;
+            if(row>=12) return state==17 && room==Room.Skirmish ? 18 : -1;
+            if(room==Room.Skirmish && row<=6 && state%2==0) return state+1;
+            if(room==Room.Mystery && state/2%3<2) return state+2;
+            if(room==Room.Elite && row>=5 && state/6<2) return state+6;
+            return -1;
+        }
+        static bool Rest(Room t) => t==Room.Training || t==Room.Quartermaster;
+        static bool Search(RouteMap map, out Plan plan)
+        {
+            var best=new Plan[2,Columns,19];
+            best[0,0,0].Score=1;
+            for(int r=1;r<=14;r++) {
+                int b=r%2, a=1-b;
+                for(int j=0;j<4;j++) for(int k=0;k<19;k++) best[b,j,k]=default;
+                for(int i=0;i<map.Width(r-1);i++) {
+                    bool fork=false;
+                    for(int j=0;j<map.Width(r);j++)
+                        if(map.Linked(r-1,i,j) && Rest(map.At(r,j))) fork=true;
+                    for(int j=0;j<map.Width(r);j++) {
+                        if(!map.Linked(r-1,i,j)) continue;
+                        Room t=map.At(r,j);
+                        for(int k=0;k<19;k++) {
+                            Plan p=best[a,i,k];
+                            if(p.Score==0) continue;
+                            p.Columns|=j<<(2*(r-1));
+                            if(Rest(t)) p.Score++;
+                            if(p.Score>best[b,j,k].Score) best[b,j,k]=p;
+                            int next=Advance(k,r,t);
+                            if(next<0) continue;
+                            p.Rows|=1<<r;
+                            if(fork) p.Score+=16;
+                            if(p.Score>best[b,j,next].Score) best[b,j,next]=p;
+                        }
+                    }
+                }
+            }
+            plan=default;
+            for(int j=0;j<map.Width(14);j++) if(best[0,j,18].Score>plan.Score) plan=best[0,j,18];
+            return plan.Score>=17;
+        }
+
+        bool SetFlags()
+        {
+            if(!Search(this,out Plan chosen)) return false;
+            flags=new YilingTeam[MaxRow+1,Columns];
+            int free=1, mysteries=0, elites=0;
+            for(int r=1;r<Steps;r++) {
+                if(Marked(chosen,r)) {
+                    int col=PlanColumn(chosen,r);
+                    flags[r,col]=rooms[r,col]==Room.Mystery ? (++mysteries==1?YilingTeam.Convoy:YilingTeam.Boats)
+                        : rooms[r,col]==Room.Elite ? (++elites==1?YilingTeam.Feng:YilingTeam.Zhang)
+                        : r<=6?YilingTeam.Wounded:YilingTeam.Fu;
+                }
+                int next=0;
+                for(int j=0;j<widths[r-1];j++) if((free&(1<<j))!=0) next|=exits[r-1,j];
+                if(Marked(chosen,r)) next&=~(1<<PlanColumn(chosen,r));
+                free=next;
+            }
+            return free!=0;
+        }
+
+        internal static RouteMap YilingMap(RunRandom random,string version,int act)
+        {
+            for(int i=0;i<12;i++) {
+                var map=new RouteMap(random,version,act);
+                if(map.SetFlags()) return map;
+            }
+            return new RouteMap(act);
+        }
+
+        // Frozen lanes, rooms, rescue markers (*) and edges (1-based). No second RNG.
+        static readonly string[] safeRoutes={
+            "201|S1 S23 S3|S12 *S34 ?4|S1 ?1 ?2 S3|?1 *?12 ?34|*?123 Q3 Q34 B4|*B1 Q1 S23 ?34|C12 C2 Q2 C23|B1 S123 Q4|S123 C3 B34 S4|*B1 C1 S12 B34|Q12 C2 Q3 C3|C1 *S23 S34|S1 S23 ?3 S3|S1 S1 ?1",
+            "021|?1 Q12 S23|S1 ?2 B23|B12 B23 C4|*?123 S3 ?3 Q4|C1 Q12 *S23 S4|S1 *B12 Q2 B34|*?1 C12 Q23 C3|S123 B3 S4|C1 *B12 S23 ?4|S1 B12 C2 S234|C1 S12 Q23 B3|*S12 C3 ?4|S1 ?12 ?23 ?3|Q1 S1 ?1",
+            "012|S1 ?2 S23|S1 S12 B23|S1 *?123 S34|B12 ?3 *S34 B4|C1 Q1 B2 C234|?1 S1234 *B4 Q4|?12 Q2 B2 C3|B12 ?2 *?34|S123 B3 *B4 C4|C1 B12 S23 Q4|S12 Q2 C2 S3|C1 B2 *S3|Q1 C2 B23|?1 Q1 ?1"
+        };
+        internal RouteMap(int act)
+        {
+            var lines=safeRoutes[act-1].Split('|');
+            tendencies=System.Array.ConvertAll(lines[0].ToCharArray(),x=>(Tendency)(x-'0'));
+            widths[0]=1; rooms[0,0]=Room.Start; exits[0,0]=7;
+            for(int r=1;r<Steps;r++) {
+                foreach(string token in lines[r].Split(' ')) {
+                    int col=widths[r]++;
+                    string cell=token.TrimStart('*');
+                    rooms[r,col]=(Room)"?CSBQ".IndexOf(cell[0]);
+                    for(int i=1;i<cell.Length;i++) exits[r,col]|=1<<(cell[i]-'1');
+                }
+            }
+            HistoricalRow=Steps+1; BossRow=Steps+2;
+            rooms[Steps,0]=Room.Training; rooms[Steps+1,0]=Room.Mystery; rooms[BossRow,0]=Room.Boss;
+            for(int r=Steps;r<=BossRow;r++) { widths[r]=1; exits[r-1,0]=1; }
+            if(!SetFlags()) throw new System.InvalidOperationException("Invalid Yiling route");
+            for(int r=1;r<Steps;r++) {
+                string[] cells=lines[r].Split(' ');
+                for(int c=0;c<cells.Length;c++)
+                    if((flags[r,c]!=YilingTeam.None)!=(cells[c][0]=='*')) throw new System.InvalidOperationException("Yiling marker");
+            }
+        }
+    }
+
+    public sealed partial class Campaign
+    {
+        public bool Yiling => CurrentChapter==Chapter.Yiling;
+        internal YilingTeam CurrentRescue => Yiling ? Map.FlagAt(Row,path[Row]) : YilingTeam.None;
+        internal static readonly string[] RescueNames={"","伤兵","粮队","舟师","冯习","张南","傅肜"};
+        int rescued;
+        public int RescueCount { get; private set; }
+        internal bool GrainChosen { get; private set; }
+        internal bool WaterChosen { get; private set; }
+        public string YilingEnding { get; private set; }
+        internal bool Saved(YilingTeam team) => (rescued&(1<<(int)team))!=0;
+        void RescueTeam(YilingTeam team)
+        {
+            if(team==YilingTeam.None|| Saved(team)) return;
+            rescued|=1<<(int)team;
+            RescueCount++;
+        }
+        internal int ReachableRescues()
+        {
+            int possible=0, lanes=1<<path[Row];
+            for(int r=Row+1;r<RouteMap.Steps;r++) {
+                int next=0;
+                for(int i=0;i<Map.Width(r-1);i++) if((lanes&(1<<i))!=0)
+                    for(int j=0;j<Map.Width(r);j++) if(Map.Linked(r-1,i,j)) {
+                        next|=1<<j;
+                        possible|=1<<(int)Map.FlagAt(r,j);
+                    }
+                lanes=next;
+            }
+            return possible&~1;
+        }
+        internal int RescueRoll => CurrentRescue==YilingTeam.Zhang|| CurrentRescue==YilingTeam.Fu ? 20 : 0;
+        internal string YilingResult(bool withdrew,bool dead) => dead ? "火断归途" :
+            !withdrew ? (RescueCount==6?"六旗破吴":"反击马鞍山") :
+            RescueCount==6 ? "六旗俱归" : RescueCount>=3 ? "收拢残军" : "夜走白帝";
+        internal string TeamSupply(YilingTeam team)
+        {
+            if(!Saved(team)) return team==YilingTeam.Fu ? "断后未归" : "失联";
+            switch(team) {
+                case YilingTeam.Wounded: return "第 1 轮防御 +10";
+                case YilingTeam.Convoy: return "第 2 轮得"+(GrainChosen?"军粮":"车阵");
+                case YilingTeam.Boats: return WaterChosen?"第 3 轮末开水路":"第 3 轮额外抽 2 张";
+                case YilingTeam.Feng: return "第 3 轮防御 +20";
+                case YilingTeam.Zhang: return "第 2 轮粮草 +1";
+                default: return "第 4 轮防御 +20";
+            }
+        }
+        internal string YilingBrief => "接应 "+RescueCount+"/6。击破中军或守完"+(WaterChosen?3:4)+"轮，下次起手先抽撤离牌。";
     }
 }

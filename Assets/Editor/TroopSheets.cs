@@ -14,7 +14,8 @@ internal sealed class TroopSheets : AssetPostprocessor
         string name=System.IO.Path.GetFileNameWithoutExtension(assetPath);
         if(name.EndsWith("Ranks")) name="QArmy";
         switch(name) {
-            case "BattleFx": sheet.maxTextureSize=2048; break;
+            case "XiangYuRear": sheet.maxTextureSize=128; break;
+            case "YilingEscort": case "BattleFx": sheet.maxTextureSize=2048; break;
             case "Immovable": case "LeadCharge": case "LongRaid": case "TongguanTrench": sheet.maxTextureSize=256; break;
             case "Items": case "OpeningTreasures": case "Marks": case "Dialogs":
             case "QArmy": case "QOutlaws": case "QCardsA": case "QCardsB": case "HuanRear":

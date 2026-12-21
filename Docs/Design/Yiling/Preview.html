@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>夷陵之战 · 行军推演</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#243731;background:#f3efe3;font:15px/1.55 system-ui,"PingFang SC",sans-serif}main{max-width:1060px;margin:auto;padding:24px}header,.bar,.actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}header{margin-bottom:18px}h1,h2,p{margin:0}h1,h2{font-family:serif;letter-spacing:.03em}h1{font-size:27px}h2{font-size:21px;margin:5px 0 9px}small,.note{font-size:13px;color:#59685e}.shell{display:grid;grid-template-columns:1.18fr 1fr;gap:18px;align-items:start}section,aside{border-radius:12px;overflow:hidden}section{background:#142f30;color:#fff3d9;padding:14px 12px 10px}section .bar{padding:0 8px;font-size:13px;color:#f8dc99}button{cursor:pointer;border:1px solid #bac4b7;border-radius:8px;color:inherit;background:#fffdf6;padding:8px 13px;font:inherit}button:hover:enabled,button:focus-visible{outline:2px solid #c07539;outline-offset:1px}button:disabled{cursor:default;opacity:.56}button.go{background:#20554e;color:#fffdf5;border-color:#20554e}button.warn{background:#913e29;color:white;border-color:#913e29}aside{background:#fffdf7;padding:18px;box-shadow:0 2px 12px #4734150c}#field{position:relative;height:574px;margin-top:4px}svg{position:absolute;width:100%;height:100%;left:0;top:0;pointer-events:none}.tile{position:absolute;transform:translate(-50%,-50%);width:21%;height:28px;padding:0;border-radius:5px;font-size:13px;background:#274643;border:1px solid #49625d;color:#c2d3c7}.tile:disabled{opacity:1}.flag{background:#713f2c;color:#ffe9af;border-color:#b87951}.tile.lost{color:#859696;background:#223637;border-color:#485956;text-decoration:line-through}.tile.visited{background:#dbba7b;color:#202f29;border-color:#fbe1ad}.tile.next{background:#f8f4de;color:#233936;border:2px solid #71d9bd;box-shadow:0 0 0 2px #265e56;font-weight:700}.index{position:absolute;left:0;transform:translateY(-50%);font:11px monospace;color:#9bb1a8}.choice{width:100%;display:block;text-align:left;margin:8px 0}.choice small{display:block;margin-top:2px}.loss{color:#9d412b}hr{border:0;border-top:1px solid #e7e0ce;margin:14px 0}#roster{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}.person{background:#f4f0e6;border-radius:5px;padding:7px;font-size:13px}.saved{color:#195e4d;background:#dfefe5}.missing{color:#875345;background:#f5e6dc}.person small{display:block;color:inherit}#summary{font-size:14px}#summary div{margin:4px 0}.tag{font-size:12px;letter-spacing:2px;color:#985540;font-weight:bold}.result{padding:12px;background:#edf1e6;border-left:4px solid #357460;margin-top:12px}.threat{display:flex;gap:4px;margin:8px 0}.threat div{flex:1;text-align:center;background:#f4ecdd;border-radius:5px;color:#89462d;padding:4px 0;font-weight:700}.threat small{display:block;font-weight:400}footer{font-size:13px;margin-top:12px;color:#616c5e}a{color:inherit}#mapnote{font-size:12px;text-align:center;color:#c9d0bc}.actions button{font-size:13px}.actions{justify-content:flex-start}
+@media(max-width:760px){main{padding:12px}.shell{grid-template-columns:1fr;gap:12px}aside{padding:14px}aside:has(#options:not(:empty)){grid-row:1}h1{font-size:23px}#field{height:555px}section{padding:10px 6px}.tile{font-size:11px}.actions{gap:6px}.actions button{padding:7px 9px}}
+</style>
+<main>
+<header><div><div class="tag">无限沙场　/　战役设计推演</div><h1>夷陵之战 · 火海护驾</h1></div><div class="actions"><button onclick="preset(9)">第九步 · 冯习</button><button onclick="preset(13)">第十三步 · 岔路</button><button onclick="preset(0)">重置</button></div></header>
+<div class="shell">
+<section><div class="bar"><b>↑ 马鞍山 · 陆逊</b><span id="step"></span></div><div id="field"></div><div id="mapnote">下方出发　·　青框可选　·　铜色求援　·　金色已走</div></section>
+<aside><div class="bar"><span class="tag" id="where"></span><button id="undo" onclick="back()">退一步</button></div><div id="options" aria-live="polite"></div><hr><b id="count"></b><div id="roster"></div><div id="summary"></div></aside>
+</div>
+<footer>策划样图 · SC68 第一关地图独立种子 0。沿途战斗假定获胜，省略构筑、休整和补给操作。关底由你指定战果，不模拟伤害。跳转示例默认拆车、留舟。退一步仅供比较方案。 <a href="Design.md">完整策划案</a></footer>
+</main>
+<script>
+const rows=[
+'X123',
+'S12 S2 S234','S12 S234 Q4 S4','S1 M12 S23 S3','S1 S1234 M4',
+'M12 C2 M2 M23','Q12 S2 B23','S1 S12 M23','M1 S12 S23',
+'M1 S12 B234','M1 S12 C23 B3','Q1 S123 C3','S12 S2 Q23',
+'S12 S2 C23','S1 S1 Q1'
+].map(x=>x.split(' '));
+const rooms={S:'小战',M:'问号',C:'营地',B:'精英',Q:'军需官'};
+const flags=[[2,2,'伤兵'],[5,4,'粮队'],[7,3,'舟师'],[9,3,'冯习'],[10,4,'张南'],[14,2,'傅肜']];
+const witness=[3,2,2,2,4,3,3,3,3,4,3,3,3,2];
+const el=id=>document.getElementById(id);
+const exits=(r,c)=>r>=14?[]:Array.from(rows[r][c-1].slice(1),Number);
+const flag=(r,c)=>flags.findIndex(f=>f[0]===r&&f[1]===c);
+const label=(r,c)=>{const i=flag(r,c);return i<0?rooms[rows[r][c-1][0]]:flags[i][2]+'·'+(['战','令','令','精','精','战'][i])};
+const memo={};
+function reach(r,c){
+ const key=r+'-'+c;
+ if(memo[key]!==undefined)return memo[key];
+ let mask=0;
+ for(const j of exits(r,c)){
+  const i=flag(r+1,j);
+  mask|=reach(r+1,j)|(i<0?0:1<<i);
+ }
+ return memo[key]=mask;
+}
+// Unmodified attack values for enemies still alive, before player actions.
+function pressure(round){
+ return 10 + 10 + (round===2?20:round===4?30:round>=5?20:0);
+}
+function support(){
+ const a=[];
+ if(has(0))a.push('第 1 轮，我方获得 10 点防御');
+ if(grain>=0)a.push('第 2 轮，你获得'+(grain?'「军粮」· 打出后，你本轮获得 1 点粮草，抽 1 张牌':'「车阵」· 打出后，玩家本轮获得 20 点防御')+'。0 费，可保留，占 1 格手牌，不扣抽牌次数，打出后消耗');
+ if(has(4))a.push('第 2 轮，张南的补给使玩家本轮获得 1 点粮草');
+ if(has(3))a.push('第 3 轮，冯习预留的盾牌使玩家获得 20 点防御');
+ if(boat>=0)a.push(boat?'第 3 轮开始，你额外抽 2 张牌':'第 3 轮末，舟师开放水路');
+ if(has(5))a.push('第 4 轮，傅肜预设的路障使玩家获得 20 点防御');
+ return a;
+}
+function verdict(m,mode){
+ if(mode==='dead')return ['火断归途','本局失败。已开通的退路不会自动触发。'];
+ const title=mode==='win'?(m===6?'六旗破吴':'反击马鞍山'):m===6?'六旗俱归':m>=3?'收拢残军':'夜走白帝';
+ return [title,'归队 '+m+'/6。'+(has(5)?'傅肜已接应。':'傅肜断后未归。')+(mode==='win'?'击退陆逊。':'护驾过关，无选牌。')];
+}
+let path=[1],grain=-1,boat=-1,pending=null,outcome='';
+const has=i=>pending!==i&&path[flags[i][0]]===flags[i][1];
+function preset(n){path=[1,...witness.slice(0,n)];grain=n>=5?0:-1;boat=n>=7?0:-1;pending=null;outcome='';draw()}
+function back(){
+ if(outcome)outcome='';
+ else if(path.length>1){
+  const i=flag(path.length-1,path[path.length-1]);
+  path.pop();pending=null;
+  if(i===1)grain=-1;if(i===2)boat=-1;
+ }
+ draw();
+}
+function choose(c,row){
+ if(pending!==null||row!==path.length||!exits(row-1,path[row-1]).includes(c))return;
+ path.push(c);
+ const i=flag(row,c);
+ if(i===1||i===2)pending=i;
+ draw();
+}
+function commit(v){
+ if(pending===null||![0,1].includes(v))return;
+ if(pending===1)grain=v;else boat=v;
+ pending=null;draw();
+}
+function done(mode){if(path.length===15&&['now','win','dead'].includes(mode)){outcome=mode;draw()}}
+function card(title,detail,action,bad=false){return '<button class="choice" onclick="'+action+'"><b>'+title+'</b><small class="'+(bad?'loss':'')+'">'+detail+'</small></button>'}
+function draw(){
+ const r=path.length-1,c=path[r],now=reach(r,c),m=flags.filter((_,i)=>has(i)).length;
+ el('step').textContent=r+'/14 · 行军';
+ el('undo').disabled=!r&&!pending;
+ const x=(a,b)=>4+92*(b-.5)/rows[a].length,y=a=>100*(14.5-a)/15;
+ let lines='',tiles='';
+ for(let a=0;a<=14;a++){
+  if(a)tiles+='<span class="index" style="top:'+y(a)+'%">'+a+'</span>';
+  for(let b=1;b<=rows[a].length;b++){
+   const used=path[a]===b,nxt=!pending&&a===r+1&&exits(r,c).includes(b),i=flag(a,b);
+   for(const j of exits(a,b)){
+    const on=used&&path[a+1]===j;
+    lines+='<line x1="'+x(a,b)+'%" y1="'+y(a)+'%" x2="'+x(a+1,j)+'%" y2="'+y(a+1)+'%" stroke="'+(on?'#f9b357':used&&a===r?'#71d9bd':'#476460')+'" stroke-width="'+(on?3:1.4)+'"/>';
+   }
+   const style=used?'visited':nxt?'next':i<0?'':now&(1<<i)?'flag':'lost';
+   tiles+='<button class="tile '+style+'" style="left:'+x(a,b)+'%;top:'+y(a)+'%" '+(nxt?'onclick="choose('+b+','+a+')"':'disabled')+'>'+(a?label(a,b):'江州')+'</button>';
+  }
+ }
+ el('field').innerHTML='<svg aria-hidden="true">'+lines+'</svg>'+tiles;
+ el('where').textContent=r===14?'第 15 步 · 选择战果':pending?'第 '+r+' 步 · 军情':r?'第 '+r+' 步 · '+label(r,c):'江州';
+ let html='';
+ if(r===14){
+  html='<h2>江边点名</h2><p class="note">假设已完成营地与点名，进入首次抽到撤离牌的回合。以下仅供推演战果。</p>';
+  if(outcome){const v=verdict(m,outcome);html+='<div class="result"><b>'+v[0]+'</b><p>'+v[1]+'</p></div>'}
+  else{
+   html+=card(boat===0?'打出乘舟撤离':'打出山路撤离',has(5)?'傅肜已在队中':'傅肜未归',"done('now')");
+   html+=card('击退陆逊',m===6?'六旗齐聚，达成六旗破吴':'归队人数不变',"done('win')");
+   html+=card('留下后战败','模拟中军生命归零',"done('dead')",true);
+  }
+ }else if(pending){
+  html='<h2>'+flags[pending][2]+'</h2>';
+  if(pending===1)html+='<p>陆逊战第 2 轮开始，你获得所选的牌。所选牌为 0 费，可保留，打出后消耗。占 1 格手牌，不扣抽牌次数。空手且无撤离牌时，应抽 9 张或 10 张，都会拿到 9 张普通牌和 1 张支援牌。</p>'+card('拆车架盾 · 车阵','打出后，玩家本轮获得 20 点防御。','commit(0)')+card('分发军粮 · 军粮','打出后，你本轮获得 1 点粮草，抽 1 张牌。','commit(1)');
+  else html+=card('留舟接驾','第 4 轮起先抽乘舟撤离，占一个抽牌位','commit(0)')+card('运送军械','陆逊战第 3 轮开始，你额外抽 2 张牌','commit(1)');
+ }
+ el('options').innerHTML=html;
+ el('count').textContent='战前接应　'+m+' / 6';
+ el('roster').innerHTML=flags.map(([a,b,name],i)=>{
+  const ok=has(i),live=pending===i||now&(1<<i);
+  return '<div class="person '+(ok?'saved':live?'':'missing')+'">'+name+'<small>'+(ok?'✓ 已到':pending===i?'进行中':live?'第 '+a+' 步':i===5?'断后未归':'失联')+'</small></div>';
+ }).join('');
+ el('summary').innerHTML='<b>陆逊战 · 我方支援</b><div>赵云、玩家、刘备并排。前排中格可召一队，首次开路时播放护驾过场。两人离场，保留中格原队，开放前排左右两格。</div>'+support().map(t=>'<div>· '+t+'</div>').join('')+'<div>击破中军或守完第 4 轮开山路。开路后，每次起手先抽 1 张撤离牌，占 1 个抽牌位。</div>';
+ el('summary').innerHTML+='<div class="threat">'+[1,2,3,4,5,6].map(t=>'<div><small>第'+t+'轮</small>'+pressure(t)+'</div>').join('')+'</div><small>吴军每轮总伤害，未扣我方防御。假设敌军全员在场且能行动。</small>';
+}
+draw();
+</script>
+</html>

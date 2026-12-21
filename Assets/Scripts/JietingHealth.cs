@@ -92,8 +92,10 @@ namespace Shachang
             SnapshotEnemies();
             bool whistle=game.WhistleUsed;
             int round=game.Round;
-            bool hadAlly=game.AllyPresent;
+            int allyCount=game.AllyCount;
+            int xiang=game.XiangLife;
             game.ResolveContact();
+            if(xiang>game.XiangLife && !game.XiangFell) allyHit=new HitBar(xiang,game.XiangLife,false);
             if(game.Round!=round && game.HuoImpact>0) huoTime=1;
             if(game.WhistleUsed && !whistle) {
                 raidTime=1;
@@ -116,7 +118,7 @@ namespace Shachang
             HeroHit=new HitBar(before,game.Health,broken);
             for(int i=0;i<count;i++)
                 riderHits[i]=new HitBar(beforeRider[i],field.HitSquads[i].Life,broken);
-            if(game.Riders.Count==count || hadAlly!=game.AllyPresent) field.HitSquads.Clear();
+            if(game.Riders.Count==count || allyCount!=game.AllyCount) field.HitSquads.Clear();
             foreach(var enemy in game.Enemies) {
                 int i=(int)enemy.Slot;
                 bool volley=!game.BetweenAttacks && (game.State==Phase.Command || game.State==Phase.Held)
@@ -226,10 +228,12 @@ namespace Shachang
                 ShatterSteel(r,r.width*hit.Before(hp)/max,hit.BreakProgress);
         }
 
-        internal Vector2 HeroBarPosition => field.PlayerFeet-Vector2.up*(187*field.HeroScale+20);
-        internal Vector2 RiderBarPosition(int file) =>
-            field.SquadPosition(file)-Vector2.up*(field.SquadHeight(field.Squads[file].Elite)+
-                (field.CompactRiderPlate ? 21 : 18));
+        internal Vector2 HeroBarPosition => field.PlayerFeet-Vector2.up*(field.CommanderHeight+20);
+        internal Vector2 RiderBarPosition(int file)
+        {
+            float height=field.SquadHeight(field.Squads[file].Elite);
+            return field.SquadPosition(file)-Vector2.up*(height+field.RiderMeterOffset);
+        }
 
         internal int VisibleGuard(Enemy enemy)
         {
@@ -270,17 +274,17 @@ namespace Shachang
                 // Leave room for adjacent squads converging on one target.
                 float label=1-Mathf.SmoothStep(0,1,Mathf.Max(field.SquadTravel(i)*2,field.ChargeLane));
                 bool compact=field.CompactRiderPlate;
-                float width=Mathf.Lerp(68,compact?60:120,label);
+                float width=Mathf.Lerp(68,120,label);
                 if(label>0) {
                     Color bg=Ink, fg=unit.Elite?Gold:Jade;
                     bg.a=fg.a=label;
-                    float left=x-(compact?82:60), ty=top-(compact?6:29), height=compact?24:29;
-                    Box(left,ty,compact?164:120,height,bg);
-                    Text(left,ty,compact?98:120,height,(unit.Shield?"盾兵队 ":unit.Elite?"虎豹骑 ":"骑兵队 ")+unit.Life,compact?20:22,fg,true,true);
-                    if(compact) x+=47*label;
+                    float height=field.RiderLabelHeight;
+                    Box(x-60,top-height,120,height,bg);
+                    Text(x-60,top-height,120,height,(unit.Shield?"盾兵队 ":unit.Elite?"虎豹骑 ":"骑兵队 ")+unit.Life,compact?18:22,fg,true,true);
                 }
-                Box(x-width/2,top,width,12,Ink);
-                Rect bar=new Rect(x-width/2+2,top+2,width-4,8);
+                float meter=compact?8:12;
+                Box(x-width/2,top,width,meter,Ink);
+                Rect bar=new Rect(x-width/2+2,top+2,width-4,meter-4);
                 Fill(bar,Rule);
                 HealthFill(bar,unit.Life,game.MaxRiderLife(unit),hit,false,game.Guard>0);
             }

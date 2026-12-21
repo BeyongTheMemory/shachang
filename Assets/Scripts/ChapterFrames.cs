@@ -2,8 +2,41 @@ namespace Shachang
 {
     internal sealed partial class TroopMesh
     {
+        // Four frames per Yiling rank. Coordinates are actual pixels, boots at y=61.
+        static RankArt YilingRank(int row)
+        {
+            var poses=new Frame[4];
+            for(int i=0;i<4;i++)
+                poses[i]=new Frame(Sheet.QWild,64*i,64*row,64*i+64,64*row+64,
+                    64*i+32,64*row+61,2,256,512);
+            return new RankArt("YilingRanks",poses);
+        }
+        static readonly RankArt wuPursuit=YilingRank(0),wuTorch=YilingRank(1),wuBlockade=YilingRank(2),
+            wuArcher=YilingRank(3),wuSpear=YilingRank(4),wuOverseer=YilingRank(5),
+            wuAmbusher=YilingRank(6),luXun=YilingRank(7);
+
         // Ready, stride, attack, fallen (rear view for Yan and Yanmen cavalry).
         // Coordinates are in source pixels, with a foot or hoof pivot.
+        static readonly RankArt riverScout=new RankArt("WujiangRanks",
+            Pose(Sheet.QWild,77,0,245,309,158,300,112),
+            Pose(Sheet.QWild,334,0,565,311,467,300,112),
+            Pose(Sheet.QWild,626,0,888,308,792,300,112),
+            Pose(Sheet.QWild,943,65,1243,291,1092,282,86));
+        static readonly RankArt riverBow=new RankArt("WujiangRanks",
+            Pose(Sheet.QWild,75,312,276,619,155,612,114),
+            Pose(Sheet.QWild,349,312,580,620,470,608,114),
+            Pose(Sheet.QWild,640,314,935,620,782,615,114),
+            Pose(Sheet.QWild,941,400,1254,616,1090,603,82));
+        static readonly RankArt riverLance=new RankArt("WujiangRanks",
+            Pose(Sheet.QWild,70,625,237,936,156,929,121),
+            Pose(Sheet.QWild,331,624,552,938,464,925,121),
+            Pose(Sheet.QWild,672,624,927,937,779,929,121),
+            Pose(Sheet.QWild,940,722,1247,936,1091,917,89));
+        static readonly RankArt riverGeneral=new RankArt("WujiangRanks",
+            Pose(Sheet.QWild,28,938,269,1254,157,1248,154),
+            Pose(Sheet.QWild,317,939,585,1254,463,1244,154),
+            Pose(Sheet.QWild,624,938,937,1254,783,1248,154),
+            Pose(Sheet.QWild,938,1044,1246,1253,1095,1226,98));
         static readonly RankArt zhaoScout=new RankArt("ZhaoRanks",
             Pose(Sheet.QWild,45,22,263,291,163,286,84),
             Pose(Sheet.QWild,350,22,579,300,471,295,84),
@@ -134,6 +167,12 @@ namespace Shachang
             Pose(Sheet.QWild,330,335,582,581,446,576,105),
             Pose(Sheet.QWild,639,346,902,582,767,577,101),
             Pose(Sheet.QWild,934,412,1223,589,1079,584,76));
+        // River archers share a formation with the WuRanks atlas in QWild.
+        static readonly RankArt riverArcher=new RankArt("YanRanks",
+            Pose(Sheet.QOutlaws,28,335,279,579,150,574,105),
+            Pose(Sheet.QOutlaws,330,335,582,581,446,576,105),
+            Pose(Sheet.QOutlaws,639,346,902,582,767,577,101),
+            Pose(Sheet.QOutlaws,934,412,1223,589,1079,584,76));
         static readonly RankArt yanRider=new RankArt("YanRanks",
             Pose(Sheet.QWild,43,616,247,894,156,889,112),
             Pose(Sheet.QWild,351,617,562,901,465,896,112),

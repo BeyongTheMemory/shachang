@@ -8,6 +8,12 @@
 
 | 图集 | 排布 | 每行内容 |
 | --- | --- | --- |
+| [RiverDawn](../../../Assets/Resources/Jieting/Pixel/RiverDawn.png) | 2 × 2 | 江边坐石、上马、渡口战场、登船 |
+| [XiangYuRear](../../../Assets/Resources/Jieting/Pixel/XiangYuRear.png) | 单图 | 项羽背向并骑，白披风与乌骓，马蹄与玩家对齐 |
+| [LiBaiRear](../../../Assets/Resources/Jieting/Pixel/LiBaiRear.png) | 双帧 | 左侧待机、右侧出剑，脚底分别取 (449,832) 与 (1158,844)，按主将身高的 80% 缩放 |
+| [MoonRiver](../../../Assets/Resources/Jieting/Pixel/MoonRiver.png) | 单图 | 永王舟师夜战背景。三艘小船按护送进度独立离场 |
+| [YongwangStory](../../../Assets/Resources/Jieting/Pixel/YongwangStory.png) | 2 × 2 | 秦州、江口、送别、重聚。江口分镜兼作渡船牌图 |
+| [WujiangRanks](../../../Assets/Resources/Jieting/Pixel/WujiangRanks.png) | 4 × 4 | 哨骑、弩骑、卫骑、汉将。每行依次待机、前进、出手、倒地 |
 | [Yian](../../../Assets/Resources/Jieting/Pixel/Yian.png) | 4 × 4 | 李牧持剑、桓齮出击、赵国边骑、黑鸦哨与舍身救主及黑骑和李牧败退 |
 | [YianStory](../../../Assets/Resources/Jieting/Pixel/YianStory.png) | 单图 | 分兵议事使用上部双将肖像，战役图鉴显示全图。[生成记录](Chibi/Yian/Generation.md) |
 | Chibi | 4 × 4 | 骑将、盾兵、发令和空椅、挥斧与败退 |

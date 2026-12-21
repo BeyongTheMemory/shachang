@@ -15,7 +15,7 @@ namespace Shachang
 
         readonly RankArt[] ranks=new RankArt[4];
 
-        void SetChapterRanks(Encounter encounter)
+        void SetChapterRanks(Battle game)
         {
             void Assign(RankArt center,RankArt wing=null,RankArt boss=null,RankArt right=null)
             {
@@ -25,7 +25,21 @@ namespace Shachang
                 ranks[(int)Slot.Boss]=boss;
             }
 
-            switch(encounter) {
+            var encounter=game.Special;
+            if(game.Yiling) Assign(wuBlockade,wuSpear,luXun,wuArcher);
+            else if(game.Yongwang) Assign(sailor,navy,wuCaptain,riverArcher);
+            else if(game.Wujiang) Assign(riverLance,game.PursuersHere?riverLance:riverScout,riverGeneral);
+            else switch(encounter) {
+                case Encounter.WuChase: Assign(wuPursuit); break;
+                case Encounter.Torch: Assign(wuTorch); break;
+                case Encounter.Overseer: Assign(wuPursuit,wuSpear,wuOverseer,wuArcher); break;
+                case Encounter.FordAmbush: Assign(wuBlockade,wuArcher,wuAmbusher); break;
+                case Encounter.RiverPatrol: Assign(navy,riverArcher); break;
+                case Encounter.RiverChain: Assign(boatman,riverArcher); break;
+                case Encounter.FireShip: Assign(boatman,riverArcher,wuCaptain); break;
+                case Encounter.FerryScout: Assign(riverLance,riverScout); break;
+                case Encounter.MarshRiders: Assign(riverBow,riverScout,null,riverBow); break;
+                case Encounter.Dongcheng: Assign(riverLance,riverScout,riverGeneral); break;
                 case Encounter.None: Assign(null); break;
                 case Encounter.ZhaoScout: Assign(zhaoScout); break;
                 case Encounter.ZhaoCharge: Assign(zhaoCharge); break;
