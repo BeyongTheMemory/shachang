@@ -1,0 +1,34 @@
+{
+  "version": "SC86",
+  "sources": {
+    "Assets/Scripts/Battle.cs": "4955531d7a01dbda631b567076e102388d7b686b1a1e0e59a010c92617a359bd",
+    "Assets/Scripts/Campaign.cs": "1828dadb86c5bec715b23e7d399730cd18dc86311ea5a3883dd209c5e56d5769",
+    "Tests/Balance.cs": "699edc88838f468bb86d5a519fc6cd3818e37b2c46151e9495c4890b459538e5",
+    "Tests/BalanceOpening.cs": "7d01e9bd3b92cc42b007e2d430c6552f4d742f055c5088f33a532951b57634a7"
+  },
+  "seeds": 3000,
+  "quota": 1,
+  "checks": [
+    "--balance85",
+    "--balance84",
+    "--rebels",
+    "--skirmish-balance",
+    "--skirmish-pools",
+    "--aftermath",
+    "--yiling",
+    "--tian",
+    "--openings",
+    "--orders",
+    "--card-labels",
+    "--shield",
+    "--infantry",
+    "--archer",
+    "--cavalry"
+  ],
+  "roles": [
+    "Cavalry",
+    "Archer",
+    "Infantry",
+    "Shield"
+  ]
+}

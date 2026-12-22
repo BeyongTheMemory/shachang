@@ -26,7 +26,13 @@ namespace Shachang
             }
 
             var encounter=game.Special;
-            if(game.Yiling) Assign(wuBlockade,wuSpear,luXun,wuArcher);
+            if(game.Rebels) {
+                // The short blade, red headband and round shield have no faction insignia.
+                var leader=game.RebelLeader==Rebel.Drummer ? rebelDrum : game.RebelLeader==Rebel.Breaker ?
+                    rebelMace : game.RebelLeader==Rebel.Brute ? rebelHammer : rebelGuard;
+                Assign(leader,zhaoScout,leader);
+            }
+            else if(game.Yiling) Assign(wuBlockade,wuSpear,luXun,wuArcher);
             else if(game.Yongwang) Assign(sailor,navy,wuCaptain,riverArcher);
             else if(game.Wujiang) Assign(riverLance,game.PursuersHere?riverLance:riverScout,riverGeneral);
             else switch(encounter) {

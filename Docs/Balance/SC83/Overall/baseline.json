@@ -1,0 +1,48 @@
+{
+  "version": "SC83",
+  "sources": {
+    "Assets/Scripts/Battle.cs": "aa75bc577ffa37983c68bf4a2a937d324ccdee9ceeb4ec1f799060ebf90f06e3",
+    "Assets/Scripts/Campaign.cs": "f9e34f16c04c018d9b987c3220540ae854f68a9ec6f2f434d6a4d9dcd9e3ce0a",
+    "Tests/Balance.cs": "699edc88838f468bb86d5a519fc6cd3818e37b2c46151e9495c4890b459538e5",
+    "Tests/BalanceOpening.cs": "7d01e9bd3b92cc42b007e2d430c6552f4d742f055c5088f33a532951b57634a7"
+  },
+  "seeds": 3000,
+  "quota": 100,
+  "checks": [
+    "--rebels",
+    "--skirmish-balance",
+    "--skirmish-pools",
+    "--aftermath",
+    "--yiling",
+    "--tian",
+    "--openings",
+    "--orders",
+    "--card-labels",
+    "--shield",
+    "--infantry",
+    "--archer",
+    "--cavalry"
+  ],
+  "roles": [
+    "Cavalry",
+    "Archer",
+    "Infantry",
+    "Shield"
+  ],
+  "pairs": {
+    "Cavalry": 300,
+    "Archer": 300,
+    "Infantry": 300,
+    "Shield": 300
+  },
+  "unobservedEncounters": [],
+  "outsidePool": [
+    "Scout",
+    "SecondDrum",
+    "ThirdDrum",
+    "ConquerorSpirit"
+  ],
+  "shieldRouted": 910,
+  "shieldLocked": 0,
+  "shieldExample": null
+}

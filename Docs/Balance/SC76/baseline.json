@@ -1,0 +1,43 @@
+{
+  "version": "SC76",
+  "sources": {
+    "Assets/Scripts/Battle.cs": "eb0377b787bfee0325e8dca95b22563684a10ffe2fb5f0be856b96d168ee5442",
+    "Assets/Scripts/Campaign.cs": "1d97a24f49180d383e2da36066f4755fc222f50e91f22738861e88450fc2b126",
+    "Tests/Balance.cs": "feb7a144a7222bc70bb90eacb5f3d12c190ce28d0b25c766880d31208f91c8da",
+    "Tests/BalanceOpening.cs": "00a7ba1d47fe64e07f103568c82453444a102082d93ead9d7747250180335056"
+  },
+  "seeds": 1000,
+  "quota": 80,
+  "checks": [
+    "--yiling",
+    "--tian",
+    "--openings",
+    "--orders",
+    "--card-labels",
+    "--shield",
+    "--infantry",
+    "--archer",
+    "--cavalry"
+  ],
+  "roles": [
+    "Cavalry",
+    "Archer",
+    "Infantry",
+    "Shield"
+  ],
+  "pairs": {
+    "Cavalry": 240,
+    "Archer": 240,
+    "Infantry": 240,
+    "Shield": 240
+  },
+  "unobservedEncounters": [],
+  "outsidePool": [
+    "Scout",
+    "SecondDrum",
+    "ThirdDrum"
+  ],
+  "shieldRouted": 289,
+  "shieldLocked": 124,
+  "shieldExample": "SC76-8-D8XR0XP30E0X"
+}

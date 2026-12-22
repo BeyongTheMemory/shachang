@@ -1,0 +1,6 @@
+SC83	Cavalry	100	13	76	Strike,Guard,Cavalry,Retreat,Charge,Strike,Guard,Cavalry,Retreat,Strike,Guard,Strike,Guard
+SC83	Archer	100	9	93	BowStrike,BowGuard,BowStrike,Conceal,Precision,BowStrike,BowGuard,BowStrike,BowStrike
+SC83	Infantry	100	12	58	SwordStrike,SwordGuard,SwordStrike,SwordGuard,SwordStrike,SwordGuard,SwordStrike,SwordGuard,SwordStrike,SwordGuard,InsightStrike,Fervor
+SC83	Shield	100	10	50	ShieldStrike,ShieldGuard,ShieldGuard,ShieldWall,ShieldSummon,ShieldStrike,ShieldGuard,ShieldStrike,ShieldGuard,ShieldGuard
+Victory actions verified under SC83 from Tests/ChapterVictorySC78.txt
+Encounter IDs None,ZhaoScout,ZhaoCharge,Rampart,Border,ZhaoAmbush,Yanmen,Nomad,HorseBow,Chieftain,Cao,Navy,Reinforcements,Disguise,WeiScout,Supplies,Tigers,Decoy,Mountain,Yan,Jin,Archers,Armor,Oirat,Raiders,Siege,Spears,Guns,Samurai,FerryScout,MarshRiders,Dongcheng,RiverPatrol,RiverChain,FireShip,WuChase,Torch,Overseer,FordAmbush

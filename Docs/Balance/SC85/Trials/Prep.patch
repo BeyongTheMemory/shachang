@@ -1,0 +1,23 @@
+--- a/Assets/Scripts/Battle.cs
++++ b/Assets/Scripts/Battle.cs
+@@ -4294,6 +4294,12 @@
+             rested=ChargeCount=MovesThisTurn=WindRewards=0;
+             shortBowUsed=false;
+             grain=TurnGrain;
++            bool prepared=campaign?.Act==1 && (Boss.ScorchedEarth || DefendingCamp || Mobei ||
++                (campaign.Current==Room.Elite && (Bandits || Special==Encounter.Yanmen)));
++            if(prepared && !IsExtraTurn && Round<=2) {
++                grain++; TurnGrain++;
++                if(opening && !GuardLocked) Guard=Adjust(Guard,2*Scale);
++            }
+             if(!IsExtraTurn && (Boss.ScorchedEarth || LimitedRampart || secondActElite || (thirdActBoss && Tumu))) {
+                 if(Sc84Balance && Boss.ScorchedEarth && Round>=SortieRound) Boss.Fortifying=false;
+                 foreach(var unit in Enemies) unit.Morale+=ScheduledMorale(unit,Round);
+@@ -4395,6 +4401,7 @@
+                 InsertDraw(available-random.Next(Math.Min(15-reservedCount,available+1)),Card.Overlord);
+             }
+             int count=HandSize+(opening ? campaign?.InitialDraw ?? 0 : 0)+(Lone && unityRide ? 1 : 0)-nightPenalty+extraStarters+DodgeDraw+NextStillDraw+NextBlockDraw+(opening && Treasures.Contains(Treasure.ImperialToken)?2:0)+(opening && Treasures.Contains(Treasure.SixTeachings)?2:0);
++            if(opening && prepared) count++;
+             if(guaranteed>0) count=Math.Max(count,guaranteed);
+             if(Yiling) DrawYiling(count);
+             else Draw(count);

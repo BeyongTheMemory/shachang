@@ -1,0 +1,18 @@
+{
+  "version": "SC79",
+  "seeds": 200,
+  "roles": [
+    "Cavalry",
+    "Archer",
+    "Infantry",
+    "Shield"
+  ],
+  "sources": {
+    "Assets/Scripts/Battle.cs": "a70627476d974b4af99547e2813887077d109a82047ecfc4c6521b812195c0b7",
+    "Assets/Scripts/Campaign.cs": "6bb5b98e47cd3d22e0c1c2f55fbdd0983119b9d5b45fb77d4a7d83848ca6a939",
+    "Tests/Balance.cs": "feb7a144a7222bc70bb90eacb5f3d12c190ce28d0b25c766880d31208f91c8da",
+    "Tests/BalanceOpening.cs": "00a7ba1d47fe64e07f103568c82453444a102082d93ead9d7747250180335056",
+    "Tests/RumorChecks.cs": "c5daf9e30f3639c1106653c82bb9160db3f9f018c9106dc8718b2c12451a0d5b"
+  },
+  "variant": "291df84ee7029deea2cc900ae3f66ba83e314f710a8d9b2fae60ad81a7f4cb38"
+}

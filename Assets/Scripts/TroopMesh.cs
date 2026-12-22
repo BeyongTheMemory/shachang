@@ -263,6 +263,17 @@ namespace Shachang
         public void Draw(Frame sprite,Vector2 foot,float scale,bool mirrored,bool shadow,float flash=0,float shadowOpacity=1,float ghost=0)
         {
             if(scale<=0) return;
+            if(sprite.Sheet==Sheet.QOutlaws && ranks[(int)Slot.Boss]==rebelGuard) {
+                if(sprite.UV==rebelGuard.Poses[2].UV)
+                    DrawPart(rebelBladeTip,foot,scale,mirrored,shadow,flash,shadowOpacity,ghost);
+                else if(sprite.UV==rebelGuard.Poses[3].UV)
+                    DrawPart(rebelCloth,foot,scale,mirrored,shadow,flash,shadowOpacity,ghost);
+            }
+            DrawPart(sprite,foot,scale,mirrored,shadow,flash,shadowOpacity,ghost);
+        }
+
+        void DrawPart(Frame sprite,Vector2 foot,float scale,bool mirrored,bool shadow,float flash,float shadowOpacity,float ghost)
+        {
             float left=mirrored?-sprite.Left-sprite.Width:sprite.Left;
             var tex=sprite.UV;
             if(mirrored) {tex.x+=tex.width;tex.width=-tex.width;}

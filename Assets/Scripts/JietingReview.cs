@@ -6,9 +6,12 @@ namespace Shachang
 {
     public sealed partial class Jieting
     {
-        // Keep the original result untouched. A practice victory has no route out to the map.
+        const int RetryLimit=3;
+        int retriesUsed;
+        float reportHintUntil;
+        // Only imported battles return to the original report. Live retries keep the same journal entry.
         Campaign reviewOrigin;
-        bool friendReport, returnToOpening, watchingReview;
+        bool friendReport, historyReport, returnToOpening;
         bool InReview => reviewOrigin!=null;
         string ReviewEnemy => game.Wujiang ? "乌江 · 灌婴" : game.ScriptedEncounter ? game.EncounterName :
             game.Leaderless ? game.Center.Name : game.Boss.Name;
@@ -54,6 +57,8 @@ namespace Shachang
             RecordProgress(true);
             currentRun=null;
             friendReport=friend;
+            historyReport=!friend;
+            retriesUsed=friend ? 0 : Mathf.Clamp(journal.lastDefeatRetries,0,RetryLimit);
             playbackRun=true;
             reviewOrigin=null;
             campaign=defeat;
@@ -62,24 +67,41 @@ namespace Shachang
             return true;
         }
 
-        internal bool BeginReview(bool watch)
+        internal bool RetryDefeat(System.Func<string,string,bool> share)
         {
-            var original=reviewOrigin??campaign;
-            if(!watch && WatchOnly) return false;
-            if(!BattleReview.TryRestart(original,out var start,out var moves)) {
+            if(WatchOnly || Replaying || game?.State!=Phase.Overrun || campaign==null || retriesUsed>=RetryLimit)
+                return false;
+            if(!BattleReview.TryRestart(campaign,out var start,out _)) {
                 codeHint="无法还原本战，请检查回放版本";
                 return false;
             }
-            RecordProgress(true);
-            currentRun=null;
-            playbackRun=true;
-            reviewOrigin=original;
-            watchingReview=watch;
+            string token=BattleReview.Pack(campaign.ReplayCode);
+            string title=$"{campaign.ActName} · 第 {game.Round} 轮败给{ReviewEnemy}，你能翻盘吗？";
+            if(token.Length>BattleReview.CardLimit) {
+                token="";
+                title=$"来无限沙场挑战平行世界 {campaign.Seed}";
+            }
+            if(!share(title,token)) {
+                codeHint="分享未能打开，请重试";
+                return false;
+            }
+
+            retriesUsed++;
+            if(playbackRun) {
+                reviewOrigin=campaign;
+                if(historyReport && !PreviewClock) {
+                    journal.lastDefeatRetries=retriesUsed;
+                    SaveJournal();
+                }
+            } else {
+                recordedDefeat=null; // Refresh the saved report with the new retry count.
+                RecordProgress();
+            }
             campaign=start;
-            replay=watch?moves:null;
+            replay=null;
             cursor=0;
-            wait=1.2f;
             ShowBattle(start.Fight);
+            RecordProgress(true);
             return true;
         }
 
@@ -93,7 +115,7 @@ namespace Shachang
 
         void LeaveReport()
         {
-            friendReport=false;
+            friendReport=historyReport=false;
             if(returnToOpening) {
                 returnToOpening=false;
                 campaign=null;
@@ -102,34 +124,31 @@ namespace Shachang
             } else OpenMenu();
         }
 
-        void SendReport(bool share)
+        bool ShareRetry(string title,string token)
         {
-            if(campaign.ReplayCode.Length>RunAction.MaxCodeLength) {
-                codeHint="本局记录过长，无法分享";
-                return;
-            }
-            string token=BattleReview.Pack(campaign.ReplayCode);
-            if(token.Length>RunAction.MaxCodeLength) { codeHint="本局记录过长，无法分享"; return; }
 #if SHACHANG_WECHAT && !UNITY_EDITOR
-            if(share && token.Length>BattleReview.CardLimit) {
-                codeHint="战报较长，请复制战报码发给好友";
-                return;
-            }
-            if(share) {
-                string title=$"{campaign.ActName} · 第 {game.Round} 轮败给{ReviewEnemy}，你能翻盘吗？";
-                codeHint=ShachangShareReview(title,token)==1 ? "" : "分享不可用，请复制战报码";
-                return;
-            }
-            codeHint=ShachangCopyReview(token)==1 ? "将战报码发给好友，在「指定轮回」粘贴载入" : "复制失败，请重试";
+            return ShachangShareReview(title,token)==1;
 #else
-            GUIUtility.systemCopyBuffer=token;
-            codeHint="战报码已复制，好友可在「指定轮回」粘贴载入";
+            // Desktop has no WeChat picker. Copy a pasteable invitation instead.
+            GUIUtility.systemCopyBuffer=token.Length>0 ? token : campaign.Seed.ToString();
+            return true;
+#endif
+        }
+
+        static string CopyWorldNumber(int number)
+        {
+            string value=number.ToString();
+#if SHACHANG_WECHAT && !UNITY_EDITOR
+            return ShachangCopyReview(value)==1 ? "" : "复制失败，请重试";
+#else
+            GUIUtility.systemCopyBuffer=value;
+            return "已复制平行世界编号";
 #endif
         }
 
         void DefeatReport()
         {
-            float y=Window(friendReport?920:1020);
+            float y=Window(948);
             Banner(y,SceneStrip.Rain,$"第 {campaign.Act} 关  ·  {campaign.ActName}  ·  第 {campaign.Step} 步",
                 friendReport?"好友战报":"战败复盘");
             string subtitle=$"{ReviewProfession}  对阵  {ReviewEnemy}    ·    第 {game.Round} 轮";
@@ -146,40 +165,46 @@ namespace Shachang
             if(Link(Left,y+488,194,$"牌库 · {campaign.Deck.Count} 张")) { OpenRunDeck(); return; }
             string info=$"宝物 {game.Treasures.Count} 件"+(game.ScoutPenalty?"  ·  军机泄露 −1 阵势":"");
             Text(266,y+488,380,64,info,23,Grey,true);
-            string hint=WatchOnly?"解锁该职业后可试打": "从本战原起手试打，不计军功和成就";
-            Lines(Left,y+558,Span,59,codeHint.Length>0?codeHint:hint,23,codeHint.Length>0?Gold:Jade,true);
-            if(ActionButton(Left,y+630,282,"回看战斗",false)) { BeginReview(true); return; }
-            if(WatchOnly) Text(368,y+630,284,80,"职业未解锁",25,Grey,true);
-            else if(ActionButton(368,y+630,284,"试打本战")) { BeginReview(false); return; }
-            if(!friendReport) {
-                if(ActionButton(Left,y+726,282,"新的时间线",false)) { NewRun(false); return; }
-                if(ActionButton(368,y+726,284,"同种子再战",false)) { NewRun(true); return; }
+            Box(Left,y+558,Span,2,Divider);
+            Text(Left,y+572,430,72,$"平行世界:{campaign.Seed}",28,Gold,false,true);
+            if(Button(508,y+578,144,62,"复制")) {
+                codeHint=CopyWorldNumber(campaign.Seed);
+                reportHintUntil=Time.unscaledTime+2;
+                return;
             }
-            float bottom=y+(friendReport?728:824);
-#if SHACHANG_WECHAT && !UNITY_EDITOR
-            if(ActionButton(Left,bottom,282,"分享好友",false)) { SendReport(true); return; }
-            if(ActionButton(368,bottom,284,"复制战报码",false)) { SendReport(false); return; }
-#else
-            if(ActionButton(Left,bottom,Span,"复制战报码",false)) { SendReport(false); return; }
+
+            bool available=!WatchOnly && retriesUsed<RetryLimit;
+            string hint=WatchOnly ? "该职业尚未解锁" : $"本局剩余重试 {RetryLimit-retriesUsed}/{RetryLimit} 次";
+            if(available && playbackRun) hint+="  ·  仅复盘本战";
+#if !SHACHANG_WECHAT || UNITY_EDITOR
+            if(available) hint+="  ·  将复制分享内容";
 #endif
-            if(Link(Left,bottom+91,friendReport?Span:200,returnToOpening?"返回序章":"返回主菜单")) { LeaveReport(); return; }
-            if(!friendReport && Link(456,bottom+91,196,"种子与回放")) OpenRewardTools();
+            bool feedback=codeHint.Length>0 && Time.unscaledTime<reportHintUntil;
+            Lines(Left,y+652,Span,56,feedback?codeHint:hint,23,feedback?Gold:Jade,true);
+            if(!available) Button(Left,y+718,Span,80,WatchOnly?"职业未解锁":"本局重试次数已用完",false,false);
+            else if(ActionButton(Left,y+718,Span,"分享好友并重试")) {
+                if(!RetryDefeat(ShareRetry)) reportHintUntil=Time.unscaledTime+2;
+                return;
+            }
+            if(ActionButton(Left,y+818,friendReport?Span:282,returnToOpening?"返回序章":"返回主菜单",false)) {
+                LeaveReport();
+                return;
+            }
+            if(!friendReport && ActionButton(368,y+818,284,NewRunLabel,false)) NewRun(false);
         }
 
         void ReviewResult()
         {
-            float y=Window(650);
+            float y=Window(594);
             bool won=game.State==Phase.Held;
             Banner(y,won?SceneStrip.Victory:SceneStrip.Rain,$"{campaign.ActName}  ·  第 {game.Round} 轮",
-                watchingReview?"回看结束":won?"试打告捷":game.State==Phase.Escaped?"试打结束":"试打失利");
+                won?"重试告捷":game.State==Phase.Escaped?"重试结束":"重试失利");
             BattleStats(y+189);
             string outcome=won ? $"原战第 {reviewOrigin.Fight.Round} 轮失利，本次第 {game.Round} 轮击退敌军" :
                 game.State==Phase.Overrun ? $"致命一击  ·  {game.FatalSource}    伤害 {game.FatalDamage}" : game.Report;
             Lines(Left,y+295,Span,92,outcome??"",23,Paper,true);
             Text(Left,y+393,Span,50,"仅复盘本战，不计军功和成就",23,Jade,true);
-            if(ActionButton(Left,y+464,282,"再看一次",false)) { BeginReview(true); return; }
-            if(!WatchOnly && ActionButton(368,y+464,284,watchingReview?"试打本战":"再次试打")) { BeginReview(false); return; }
-            if(Link(Left,y+553,Span,"返回战报")) BackToReport();
+            if(ActionButton(Left,y+464,Span,"返回战报")) BackToReport();
         }
     }
 }

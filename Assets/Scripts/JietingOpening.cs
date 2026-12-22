@@ -24,7 +24,7 @@ namespace Shachang
                 if(arg=="-finalBoss" || arg=="-bitiguan" || arg=="-yian" || arg=="-jietingPreview" || arg=="-xiangfan" || arg=="-flood" ||
                    arg=="-paperStrategy" || arg=="-stronghold" || arg=="-history" || arg=="-pixelFort" || arg=="-chibiFort")
                     return;
-            if(journal.introduced || journal.runs.Count>0) { OpenMenu(); return; }
+            if(journal.introduced || journal.runs.Count>0 || HasCheckpoint) { OpenMenu(); return; }
             journal.tutorialBattlePending=true;
             openingDusk=PixelSheet("OpeningDusk");
             openingWindow=PixelSheet("OpeningWindow");

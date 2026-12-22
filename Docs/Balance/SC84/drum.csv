@@ -1,0 +1,9 @@
+version,role,n,played,gained,lost,deltaPP
+SC83,Cavalry,300,225,22,2,6.67
+SC83,Archer,300,211,31,0,10.33
+SC83,Infantry,300,187,16,0,5.33
+SC83,Shield,300,279,9,4,1.67
+SC84,Cavalry,300,215,16,2,4.67
+SC84,Archer,300,215,20,8,4.0
+SC84,Infantry,300,188,10,2,2.67
+SC84,Shield,300,276,7,7,0.0

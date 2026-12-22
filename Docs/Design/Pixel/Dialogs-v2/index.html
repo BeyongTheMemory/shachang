@@ -85,15 +85,12 @@ const row=(a,b)=>'<div class="row">'+a+b+'</div>'
 const tag=t=>'<span class="pill">'+t+'</span>'
 const bar=(sub,t,right)=>'<div class="row" style="padding:23px 24px 19px;background:linear-gradient(100deg,#263d52,#172437);border-bottom:1px solid #725f46"><div><div class="over">'+sub+'</div><div class="heading" style="font-size:33px">'+t+'</div></div>'+right+'</div>'
 const body=s=>'<div class="content">'+s+'</div>'
-const effects=['造成 2 点伤害','本回合获得 1 点防御','召唤 1 血骑兵，回合初按距离攻击','与敌人的距离增加 1','造成距离 × 3 的伤害，随后清空距离']
 pages.push(
-wrap(wolf,bar('战场 · 第 1 轮','当前手牌','<strong class="gold">5 <small>/ 10 张</small></strong>')+
-body(row('<span class="mid">'+item(15,26)+'粮草 <b class="gold">3 / 3</b></span>','<small>本局种子　1824</small>')+
-'<div style="margin:10px 0 5px">'+effects.map((txt,id)=>line(art(id,'','64px'),cards[id],txt,'<b class="gold mid" style="gap:4px">'+item(15,22)+cost(id)+'</b>')).join('')+'</div>'+
-'<div class="note" style="text-align:center;font-size:17px">斥候 0 轮　　其疾如风 0 层　　已消失 0 张</div>'+act('','返回战场'))),
+// 保留旧版三联图的列序，跳过已移除的第一栏。
+null,
 wrap(wolf,bar('战后选牌 · 尚未加入奖励','本局牌库','<strong class="gold">10 张</strong>')+
 body(row('<b>按牌种排列</b>','<small>相同卡牌合并显示</small>')+
-'<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:20px 16px;margin:24px 0">'+effects.map((t,id)=>'<div class="face">'+art(id,'<span class="cost">'+cost(id)+'</span>')+'<div class="row" style="padding:0 10px"><b>'+cards[id]+'</b><span style="font-size:17px">×2</span></div></div>').join('')+'</div>'+
+'<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:20px 16px;margin:24px 0">'+cards.slice(0,5).map((t,id)=>'<div class="face">'+art(id,'<span class="cost">'+cost(id)+'</span>')+'<div class="row" style="padding:0 10px"><b>'+cards[id]+'</b><span style="font-size:17px">×2</span></div></div>').join('')+'</div>'+
 '<div class="dim mid">长按卡牌查看完整效果</div>'+act('','返回选牌'))),
 wrap(wolf,art(0,'<span class="cost" style="width:78px;height:66px;font-size:30px;line-height:52px">'+item(15,32)+' 1</span>')+
 '<div style="background:#f7e9cc;color:#182132;padding:24px;text-align:center;border-top:5px solid #bc5131"><div class="heading" style="color:inherit;margin-bottom:10px">出击</div><p style="font-size:22px">造成 <b style="color:#9d3019">2</b> 点伤害。</p></div>'+
@@ -139,7 +136,7 @@ box(map,3,'本机战绩 · 最近 30 局','排行榜',tabs('闯关榜','军功�
 const n=Number(location.search.slice(1))
 if(n)document.body.innerHTML='<main>'+pages.slice((n-1)*3,n*3).join('')+'</main>'
 else{
-const groups=[['战果与重开','战后选牌','战败','重新出发'],['卡牌','手牌详情','本局牌库','长按放大'],['战场','军略','锦囊确认','敌将机制'],['系统','游戏设置','种子与回放','排行榜']]
+const groups=[['战果与重开','战后选牌','战败','重新出发'],['卡牌',null,'本局牌库','长按放大'],['战场','军略','锦囊确认','敌将机制'],['系统','游戏设置','种子与回放','排行榜']]
 document.body.innerHTML=`<style>
 body{padding:3vw 4vw 8vw;max-width:1900px;margin:auto}
 h1{font:900 clamp(28px,4vw,46px) var(--title);color:var(--gold);margin:12px 0}
@@ -155,6 +152,6 @@ figure{margin:0}figcaption{font-size:18px;padding:8px 0}
 </style>
 <h1 id="top">无限沙场 · 弹窗设计</h1><p class="dim">竖屏概念稿　/　画面中的战绩、种子与对局数据仅作示意。</p>
 <nav>${groups.map(([t],i)=>'<a href="#g'+i+'">'+t+'</a>').join('')}</nav>`+
-groups.map(([t,...labels],i)=>'<div class="row group" id="g'+i+'"><h2>'+t+'</h2><a href="0'+(i+1)+'.png">查看整组原图 ↗</a></div><div class="grid">'+labels.map((l,j)=>'<figure><div class="portrait" role="img" aria-label="'+l+'" style="background-image:url(0'+(i+1)+'.png);background-position:'+j*50+'% 0"></div><figcaption>'+l+'</figcaption></figure>').join('')+'</div>').join('')+'<nav><a href="#top">回到顶部 ↑</a></nav>'
+groups.map(([t,...labels],i)=>'<div class="row group" id="g'+i+'"><h2>'+t+'</h2><a href="0'+(i+1)+'.png">查看整组原图 ↗</a></div><div class="grid">'+labels.map((l,j)=>!l?'':'<figure><div class="portrait" role="img" aria-label="'+l+'" style="background-image:url(0'+(i+1)+'.png);background-position:'+j*50+'% 0"></div><figcaption>'+l+'</figcaption></figure>').join('')+'</div>').join('')+'<nav><a href="#top">回到顶部 ↑</a></nav>'
 }
 </script></body></html>

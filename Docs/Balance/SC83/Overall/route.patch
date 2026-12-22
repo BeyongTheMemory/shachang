@@ -1,0 +1,11 @@
+--- BaseRoute.cs
++++ InformedRoute.cs
+@@ -186,6 +186,8 @@
+         if(c.AwaitingDecision) {
+             int d=c.Mobei || c.Bitiguan?3:c.Council || c.Decision==XiangfanEvent.Garrison?2:
+                 c.Jieting || c.Changping || c.NorthernExpedition || c.Wujiang?1+c.Seed%2:1;
++            if(c.Changping) d=1;
++            if(c.Yian && c.Profession!=StarterSet.Shield) d=(int)YianOrder.Follow;
+             Require(c.Decide(d),"decision");
+         }
+         for(int n=0;c.AwaitingVisit;n++) {

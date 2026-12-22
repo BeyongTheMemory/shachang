@@ -1,0 +1,7 @@
+role,policy,act,n,SC80,SC81,gain,loss,deltaPP
+Archer,guard,1,1000,441,429,45,57,-1.2
+Archer,guard,2,1000,323,299,66,90,-2.4
+Archer,guard,3,1000,282,263,70,89,-1.9
+Archer,rush,1,1000,406,357,27,76,-4.9
+Archer,rush,2,1000,292,238,44,98,-5.4
+Archer,rush,3,1000,256,202,45,99,-5.4

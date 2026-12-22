@@ -1,0 +1,34 @@
+[
+  {
+    "version": "SC79",
+    "roles": [
+      "Archer",
+      "Shield",
+      "Infantry",
+      "Cavalry"
+    ],
+    "seeds": 1000,
+    "sources": {
+      "Assets/Scripts/Battle.cs": "fe22eb1c95788df1473ae083926f5b0ebca6fcc1fda9d2bd69fd64e756149733",
+      "Assets/Scripts/Campaign.cs": "6bb5b98e47cd3d22e0c1c2f55fbdd0983119b9d5b45fb77d4a7d83848ca6a939",
+      "Tests/Balance.cs": "feb7a144a7222bc70bb90eacb5f3d12c190ce28d0b25c766880d31208f91c8da",
+      "Tests/BalanceOpening.cs": "00a7ba1d47fe64e07f103568c82453444a102082d93ead9d7747250180335056"
+    }
+  },
+  {
+    "version": "SC80",
+    "roles": [
+      "Archer",
+      "Shield",
+      "Infantry",
+      "Cavalry"
+    ],
+    "seeds": 1000,
+    "sources": {
+      "Assets/Scripts/Battle.cs": "c7c258bba58d802dbdb652d9949f133a6fb3540a87b94d28039c6afd70a8ed02",
+      "Assets/Scripts/Campaign.cs": "34a2317bacd40a4e1aa49e3db5c46a367cca20bced14e857b483b36bb0b375d5",
+      "Tests/Balance.cs": "feb7a144a7222bc70bb90eacb5f3d12c190ce28d0b25c766880d31208f91c8da",
+      "Tests/BalanceOpening.cs": "7d01e9bd3b92cc42b007e2d430c6552f4d742f055c5088f33a532951b57634a7"
+    }
+  }
+]

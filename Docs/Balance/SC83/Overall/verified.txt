@@ -1,0 +1,10 @@
+Verified compiled input fingerprints
+Changed card descriptions 7
+Cavalry runs.tsv previous 2000 seeds identical 4000 and two 3000-seed runs identical
+Cavalry fights.tsv previous 2000 seeds identical 58376 and two 3000-seed runs identical
+Archer runs.tsv previous 2000 seeds identical 4000 and two 3000-seed runs identical
+Archer fights.tsv previous 2000 seeds identical 59789 and two 3000-seed runs identical
+Infantry runs.tsv previous 2000 seeds identical 4000 and two 3000-seed runs identical
+Infantry fights.tsv previous 2000 seeds identical 62042 and two 3000-seed runs identical
+Shield runs.tsv previous 2000 seeds identical 4000 and two 3000-seed runs identical
+Shield fights.tsv previous 2000 seeds identical 71768 and two 3000-seed runs identical

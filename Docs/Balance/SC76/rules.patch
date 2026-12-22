@@ -1,0 +1,63 @@
+--- a/Assets/Scripts/Campaign.cs
++++ b/Assets/Scripts/Campaign.cs
+@@ -521,8 +521,9 @@
+ 
+     public sealed partial class Campaign
+     {
+-        public const string Version="SC75";
+-        internal static bool HasYiling(string version) => version==Version;
++        public const string Version="SC76";
++        internal static bool HasSummitReward(string version) => version==Version;
++        internal static bool HasYiling(string version) => HasSummitReward(version) || version=="SC75";
+         internal static bool HasTianRewards(string version) => HasYiling(version) || version=="SC74";
+         internal static bool HasYongwang(string version) => HasTianRewards(version) || version=="SC73";
+         internal static bool HasFinalBoss(string version) => HasYongwang(version) || version=="SC72" || version=="SC71";
+@@ -644,9 +645,11 @@
+         public bool EarnedLastStand { get; private set; }
+         internal bool HasResolveCards => ShieldRevision>=8;
+         internal bool HasUnyielding => HasResolveCards && deck.Contains(Card.Unyielding);
+-        internal bool GrantsUnyielding(Card card) => HasResolveCards && !unyieldingAwarded && Battle.IsResolveTactic(card);
+-
+-        // Both the reward screen and the quartermaster grant the core card once, with no extra roll.
++        internal bool SummitOffersUnyielding => Shield && HasSummitReward(RulesVersion);
++        internal bool GrantsUnyielding(Card card) => HasResolveCards && !HasSummitReward(RulesVersion) &&
++            !unyieldingAwarded && Battle.IsResolveTactic(card);
++
++        // Preserve the one-time bonus and deck order of pre-SC76 replays.
+         void TakeCard(Card card)
+         {
+             deck.Add(card);
+@@ -746,7 +749,7 @@
+                 return;
+             }
+             if(Jieting && Current==Room.Boss) {
+-                if(Fight.HeldSummit) PayRetreatCost();
++                if(Fight.HeldSummit) SettleSummitRetreat();
+                 return;
+             }
+             if(Xiangfan && Current==Room.Boss) {
+@@ -2316,7 +2319,7 @@
+             return true;
+         }
+ 
+-        void PayRetreatCost()
++        void SettleSummitRetreat()
+         {
+             string treasure="无", card="无";
+             if(LosableCount>0) {
+@@ -2336,7 +2339,14 @@
+                 card=Battle.Cards[(int)deck[index]].Name;
+                 RemoveDeckCard(index);
+             }
+-            EventText=$"坚守八轮，撤离山顶。本战无奖励。\n失去宝物  {treasure}    失去卡牌  {card}";
++            string result="本战无奖励。";
++            if(SummitOffersUnyielding) {
++                var choices=RollCards(shop:false);
++                choices[0]=Card.Unyielding;
++                CardRewards=System.Array.AsReadOnly(choices);
++                result="可选「不屈」。";
++            }
++            EventText=$"坚守八轮，撤离山顶。{result}\n失去宝物  {treasure}    失去卡牌  {card}";
+         }
+ 
+         // C0X skips the offer. C1X through C4X take the corresponding card.

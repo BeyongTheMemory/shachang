@@ -9,7 +9,6 @@ namespace Shachang
         Passage passage;
         float passageTime, realmTime;
         int castRound;
-        string castIntent;
         long areaScore;
         AudioSource finalSound;
         Texture2D orbit, halo, horizon;
@@ -81,7 +80,6 @@ namespace Shachang
         {
             // The simulation can already be on the next round during the return animation.
             castRound=game.Round;
-            castIntent=game.Boss.Intent;
             FinalCue(castRound==9?"End":castRound==8?"Seal":"Brush",1+journal.speed*.5f);
         }
 
@@ -277,7 +275,6 @@ namespace Shachang
 
         void DrawFinalCast(Rect arena)
         {
-            if(Active && Click(TargetRect(game.Boss))) Notify("首击 100，每轮翻倍 · 第八轮绝命，第九轮必死");
             if(Event.current.type!=EventType.Repaint) return;
             var screen=GUI.matrix;
             GUI.matrix=screen*Matrix4x4.Translate(arena.position);
@@ -287,14 +284,12 @@ namespace Shachang
             Text(12,9,46,48,"？",28,Paper,true,true);
             Box(61,19,108,28,Hex(0x63243b));
             Text(61,17,108,32,"？",24,Paper,true,true);
-            string intent=Casting?castIntent:game.Boss.Intent;
-            if(aim && Battle.IsAttack(game.Hand[selected])) intent="预计伤害 "+game.PreviewAttack(game.Hand[selected],game.Boss);
             PixelPanel(new Rect(482,9,229,54),FinalRound>=8?Coral:Gold,Night);
-            Text(486,9,221,54,intent,FitLabel(intent,214,25,true),FinalRound>=8?Coral:Paper,true,true);
-            string next=FinalRound>=9?"无法免死":FinalRound==8?(game.FinalSaveUsed?"免死已用":"仅免死可救"):
-                FinalRound==7?"下轮绝命":"下轮 "+(100<<FinalRound);
-            Box(526,63,176,36,Night);
-            Text(526,63,176,36,next,22,Gold,true);
+            DrawPlan(Casting?actingPlan:game.PlanFor(game.Boss),596,36,213,31,Mathf.Max(0,FinalRound-7));
+            if(FinalRound>=8) {
+                Box(526,63,176,36,Night);
+                Text(526,63,176,36,FinalRound>=9?"无法免死":game.FinalSaveUsed?"免死已用":game.UnyieldingReady || game.WineReady?"免死可用":"没有免死",22,Gold,true);
+            }
             string state=StatusLabel(game.Boss.Status);
             if(state.Length>0) {
                 Box(10,60,185,36,Night);

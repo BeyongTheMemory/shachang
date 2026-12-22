@@ -11,7 +11,7 @@ namespace Shachang
         internal int RaisedCard { get; private set; }=-1;
         float raiseTime;
         Card? heldCard;
-        bool heldInnate;
+        bool heldInnate, heldRetained;
         float holdTime;
         bool pointing, kitSource, dragging;
         bool FieldDrag => dragging && (kitSource ? !Discarding : !Targeting);
@@ -19,20 +19,21 @@ namespace Shachang
         Vector2 downPoint, aimPoint;
         Enemy hoverEnemy;
 
-        internal void BeginCardHold(Card card,Vector2 point,bool innate=false)
+        internal void BeginCardHold(Card card,Vector2 point,bool innate=false,bool retained=false)
         {
             heldCard=card;
             heldInnate=innate;
+            heldRetained=retained;
             holdTime=0;
             downPoint=point;
         }
 
         // Reward and shop cards retain their own short-click actions.
-        bool CardClick(Rect rect,Card card,bool innate=false)
+        bool CardClick(Rect rect,Card card,bool innate=false,bool retained=false)
         {
             var e=Event.current;
             if(e.type==EventType.MouseDown && e.button==0 && rect.Contains(e.mousePosition))
-                BeginCardHold(card,e.mousePosition,innate);
+                BeginCardHold(card,e.mousePosition,innate,retained);
             return Click(rect);
         }
 
@@ -58,8 +59,9 @@ namespace Shachang
             ClearPointer();
         }
 
-        void OnApplicationFocus(bool focused) { if(!focused) AbortPointer(); }
-        void OnApplicationPause(bool paused) { if(paused) AbortPointer(); }
+        void OnApplicationFocus(bool focused) { if(!focused) { AbortPointer(); SaveCheckpoint(); } }
+        void OnApplicationPause(bool paused) { if(paused) { AbortPointer(); SaveCheckpoint(); } }
+        void OnApplicationQuit() => SaveCheckpoint();
 
         internal Rect TargetRect(Enemy enemy)
         {
@@ -98,7 +100,7 @@ namespace Shachang
                 if(sourceIndex<0) return false;
                 kitSource=CurrentTab==Tab.Kits;
                 if(kitSource) downPoint=point;
-                else BeginCardHold(game.Hand[sourceIndex],point,game.IsInnate(game.Hand,sourceIndex));
+                else BeginCardHold(game.Hand[sourceIndex],point,game.IsInnate(game.Hand,sourceIndex),game.IsRetained(game.Hand,sourceIndex));
                 pointing=true;
                 return true;
             }

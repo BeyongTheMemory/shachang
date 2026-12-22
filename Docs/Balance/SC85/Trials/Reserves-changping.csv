@@ -1,0 +1,9 @@
+role,policy,n,zhaoHeld,lianHeld,bothHeld,differentOpeningHP,zhaoLimit,lianLimit,avgMeritPaid,avgItemsLost
+Archer,guard,138,108,69,65,11,0,0,85.72,2.52
+Archer,rush,130,65,55,41,12,0,0,82.38,2.42
+Cavalry,guard,131,72,86,53,10,0,0,85.99,2.36
+Cavalry,rush,117,51,60,30,3,0,0,87.56,2.38
+Shield,guard,129,123,70,69,12,0,0,77.17,2.36
+Shield,rush,118,98,54,50,6,0,0,74.15,2.31
+Infantry,guard,139,95,105,83,11,0,0,87.01,2.5
+Infantry,rush,132,77,94,63,13,0,0,83.79,2.44

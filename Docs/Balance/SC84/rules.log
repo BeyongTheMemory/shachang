@@ -1,0 +1,49 @@
+PASS SC82/83 rebel formations, attacks, heavy interruption, opening guard and replay compatibility
+PASS SC81 close bow, precision, SC80 skirmishes and SC79/80 replay compatibility
+PASS 24 chapter skirmishes and 14 elites counted separately
+PASS 152 campaigns, 9 opening chapters, 27 chapter/tier pairs
+PASS SC77 six consequences, 19 options, retreat and victory, 41 replay pages and SC76 compatibility
+PASS Yiling routes, 4 professions, formations, support, withdrawal, 6 endings and campaign replay
+PASS eight chapter cards, first picks, skip, unlock, shops, old wins and Huan outcomes
+PASS Seven Charges, four professions, all acts, first and repeat wins, skip, unlocks and replay
+PASS Tian cards, four professions, boss unlocks, departure snapshots, shops and replays
+PASS four professions, first tutorial only, 17/46 next hands with reward, replays
+PASS SC56 encounter orders, activation, forecasts, damage and legacy boundaries
+PASS card labels for 255 cards and 5 legacy variants
+PASS SC76 shield summit, retreat losses, defeat, kills and SC75 bonus compatibility
+PASS D8X resolve, life costs, free card, revive once, scaling, elite, shop and three acts
+PASS six shield maneuvers, shops, rewards, delayed draws, weakness, area attacks and D7X victory
+PASS perfect blocks, reflection, morale, multi-hit ordering, rewards and D6X replay
+PASS six shield arts, reward and shop replays, casualty morale, guard use and draw limits
+PASS shield opening guard, casualties, mixed ranks, extra turn, guard cap and legacy attacks
+PASS Immovable, reward, shop, replay, remainder, cap, extra turn and bash
+PASS six advanced shield cards, effects, rewards, prices and legacy stock
+PASS shield, 136 victories, 10 shops, 91 partial interceptions
+PASS all 36 sword school rewards, combos, intent, evasion, retrieval, kill chains and replays
+PASS infantry, 391 victories, 38 shops
+PASS GAX 21 bow cards, 6 exclusive treasures, 63 checkpoints, 230 damage and replay
+PASS G9X 14 archer draw cards, 42 checkpoints, movement, choices, shuffle, replay and three acts
+PASS G8X twelve archer maneuvers, 36 checkpoints, firing sequence, guard, draws, grain and three acts
+PASS G7X Fiery Assault, volley, two arrows, retention, resets, shop, rewards and replay
+PASS five archer Tian cards, range 0-8, first attack, extra turns, draws and grain
+PASS G6X 14 tactics, exclusive equipment, all drops and purchases, 14 damage combo and three acts
+PASS archer tactics, distances 0-8, wind draws, shops, combo and complete G5X campaign
+PASS Snipe, range 0-7, targeting, barricade, precision, guard, rewards, shop and replays
+PASS Mounted Archery, exclusive Li Mu reward, normal and extra turns, reactivation and replay
+PASS Arrow Rain, range 0-7, precision, guard, rewards, shop and replays
+PASS archer, 81 victories, 10 shops, 51 second battles
+PASS cavalry school mechanics, 36 earned-card replays and eight treasures
+PASS SC84 Changping, Yian, elite timing, three bosses, Straggler and drum duration
+Order 1 Held emperor 0 veteran 0 rescued 0 round 8, HP 17, boss 0, rewards 0
+Order 2 Held emperor 0 veteran 12 rescued 3 round 6, HP 18, boss 0, rewards 6
+Order 3 Overrun emperor 4 veteran 12 rescued 3 round 5, HP 0, boss 10, rewards 0
+PASS locked wings, dual deployment, replacement and release
+PASS Tumu rewards, replay, camp orders, honor and shop
+PASS drum insertion in all nine slots, SC51 reward replay, old versions still top-deck
+PASS Tongguan orders, trenches, bridge, retreat, reward and replay
+PASS Yongwang four classes, shuffled and retained ferries, 80 damage, cover, endings, SC72/73 replays
+PASS SC55 road events, all branches, replays, invalid targets, combat and old versions
+PASS battle review: 32 defeats, 4 professions, 3 acts and malformed codes
+SC84 starts=1000 act2=12 act3=0 wins=0
+PASS SC83 replays 24000
+PASS SC84 balance previews

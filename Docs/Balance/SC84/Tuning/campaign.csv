@@ -1,0 +1,11 @@
+version,role,n,act1,act2,act3,wallN,wallDead,wallLimit,eliteN,eliteDead,eliteLimit
+Current,Cavalry,1000,469,373,348,83,17,0,101,0,0
+Current,Archer,1000,488,332,277,105,7,0,115,1,0
+Current,Infantry,1000,539,422,386,87,8,0,136,0,0
+Current,Shield,1000,611,423,342,80,9,5,112,2,0
+Current,All,4000,2107,1550,1353,355,41,5,464,3,0
+Proposed,Cavalry,1000,469,372,347,83,17,0,94,1,0
+Proposed,Archer,1000,488,331,279,105,7,0,111,1,0
+Proposed,Infantry,1000,539,420,383,87,8,0,135,0,0
+Proposed,Shield,1000,611,421,340,80,9,0,115,3,0
+Proposed,All,4000,2107,1544,1349,355,41,0,455,5,0

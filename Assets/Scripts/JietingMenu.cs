@@ -5,8 +5,11 @@ namespace Shachang
     public sealed partial class Jieting
     {
         Texture2D mainMenu;
-        int memoryPage;
-        string JournalBack => mainMenu ? "返回主菜单" : "返回行军图";
+        bool resumeFailed, confirmReplacement, focusAfterResume;
+        int historyPage;
+        string JournalBack => mainMenu ? "返回主菜单" : game!=null ? "返回战场" :
+            campaign?.OnMap==true ? "返回行军图" : campaign?.Shopping==true ? "返回军需官" :
+            campaign?.AwaitingCamp==true ? (trainingPage>=0 ? "返回训练" : "返回营地") : "返回游戏";
 
         void OpenMenu()
         {
@@ -17,7 +20,32 @@ namespace Shachang
             campaign=null;
             replay=null;
             ShowBattle(null);
+            resumeFailed=focusAfterResume=false;
             openingTime=0;
+        }
+
+        bool ResumeCampaign()
+        {
+            // TryRead already runs the recorded actions synchronously and validates each choice.
+            // Adopt its finished state directly, without entering spectator mode.
+            if(!HasCheckpoint || !RunAction.TryRead(journal.resumeCode,out _,out _,out _,out _,out var run,CheckpointLimit) ||
+               run==null || run.ReplayCode!=journal.resumeCode || !journal.Unlocked(run.Profession)) return false;
+            LocalRun row=null;
+            if(journal.resumeHasRow) {
+                if(journal.runs.Count==0) return false;
+                row=journal.runs[0];
+                if(row.seed!=run.Seed || row.Profession!=run.Profession || row.clearedActs>run.ClearedActs) return false;
+            }
+            LeaveMenu();
+            SetCampaign(run);
+            bookNumber=journal.resumeNumber>0?journal.resumeNumber:journal.book.Begin();
+            journal.resumeNumber=bookNumber;
+            checkpointEnabled=true;
+            currentRun=row;
+            retriesUsed=Mathf.Clamp(journal.resumeRetries,0,RetryLimit);
+            savedHistoryLength=run.HistoryLength;
+            focusAfterResume=true;
+            return true;
         }
 
         void LeaveMenu()
@@ -27,46 +55,93 @@ namespace Shachang
             mainMenu=null;
         }
 
-        // Draw and hit-test in the approved 852 x 1846 artwork's coordinate system.
-        // Only the sky and foreground margins stretch to clear the WeChat controls.
+        // Source rows use the original 852 x 1846 menu. Share the destination
+        // rows with hit testing so the painted buttons follow the safe area.
         void DrawMainMenu(Rect safe)
         {
+            const int first=963, row=136, history=first+3*row, scores=1483, footer=1608, end=1727;
             var e=Event.current;
             float sx=Mathf.Min(safe.width/852, safe.height/1440);
             float top=Mathf.Max(Screen.height-safe.yMax+12*sx,ShowGameTitle?185*sx:0);
             float bottom=Mathf.Max(safe.yMin+12*sx,36*sx);
-            float sy=Mathf.Min(sx,(Screen.height-top-bottom)/(1710-84));
-            float y=Mathf.Clamp((Screen.height-1846*sy)*.5f,top-84*sy,Screen.height-bottom-1710*sy);
+            float sy=Mathf.Min(sx,(Screen.height-top-bottom)/(end-84));
+            float y=Mathf.Clamp((Screen.height-1846*sy)*.5f,top-84*sy,Screen.height-bottom-end*sy);
             float x=safe.center.x-426*sx;
+            void Strip(int from,int to,int start,int stop)
+            {
+                float a=Mathf.Round(y+start*sy), b=Mathf.Round(y+stop*sy);
+                GUI.DrawTextureWithTexCoords(new Rect(x,a,852*sx,b-a),mainMenu,
+                    new Rect(0,1-to/1846f,1,(to-from)/1846f));
+            }
             if(e.type==EventType.Repaint) {
                 Box(0,0,Screen.width,Screen.height,Ink);
-                float sky=Mathf.Round(y+84*sy), ground=Mathf.Round(y+1710*sy);
+                float sky=Mathf.Round(y+84*sy), ground=Mathf.Round(y+end*sy);
                 GUI.DrawTextureWithTexCoords(new Rect(x,0,852*sx,sky),mainMenu,new Rect(0,1762f/1846,1,84f/1846));
-                GUI.DrawTextureWithTexCoords(new Rect(x,sky,852*sx,ground-sky),mainMenu,new Rect(0,136f/1846,1,1626f/1846));
+                Strip(84,1005,84,first);
+                Strip(1005,1449,first,history);
+                // Extend the empty band above the helmet for the history entry.
+                Strip(1449,1466,history,scores);
+                Strip(1466,1591,scores,footer);
+                // Move the two painted footer controls outward, stretching only the empty centre.
+                float a=Mathf.Round(y+footer*sy), b=Mathf.Round(y+end*sy);
+                void Footer(float u,float v,float left,float right) {
+                    GUI.DrawTextureWithTexCoords(new Rect(x+left*sx,a,(right-left)*sx,b-a),
+                        mainMenu,new Rect(u/852,136f/1846,(v-u)/852,119f/1846));
+                }
+                Footer(0,146,0,85); Footer(146,368,85,307);
+                Footer(368,484,307,545);
+                Footer(484,706,545,767); Footer(706,852,767,852);
                 GUI.DrawTextureWithTexCoords(new Rect(x,ground,852*sx,Screen.height-ground),mainMenu,new Rect(0,0,1,136f/1846));
             }
             GUI.matrix=Matrix4x4.TRS(new Vector3(x,y,0),Quaternion.identity,new Vector3(sx,sy,1));
             if(e.type==EventType.Repaint) {
-                PixelPanel(new Rect(250,854,352,130),Rule,Night,8);
-                DrawProfile(266,867);
+                if(!HasCheckpoint)
+                    CutBox(new Rect(129,first+row+5,594,row-10),new Color(.06f,.07f,.16f,.56f),30);
+                PixelPanel(new Rect(136,819,580,130),Rule,Night,8);
+                DrawProfile(150,832);
+                Box(475,840,3,88,Rule);
+                if(HasCheckpoint && !resumeFailed) {
+                    string chapter=journal.resumeChapter ?? "";
+                    Text(484,834,222,54,chapter,FitLabel(chapter,214,30,true),Linen,true,true);
+                    Text(484,886,222,46,$"第 {journal.resumeStep} 步",27,Gold,true);
+                } else {
+                    Text(484,844,222,80,resumeFailed?"无法读取存档":"暂无续玩进度",27,resumeFailed?Coral:Grey,true);
+                }
+
+                float cy=(history+scores)*.5f;
+                Box(156,cy,98,4,Gold);
+                Box(598,cy,98,4,Gold);
+                Diamond(264,cy+2,13,Gold);
+                Diamond(588,cy+2,13,Gold);
+                Text(276,cy-44,300,94,"历史战绩",55,Night,true,true);
+                Text(276,cy-49,300,94,"历史战绩",55,Hex(0xffd47b),true,true);
+                BookIcon(337,footer+25,72);
+                Text(411,footer+8,116,106,"战史",46,Night,true,true);
+                Text(411,footer+4,116,106,"战史",46,Paper,true,true);
+                if(journal.book.Unread()) { Disc(new Vector2(525,footer+24),11,Gold); Disc(new Vector2(525,footer+24),8,Red); }
             }
             if(e.type==EventType.MouseDown) pressed=default;
-            if(MenuButton(126,1005,600,146)) {
+            if(MenuButton(126,first,600,row)) {
                 ChooseProfession(NextSeed());
                 return;
             }
-            if(MenuButton(126,1153,600,146)) {
-                journalPage=JournalPage.Memories;
-                memoryPage=0;
-                codeHint="";
+            if(HasCheckpoint && MenuButton(126,first+row,600,row)) {
+                resumeFailed=!ResumeCampaign();
+                return;
             }
-            if(MenuButton(126,1301,600,146)) {
-                journalPage=JournalPage.Custom;
+            if(MenuButton(126,first+2*row,600,row)) {
+                ReplaceDialog(page:JournalPage.Custom);
                 code=codeHint="";
             }
-            if(MenuButton(144,1451,564,135)) { board=Board.Progress; journalPage=JournalPage.Scores; }
-            if(MenuButton(122,1596,254,128)) journalPage=JournalPage.Settings;
-            if(MenuButton(476,1596,254,128)) journalPage=JournalPage.Achievements;
+            if(MenuButton(144,history,564,scores-history)) {
+                ReplaceDialog(page:JournalPage.History);
+                historyPage=0;
+                codeHint="";
+            }
+            if(MenuButton(144,scores,564,footer-scores)) { board=Board.Progress; ReplaceDialog(page:JournalPage.Scores); }
+            if(MenuButton(68,footer,238,128)) ReplaceDialog(page:JournalPage.Settings);
+            if(MenuButton(315,footer,222,128)) OpenChronicle();
+            if(MenuButton(546,footer,238,128)) ReplaceDialog(page:JournalPage.Achievements);
             if(e.rawType==EventType.MouseUp) pressed=default;
         }
 
@@ -84,17 +159,16 @@ namespace Shachang
 
         int professionSeed;
         StarterSet profession;
-        JournalPage previousPage;
         static readonly StarterSet[] ProfessionOrder={StarterSet.Cavalry,StarterSet.Archer,StarterSet.Infantry,StarterSet.Shield};
         static readonly string[] ProfessionNames={"骑兵","弓手","剑士","盾兵"};
 
         internal void ChooseProfession(int seed)
         {
+            confirmReplacement=false;
             professionSeed=seed;
-            if(journalPage!=JournalPage.Profession) previousPage=journalPage;
             profession=campaign?.Profession ?? StarterSet.Cavalry;
             if(!journal.Unlocked(profession)) profession=StarterSet.Cavalry;
-            journalPage=JournalPage.Profession;
+            ReplaceDialog(page:JournalPage.Profession);
             pressed=default;
         }
 
@@ -103,7 +177,7 @@ namespace Shachang
             if(!journal.Unlocked(profession)) return;
             if(mainMenu) LeaveMenu();
             else CloseJournal();
-            StartCampaign(professionSeed,starters:profession);
+            StartOfficialCampaign(professionSeed,profession);
         }
 
         void ProfessionChoice(float y,int index,string styleName,Color color,
@@ -129,88 +203,97 @@ namespace Shachang
 
         void ProfessionPanel(float y)
         {
+            if(confirmReplacement) {
+                SimpleHeading(y,"旧的回忆","确定出征？");
+                Text(36,y+420,648,80,$"{journal.resumeChapter}  ·  第 {journal.resumeStep} 步",34,Gold,true,true);
+                Text(36,y+506,648,76,"出征将替换上次游戏进度",31,Paper,true);
+                if(ActionButton(Left,y+708,266,"返回",false)) confirmReplacement=false;
+                if(ActionButton(352,y+708,300,"确定出征")) ConfirmProfession();
+                return;
+            }
             SimpleHeading(y,"本局职业固定","选择职业");
             DrawProfile(342,y+28);
             ProfessionChoice(y,0,"蓄势冲锋",Hex(0x155358),TroopMesh.Rider(19),riderSheet);
             ProfessionChoice(y,1,"远射制敌",Hex(0x334574),TroopMesh.Archer(5),archerSheet);
             ProfessionChoice(y,2,"持剑连击",Hex(0x69343a),TroopMesh.Swordsman(5),infantrySheet);
             ProfessionChoice(y,3,"列盾护军",Hex(0x305147),TroopMesh.Shieldman(5),shieldSheet);
-            string title,detail,deck;
+            string title,deck;
             int count;
             switch(profession) {
                 case StarterSet.Archer:
-                    title="每场战斗开始时距离 +3";
-                    detail="攻击伤害 10，距离大于 2 时为 30。攻击后距离 −1。";
+                    title="把握射程，蓄力放箭";
                     count=9;
                     deck="攻击 ×5   防御 ×2   隐蔽 ×1   精准 ×1\n每战从牌库随机抽 5 张";
                     break;
                 case StarterSet.Shield:
-                    title="每队盾兵每回合初防御 +10";
-                    detail="攻击 10 点，防御 30 点。盾阵使本回合阵势 +3。";
+                    title="召唤盾兵，格挡反击";
                     count=10;
                     deck="攻击 ×3   防御 ×5   盾阵 ×1   盾兵召唤 ×1\n每战从牌库随机抽 5 张";
                     break;
                 case StarterSet.Infantry:
-                    title="连续两剑攻击同一目标";
-                    detail="每剑造成 10 点伤害，士气加成只算一次。";
+                    title="积蓄剑意，连击破敌";
                     count=12;
                     deck="攻击 ×5   防御 ×5   看破一击 ×1   激昂 ×1\n每战从牌库随机抽 5 张";
                     break;
                 default:
                     title="拉开距离，指挥骑兵冲锋";
-                    detail="冲锋造成距离 30 倍的伤害，随后距离清零。";
                     count=13;
                     deck="出击 ×4     防御 ×4     骑兵队 ×2\n后撤 ×2     冲锋 ×1     "+
                         (journal.tutorialBattlePending ? "首战各发一张" : "随机抽 5 张");
                     break;
             }
-            Text(48,y+618,624,64,title,31,Linen,true,true);
-            Text(48,y+680,624,64,detail,24,Paper,true);
+            Text(48,y+620,624,130,title,31,Linen,true,true);
             Box(58,y+750,604,2,Rule);
             Text(52,y+759,616,58,$"初始牌组  ·  {count} 张",25,Gold,true,true);
             Text(40,y+814,640,110,deck,26,Paper,true);
             bool unlocked=journal.Unlocked(profession);
-            int target=System.Array.IndexOf(ProfessionOrder,profession)+(unlocked?1:0);
-            if(target<ProfessionOrder.Length && !journal.Unlocked(ProfessionOrder[target])) {
-                int passed=journal.professionProgress[target-1];
-                string hint=$"{ProfessionNames[target-1]}通关或累计通过 {UnlockActs} 个大关解锁{ProfessionNames[target]}  ·  {passed}/{UnlockActs}";
-                Text(36,y+937,648,68,hint,24,Jade,true,true);
+            var target=profession;
+            if(unlocked) foreach(var choice in ProfessionOrder)
+                if(!journal.Unlocked(choice)) { target=choice; break; }
+            if(!journal.Unlocked(target)) {
+                string hint=target==StarterSet.Archer ? "通过第一关解锁弓手" :
+                    target==StarterSet.Infantry ? $"进入第三关或累计过 {SwordUnlockActs} 关解锁剑士  ·  {journal.professionActs}/{SwordUnlockActs}" :
+                    $"通关一次或累计过 {ShieldUnlockActs} 关解锁盾兵  ·  {journal.professionActs}/{ShieldUnlockActs}";
+                Text(36,y+937,648,68,hint,FitLabel(hint,636,24,true),Jade,true,true);
             }
             if(ActionButton(Left,y+1033,216,"返回",false)) {
-                journalPage=previousPage;
-                if(!mainMenu && campaign==null && game==null) OpenMenu();
+                DismissJournal();
                 return;
             }
             if(!unlocked) Button(306,y+1033,346,80,"未解锁",false,false);
-            else if(ActionButton(306,y+1033,346,"出征")) ConfirmProfession();
+            else if(ActionButton(306,y+1033,346,"出征")) {
+                if(HasCheckpoint && !LiveCampaign) confirmReplacement=true;
+                else ConfirmProfession();
+            }
         }
 
-        void MemoriesPanel(float y)
+        void HistoryPanel(float y)
         {
             const int rows=5;
             int count=journal.runs.Count, pages=Mathf.Max(1,(count+rows-1)/rows);
-            SimpleHeading(y,noStorage?"本次战绩":"最近 30 局","旧的回忆",$"{memoryPage+1} / {pages}");
+            SimpleHeading(y,noStorage?"本次战绩":"最近 30 局","历史战绩",$"{historyPage+1} / {pages}");
             if(count==0) {
                 Icon(Symbol.Book,360,y+462,128);
                 Paragraph(36,y+562,648,128,"赢得首场遭遇战后，可以在这里回放本局。\n已有回放码？从「指定轮回」载入。",25,Paper);
             }
-            for(int i=0;i<rows && memoryPage*rows+i<count;i++) {
-                var run=journal.runs[memoryPage*rows+i];
+            for(int i=0;i<rows && historyPage*rows+i<count;i++) {
+                var run=journal.runs[historyPage*rows+i];
                 float row=y+175+i*135;
                 Text(55,row,252,60,run.chapter+(run.archer?" · 弓手":run.shield?" · 盾兵":run.infantry?" · 剑士":""),run.archer || run.shield || run.infantry?24:29,Paper,false,true);
                 Text(294,row,190,60,run.won?"已通关":$"第 {run.act} 关 {run.step} 步",23,Jade);
-                Text(55,row+56,428,54,$"种子 {run.seed}    军功 {run.earned}",22,Grey);
+                string info=$"{WorldLabel(run.seed)}    军功 {run.earned}";
+                Text(55,row+56,428,54,info,FitLabel(info,428,22),Grey);
                 bool replayable=!string.IsNullOrEmpty(run.replayCode);
                 if(DialogButton(492,row+17,172,78,replayable?Symbol.Replay:Symbol.Retry,replayable?"回放":"重玩")) {
                     if(LoadCode(replayable?run.replayCode:run.seed.ToString())) return;
-                    codeHint="回放码无效，请在指定轮回输入种子。";
+                    codeHint="回放码无效，请在「指定轮回」输入平行世界编号。";
                 }
                 Box(48,row+125,624,2,Rule);
             }
-            Text(28,y+850,664,62,codeHint!=""?codeHint:count>0?"解锁职业后可接管回放，重玩将从相同种子出发。":"",23,Jade,true);
+            Text(28,y+850,664,62,codeHint!=""?codeHint:count>0?"解锁职业后可接管回放。重玩会回到同一平行世界。":"",23,Jade,true);
             if(pages>1) {
-                if(Button(60,y+924,284,72,"上一页",false,memoryPage>0)) memoryPage--;
-                if(Button(376,y+924,284,72,"下一页",false,memoryPage+1<pages)) memoryPage++;
+                if(Button(60,y+924,284,72,"上一页",false,historyPage>0)) historyPage--;
+                if(Button(376,y+924,284,72,"下一页",false,historyPage+1<pages)) historyPage++;
             }
             if(!string.IsNullOrEmpty(journal.lastDefeat)) {
                 if(ActionButton(Left,y+1033,262,JournalBack,false)) { CloseJournal(); return; }
@@ -221,8 +304,8 @@ namespace Shachang
 
         void CustomPanel(float y)
         {
-            SimpleHeading(y,"种子与回放","指定轮回");
-            Text(Left,y+188,Span,60,"输入种子从头开始，或粘贴回放码重现操作。",24,Paper,true);
+            SimpleHeading(y,WorldReplayTitle,"指定轮回");
+            Text(Left,y+188,Span,60,"输入平行世界编号从头开始，或粘贴回放码。",24,Paper,true);
             string before=code;
 #if SHACHANG_WECHAT && !UNITY_EDITOR
             CodeField(y+267,Span-130);
@@ -239,10 +322,10 @@ namespace Shachang
                 else if(code.Length<10) code+=key;
             }
             if(code!=before) codeHint="";
-            Text(Left,y+882,Span,68,codeHint!=""?codeHint:"种子范围  0 - 2147483647",24,codeHint!=""?Coral:Grey,true);
+            Text(Left,y+882,Span,68,codeHint!=""?codeHint:"平行世界编号范围  0 至 2147483647",24,codeHint!=""?Coral:Grey,true);
             if(ActionButton(Left,y+1033,256,JournalBack,false)) { CloseJournal(); return; }
             if(ActionButton(348,y+1033,304,"载入") && !LoadCode(code))
-                codeHint="种子或回放码无效，请检查版本和内容";
+                codeHint=InvalidWorldCode;
         }
 
         int honorPage;

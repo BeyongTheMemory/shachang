@@ -1,0 +1,48 @@
+<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>无限沙场 · 敌军行动图鉴</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0e1729;color:#ffedc9;font:16px/1.55 "PingFang SC","Microsoft YaHei",sans-serif}main{max-width:1060px;padding:30px 18px 72px;margin:auto}
+small{color:#86dec9;letter-spacing:2px}h1{font-size:clamp(27px,5vw,40px);margin:4px 0 8px}p{margin:0;color:#b8c7dd;font-size:15px}
+header{padding:8px 0 17px;border-bottom:2px solid #a1824c}
+button,input{color:inherit;font:inherit;border:1px solid #435676;background:#192942;border-radius:5px;cursor:pointer;padding:8px 12px}
+button:hover,button:focus-visible,input:focus-visible{outline:2px solid #ffcf73}button[aria-pressed=true]{background:#fbcb74;color:#151b2d;border-color:transparent}
+section{display:flex;gap:8px;flex-wrap:wrap;margin:15px 0}section button{font-size:14px}
+#toolbar{display:flex;gap:10px;padding:14px 0 10px}input{width:100%;min-width:0;cursor:text}input::placeholder{color:#acbad1}
+#reset{white-space:nowrap}.sprite{display:inline-block;background:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAYAAABpYH0BAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAERElEQVRogc2ZsY4TQQyG9w0okNg3QNdCQ0tzvAAnJDoqRI2EREmBlJoygme4PMBJVDQIOopIp3sBlIKGJtUir+KV4/3tsWc2x41kcSRrj+dbj+2ZdN0Co7/3cCDJPp/RKdmxbLbOcbIhHd7+HkYpOcvPD/vtJLUgSef+1RoK2xvnun4Z8svzN+tbyHkCNuy3E7zzFx/gZBI0Q9t9ejxJLUgGyPqv9z9GYYDTnAeAHiTSQ5ErfatEFYO3uryZAUTRRsAufg6jnL39NkotyBJAAqfFesEaIP0tfVoMogVvdXkzc0BHG0FjHQnQA3nKCJTPMEAp2p8miDLXIXjnIPoscDoCLZDeglkyALUtfh6J9L8ZIikQIAveKgAQCS0sCtArGAigV1giEajXUA2xBl4E4JiTyBkA0QMoFxERHZUdGFYO5LyZhijfRA08DZCgzOApucsA16+exCFqxRp4XhROTgh4ErSX/wgCylcaFhIPINvnf3UFJw4WRBeghJiF521jCVHC+58AeQ5aL4KHICI/j43st8Ofi2ejZOGV8qB0IlqBreKAYEWKiLSN+kYND0GENhkiwyOh/2fglfIgQ8y0MA/evZ+JBRA9i5p8BsfrLMErnmymCPz85gggG830QL1qAzTEKLylAaJok4HiwTMB8gcMTyrqsG6FeHYAGYVXaqStfKdF2rEAWhCRztSg6y9pIVJRQswCpKGPRtG8VxolgJ4egoQA6sYaRqAFUCpqo5mF8kAQa+GxvWzBiABEUSt1Z0dDvbDSOTS7UDkic0WHlRd1wbB0LYnMe7JFZbd0yzwtABcf2bew1JzdAjZqouhWx513cIFtufjQjSYq31nnemeBWTvoM77dQefslpyY8g9CQzcdAGZXsPvx+ffh768BCn0XTeDUp876ukZ4kZudon8hcAWQ3QkBTi/3APDoZbcCBLss8nuKbShz73YdB/j1ywClBJDBaWmNvsUAVsPbxyC2ArQisBaezm2olWMJHR7YQEsE7hynlwDIdlojT+c8D14Y4NI5sAdVLAIwUvmiec+zo78nnc2jp1BSFVhfuZMBDW38zHnrvVMwLICZwmJFH5LI0XRRgKTAt67SiATKws5twCQSogXNk1PD458pWLytWwXQehta1odnrcXWQHThBcBFcqGOPi//SZDFSsxQNET0Gd8PbgoAMxD5ecuetVAvD5aCxgMobRev8zRA3rLykpH+llt6LaC2QvTgochBpyYNr9RaoV/aIiChTQlQOoUiUH/fB5poD2IEHrIrF4YqsHXUZHjeT5aRbe06pIuGFv3m+0qINfDYpp4fRaXV5COIUZAQorUdEDyUe/rghYKE2AKP5/faFCsCPYAZMQFGw3knIGYAaqmNvlKljZzRdUsTFTf6SmXe2i59BcTa6IvetETs1cjMiJcrPOXe0bUcroXH+tGbllsdqa67UbdvvGq/S/D+Ac43gpbO63bpAAAAAElFTkSuQmCC) no-repeat;background-size:400% 200%;image-rendering:pixelated;width:36px;height:36px;flex:none}
+details{margin:7px 0 12px}summary{font-size:16px;cursor:pointer;color:#f9cd73;padding:5px 0}
+#icons{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin-top:8px}
+#icons button{padding:6px 0 3px;display:grid;justify-items:center}.small .sprite{width:25px;height:25px}
+#status{color:#7ce6d2;line-height:42px;font-weight:bold}
+#list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,395px),1fr));gap:10px}
+article{background:#18263e;border:1px solid #2c405b;padding:14px;border-radius:5px;display:flex;flex-direction:column;gap:8px}
+div.plate{background:#0c1424;align-items:center;display:flex;gap:5px;justify-content:center;padding:10px 4px;min-height:56px;font-size:22px;font-weight:bold;font-variant-numeric:tabular-nums}
+h2{font-size:18px;margin:0;color:#ffcf73}.gain{color:#72e7c9}.loss{color:#ff978d}div.plate span[role=img]{margin:0 2px}footer{margin:20px 0;font-size:14px;color:#a0b1cb}
+@media(max-width:550px){main{padding:15px 12px 46px}section button{padding:7px 8px}#icons{grid-template-columns:repeat(4,1fr)}#icons button .sprite{width:30px;height:30px}}
+</style>
+<main><header><small>无限沙场　/　图鉴对照</small><h1>敌军行动</h1>
+<p>双箭头分隔本轮和下轮。短横线表示本轮无行动。点击图标，或输入行动名称查找对应预示。</p></header>
+<div id="toolbar"><input id="q" type="search" placeholder="搜索行动或效果" aria-label="查找行动"><button id="reset">重置</button></div>
+<details open><summary>按图标查找</summary><div id="icons"></div></details>
+<section id="filters"></section>
+<div id="status" aria-live="polite"></div><div id="list"></div>
+<footer>数字为显示示例，实战按当前战况更新。被中军保护等状态不占行动栏。</footer></main>
+<script>
+const names=["攻击","防守","治疗","增援","强化","削弱","准备","撤离"],groups=["基础行动","组合与时机","特殊情况"],rows=[{"section":0,"pattern":"#01 20","name":"攻击","desc":"进攻、进击、出击、斩击、猛攻、挥斧、重击、爪击、枪击、冲锋、冲阵、射击、骑射、开火、火攻、投炬、落石、利爪、扑咬、熊掌、扑击等都显示同一把剑和当前伤害。"},{"section":0,"pattern":"#02 +30","name":"防守","desc":"防御、架盾、全军防御、坚守和加防共用盾牌。数字表示将增加的防御。"},{"section":0,"pattern":"#03 +15","name":"治疗","desc":"回复生命。数字表示实际可恢复的生命。"},{"section":0,"pattern":"#04","name":"增援","desc":"召唤小狼、召唤流寇、调兵、补翼和补一翼共用号角。能否补位取决于空位和剩余援军。"},{"section":0,"pattern":"#05 +1","name":"强化","desc":"鼓舞、擂鼓提升士气时显示战鼓和增量。群猎使小狼多攻击一次，实际连击显示在小狼处。"},{"section":0,"pattern":"#06 −1","name":"削弱","desc":"流言降低我方士气。断粮使下轮起手粮草减少。"},{"section":0,"pattern":"#07","name":"准备","desc":"蓄力、装填、上弦、举火、准备断粮和准备撤离都在为后续行动做准备。"},{"section":0,"pattern":"#08","name":"撤离","desc":"逃脱、逃跑和撤离都表示本轮将离开战场。"},{"section":1,"pattern":"#01 10×2","name":"双刀、连射、群猎连击","desc":"连续攻击两次，每次造成 10 点伤害。"},{"section":1,"pattern":"#01 20+10","name":"扑击与群猎","desc":"首击造成 20 点伤害，随后追加 10 点伤害。"},{"section":1,"pattern":"#01 10 #08","name":"射后撤、远遁","desc":"攻击后撤离。"},{"section":1,"pattern":"#01 20 #04","name":"补翼并进攻","desc":"先攻击，轮末尝试补充侧翼。"},{"section":1,"pattern":"#02 #01 10","name":"招架并进攻","desc":"可招架反击，本轮另有主动攻击。剑旁的数值仅对应主动攻击。"},{"section":1,"pattern":"#02 +30 » #01","name":"全军防御后出击","desc":"廉颇本轮为全军加防，下轮进攻。"},{"section":1,"pattern":"#07 » #01 40","name":"蓄力后重击","desc":"下轮将重击。只有已知的伤害才会提前显示。"},{"section":1,"pattern":"#01 20 » #05 +1","name":"下轮士气","desc":"本轮挥斧造成 20 点伤害，下轮士气增加 1。"},{"section":1,"pattern":"#01 10 » #01 20","name":"斥候预告","desc":"本轮伤害 10，已侦察到下轮基础攻击 20。"},{"section":2,"pattern":"#02","name":"主动掩护、招架、闪避","desc":"左军掩护中军时，盾牌只出现在左军。招架时受击存活可反击。主动获得闪避也归入防守。"},{"section":2,"pattern":"#01 20","name":"特殊目标与合击","desc":"围捕天子、袭营、围杀、攻击项羽、拦截、夹击、合围、四面合围和围猎都显示该队攻击。受击对象在对应单位或营地处提示。"},{"section":2,"pattern":"#01 10","name":"附带效果","desc":"破阵、穿甲、窃取、劫掠、诱敌、突袭、强袭、伏击、绕后和攻击减距共用攻击图标。飞贼击伤主将可偷牌，穿甲攻击的总值已含穿透部分。"},{"section":2,"pattern":"#01","name":"绝命、终卷","desc":"终战的落笔攻击有伤害值时显示数字。绝命无视防御，可用免死抵消。终卷必死。没有普通伤害值时使用剑下的横线区分。一条线可用免死，两条线无法免死。"},{"section":2,"pattern":"#07","name":"潜伏与移动准备","desc":"潜伏、伪装、埋伏、佯退、绕行、增距和拉开距离在为下一步行动做准备。若潜伏的实际效果为获得闪避，显示防守。"},{"section":2,"pattern":"—","name":"无实际行动","desc":"试探、观望、待命、不行动、喘息、狐疑、整队、整军、整备和换桨。本轮若仍有实际动作，显示该动作。"},{"section":2,"pattern":"—","name":"行动取消","desc":"射击中断、铁炮停火和鼓舞落空后若没有其他动作，显示短横线。若改为普攻，立即显示剑和更新后的伤害。"}]
+const el=id=>document.getElementById(id)
+let category=-1,icon=-1
+const sprite=i=>'<span role="img" class="sprite" aria-label="'+names[i]+'" title="'+names[i]+'" style="background-position:'+(i%4*100/3)+'% '+(Math.floor(i/4)*100)+'%"></span>'
+const code=i=>'#'+String(i+1).padStart(2,'0')
+function render(){
+ const query=el('q').value.trim()
+ const found=rows.filter(r=>(category<0||category===r.section)&&(icon<0||r.pattern.split(' ').includes(code(icon)))&&(!query||(r.name+r.desc+r.pattern.split(' ').map(p=>p.startsWith('#')?names[+p.slice(1)-1]:'').join('')).includes(query)))
+ el('status').textContent=(icon<0?'全部图标':names[icon])+'　·　'+found.length+' 条'
+ el('list').innerHTML=found.map(row=>'<article><div class="plate">'+row.pattern.split(' ').map(t=>t.startsWith('#')?sprite(+t.slice(1)-1):'<span class="'+(t.startsWith('+')?'gain':t.startsWith('−')?'loss':'')+'">'+t+'</span>').join('')+'</div><h2>'+row.name+'</h2><p>'+row.desc+'</p></article>').join('')||'<p>没有匹配的行动，请重置筛选。</p>'
+ Array.from(el('icons').children).forEach((b,i)=>b.setAttribute('aria-pressed',i===icon))
+ Array.from(el('filters').children).forEach((b,i)=>b.setAttribute('aria-pressed',i-1===category))
+}
+names.forEach((label,i)=>{const b=document.createElement('button');b.title=label;b.innerHTML=sprite(i)+'<span aria-hidden="true">'+label+'</span>';b.onclick=()=>{icon=icon===i?-1:i;category=-1;el('q').value='';render()};el('icons').append(b)})
+;['全部',...groups].forEach((name,i)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>{category=i-1;icon=-1;el('q').value='';render()};el('filters').append(b)})
+el('q').oninput=()=>{icon=category=-1;render()}
+el('reset').onclick=()=>{icon=category=-1;el('q').value='';render()}
+render()
+</script></html>

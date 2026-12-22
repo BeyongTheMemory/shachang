@@ -1,0 +1,35 @@
+--- SC84/Battle.cs
++++ Proposed/Battle.cs
+@@ -4955,11 +4955,12 @@
+             if(Yiling || Special==Encounter.Overseer) {
+                 if(wing) return active?1:0;
+                 if(unit==Center) return 1;
+-                if(!Yiling) return secondActElite && round==3 ? 3 : round%3==0 ? 2 : 0;
++                if(!Yiling) return secondActElite && (round==2 || round==3) ? 3 : round%3==0 ? 2 : 0;
+                 return round==4 ? 3 : round==2 || round>=5 ? 2 : 0;
+             }
+             if(Special==Encounter.FordAmbush) {
+-                if(unit==Boss && secondActElite && round==4) return 3;
++                if(unit==Boss && secondActElite && (round==2 || round==4)) return 3;
++                if(wing && secondActElite && odd) return 2;
+                 return wing ? (odd?1:0) : odd?0:unit==Boss?2:1;
+             }
+             if(Special==Encounter.WuChase) return !wing?1:round==1?0:round==2 && !easyChapterFight?2:1;
+@@ -4971,6 +4972,7 @@
+             }
+             if(Wu) {
+                 if(round==1 || (round==2 && wing && !Leaderless && campaign.ReplacedCommanders)) return 0;
++                if(unit==Boss && secondActElite && Special==Encounter.Disguise && round==3) return 4;
+                 if(round==2 && Surprise) return campaign.GarrisonHeld==false ? 3 : 2;
+                 return 1;
+             }
+@@ -5079,7 +5081,8 @@
+                 if(Special==Encounter.Reinforcements && campaign.RequestedAid) SummonSquad();
+             }
+             if(Special==Encounter.Armor && Center.Alive) Center.Guard=WingCount*2*Scale;
+-            if(Special==Encounter.Rampart && Center.Alive) {
++            if(Special==Encounter.Rampart && Center.Alive && Round==6 && Boss.Alive) Boss.Morale++;
++            if(Special==Encounter.Rampart && Center.Alive && Round<6) {
+                 Center.Guard=2*Scale;
+                 foreach(var unit in Enemies) if(unit.Alive && unit!=Center) unit.Guard=Scale;
+             }

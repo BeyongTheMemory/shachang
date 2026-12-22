@@ -81,6 +81,7 @@ namespace Shachang
             GUI.color=tint;
             if(last || move>.03f || !game.XiangPresent) return;
             float y=at.y-field.AllySize-43;
+            if(Threatened(BattleAlly.Xiang)) Box(at.x-81,y-3,162,49,Coral);
             Box(at.x-78,y,156,43,Ink);
             Text(at.x-78,y,156,30,$"项羽 {game.XiangLife}/60",22,Gold,true,true);
             var bar=new Rect(at.x-73,y+30,146,8);
@@ -122,7 +123,10 @@ namespace Shachang
                 Text(44,y+32,632,108,campaign.RiverOrder==WujiangOrder.Challenge?
                     "项羽撑着戟站起来。第一口气没接上，\n他停了一停。":"项羽望了望渡船，\n把缰绳从亭长手里接了回来。",28,Paper,true);
                 Text(25,y+156,670,150,"项羽　"+campaign.EventText.Replace("你去夺船","\n你去夺船"),32,Gold,true,true);
-                Text(25,y+325,670,128,"三轮内全歼夺舟军，追兵首轮狐疑、破绽。\n超时则三队卫骑各有 80 血，再均分敌军剩余生命。\n击退灌婴，方可渡江。",24,Paper,true);
+                bool rescue=campaign.RiverOrder==WujiangOrder.Return && campaign.Profession==StarterSet.Cavalry &&
+                    Campaign.HasChapterCards(campaign.RulesVersion);
+                Text(25,y+325,670,128,"三轮内全歼夺舟军，追兵首轮狐疑、破绽。\n超时则三队卫骑各有 80 血，再均分敌军剩余生命。\n"+
+                    (rescue?"项羽战死前击退灌婴，可选「万军取首」。":"击退灌婴，方可渡江。"),24,Paper,true);
                 if(Button(48,MapBottom+35,624,94,"随霸王夺船",true,!Replaying)) ContinueRoute();
                 return;
             }

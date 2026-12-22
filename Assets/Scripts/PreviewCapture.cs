@@ -56,6 +56,12 @@ namespace Shachang
             int story=System.Array.IndexOf(args,"-history");
             if(story>=0 && story+1<args.Length) {
                 string target=args[story+1];
+                if(target=="yiling" && story+2<args.Length) {
+                    var view=FindAnyObjectByType<Jieting>();
+                    JumpToStory(view,args[story+2]);
+                    Check(view.Run.Yiling,"Yiling chapter");
+                    return;
+                }
                 if(target=="yongwang" && story+2<args.Length) {
                     var view=FindAnyObjectByType<Jieting>();
                     JumpToStory(view,args[story+2]);
@@ -728,12 +734,14 @@ namespace Shachang
             Check(view.Run.AwaitingCamp && view.Run.Health==15 && view.Run.Deck.Count==11,"Reach camp wounded");
             yield return new WaitForEndOfFrame();
             Save("CampChoices");
+            view.CheckOptionsReturn("返回营地");
             view.OpenTraining();
             view.ConfirmTraining();
             view.SelectTrainingCard(10);
             Check(view.Run.ReplayCode==camp,"Preview without spending the visit");
             yield return new WaitForEndOfFrame();
             Save("CampTraining");
+            view.CheckOptionsReturn("返回训练");
             view.ConfirmTraining();
             Check(view.Run.ReplayCode==camp+"T10" && view.Run.Deck.Count==10 && !view.Run.Rest(),"Remove a reward once");
             yield return new WaitForEndOfFrame();
@@ -752,6 +760,15 @@ namespace Shachang
         IEnumerator CheckBowPower(Jieting view)
         {
             view.PreviewClock=true;
+            const string wind="SC92-653-GAXR0XP01P10P10C1XR1XK0XP00P02P12C2XR1XP02P20E0XP00C2XR2X";
+            JumpToStory(view,wind);
+            Check(view.Game.Hand[0]==Card.StringWind,"StringWind hand");
+            yield return new WaitForEndOfFrame();
+            if(Application.platform!=RuntimePlatform.WebGLPlayer) Save("StringWindHand");
+            JumpToStory(view,wind+"P0XP1XP20");
+            Check(view.Game.StringWindActive && view.Game.Distance==3 && view.Game.BowPower==0,"StringWind shot");
+            yield return new WaitForEndOfFrame();
+            if(Application.platform!=RuntimePlatform.WebGLPlayer) Save("StringWindActive");
             JumpToStory(view,"SC56-6-GAXR0XP3XP00C2XR0XE0X");
             view.Issue(3);
             view.Advance(.36f);
@@ -1604,12 +1621,33 @@ namespace Shachang
             view.PreviewShopCard(6);
             yield return new WaitForEndOfFrame();
             Save("CavalryShopDetail");
+            JumpToStory(view,"SC90-777-Q1XR0XP3XP00");
+            Check(view.Run.CardRewards[1]==Card.ChargeRecruit && view.Run.CardRewards[3]==Card.FlankingRide,"SC90 cavalry rewards");
+            yield return new WaitForEndOfFrame();
+            Save("CavalryBridgeRewards");
+            JumpToStory(view,"SC90-312-Q1XH2XC0XR0XP4XP3XP10E0XP00P3XP01E0XC1XR0XJ00C0XR0XP3XP30");
+            Check(view.Game.Hand[1]==Card.ChargeRecruit && view.Game.CostAt(1)==0 && view.Game.BonusActive(Card.ChargeRecruit),"Free recruitment");
+            yield return new WaitForEndOfFrame();
+            Save("CavalryChargeRecruit");
+            JumpToStory(view,"SC90-165-Q1XR0XP2XP00P00C4XR0XP0XP1X");
+            Check(view.Game.Hand[1]==Card.FlankingRide && view.Game.FlankingGain==2,"One rider bonus");
+            yield return new WaitForEndOfFrame();
+            Save("CavalryFlankingRide");
             Debug.Log("PASS cavalry school cards and keywords");
         }
 
         IEnumerator CheckSwordSchools(Jieting view)
         {
 #if UNITY_STANDALONE
+            const string training="SC91-172-IBXR0XP4XP20P20C3XR0X";
+            JumpToStory(view,training);
+            Check(view.Game.Hand[3]==Card.SwordTraining,"Training hand");
+            yield return new WaitForEndOfFrame();
+            Save("SwordTrainingHand");
+            JumpToStory(view,training+"P3XP3XP00E0XP32");
+            Check(view.Game.SwordIntent==1 && view.Game.TrainingHits==1,"Training progress");
+            yield return new WaitForEndOfFrame();
+            Save("SwordTrainingActive");
             // Capture all three places that previously added a school label.
             const string reward="SC53-2-IBXR0XP4XP00P10E0XP02C3XR0XE0XP10P20P0XE0XP33P23E0XP03P13P13";
             JumpToStory(view,reward);
@@ -1976,6 +2014,79 @@ namespace Shachang
             Debug.Log("Preview saved in "+Application.temporaryCachePath);
             var instance=FindAnyObjectByType<Jieting>();
             var args=System.Environment.GetCommandLineArgs();
+            int balance=System.Array.IndexOf(args,"-checkBalance85");
+            string balanceVersion=balance>=0?"SC85":"SC84";
+            if(balance<0) balance=System.Array.IndexOf(args,"-checkBalance84");
+            if(balance>=0) {
+                instance.PreviewClock=true;
+                foreach(string line in File.ReadAllLines(args[balance+1])) {
+                    var pair=line.Split(' ');
+                    JumpToStory(instance,pair[1]);
+                    var g=instance.Game;
+                    Check(g.RulesVersion==balanceVersion && g.State==Phase.Command,balanceVersion+" checkpoint "+pair[0]);
+                    if(pair[0]=="Wall5") Check(g.Round==5 && g.ScheduledMorale(g.Boss,6)==1 &&
+                        g.EncounterIntent(g.Center)=="下轮停补防","Wall forecast");
+                    if(pair[0]=="Wall6") Check(g.Round==6 && g.Center.Guard==0 && g.Boss.Morale==1,"Wall breach");
+                    if(pair[0]=="Ford2") Check(g.Enemies[1].Damage==20 && g.Enemies[2].Damage==20,"Ambush");
+                    if(pair[0]=="Overseer2") Check(g.Round==2 && g.Boss.Damage==30,"Overseer");
+                    if(pair[0]=="White2") Check(g.Round==3 && g.Boss.Damage==40,"Disguise");
+                    yield return new WaitForEndOfFrame();
+                    Save(balanceVersion+pair[0]);
+                    if(g.Boss.ScorchedEarth && g.Round==5) {
+                        Check(g.ScheduledMorale(g.Boss,6)==1 && g.Boss.Morale==0,"Lian Po forecast");
+                        instance.OpenFort();
+                        yield return new WaitForEndOfFrame();
+                        Save("SC84FortDetail");
+                        instance.CloseInspection();
+                    }
+                    if(pair[0]=="Straggler") {
+                        Check(g.Hand.Contains(Card.Straggler),"Straggler hand");
+                        int grain=g.Grain, morale=g.Morale;
+                        instance.Issue(g.Hand.IndexOf(Card.Straggler));
+                        Check(g.Grain==grain-2 && g.Morale==morale+1 && g.Exhausted.Contains(Card.Straggler),
+                            "Straggler cost and removal");
+                    }
+                }
+                Debug.Log("PASS "+balanceVersion+" balance previews");
+                Application.Quit();
+                yield break;
+            }
+            int rebels=System.Array.IndexOf(args,"-checkRebels");
+            if(rebels>=0) {
+                instance.PreviewClock=true;
+                foreach(string line in File.ReadAllLines(args[rebels+1])) {
+                    var pair=line.Split(' ');
+                    JumpToStory(instance,pair[1]);
+                    var g=instance.Game;
+                    var field=instance.Field;
+                    Check(g.Rebels && g.RebelLeader.ToString()==pair[0],"Rebel room "+pair[0]);
+                    for(int turn=1;turn<=3;turn++) {
+                        yield return new WaitForEndOfFrame();
+                        Check(g.Round==turn && field.ChapterRanksVisible() && field.EnemiesOnGround &&
+                            field.FormationMatchesTiers,"Rebel layout "+pair[0]+" "+turn);
+                        Save("Rebel"+pair[0]+turn);
+                        if(turn==3 && g.RebelLeader!=Rebel.Brute) break;
+                        instance.EndTurn();
+                        for(int tick=0;tick<200 && field.Moving;tick++) {
+                            if(field.Attacker==(g.Leaderless ? Slot.Center : Slot.Boss) &&
+                                field.ImpactAge<0 && field.ImpactAge>=-.08f) {
+                                yield return new WaitForEndOfFrame();
+                                Save("Rebel"+pair[0]+"Act"+turn);
+                            }
+                            if(field.Buffing && field.ImpactAge>=.08f && field.ImpactAge<.14f) {
+                                yield return new WaitForEndOfFrame();
+                                Save("RebelRally");
+                            }
+                            instance.Advance(.04f);
+                        }
+                        for(int tick=0;tick<40;tick++) instance.Advance(.04f);
+                    }
+                    Debug.Log("PASS rebel "+pair[0]+" "+g.ReplayCode.Length);
+                }
+                Debug.Log("PASS rebel formations and orders");
+                Application.Quit();
+                yield break;
+            }
             if(System.Array.IndexOf(args,"-checkFinalBoss")>=0) {
                 yield return CheckFinalBoss(instance);
                 if(Application.platform!=RuntimePlatform.WebGLPlayer) Application.Quit();
@@ -2029,6 +2140,93 @@ namespace Shachang
                 }
                 Debug.Log("PASS Yongwang deployment, rescue, sword and endings");
                 Application.Quit();
+                yield break;
+            }
+            int chapterCards=System.Array.IndexOf(args,"-checkChapterCards");
+            if(chapterCards>=0 && chapterCards+1<args.Length) {
+                instance.PreviewClock=true;
+                bool web=Application.platform==RuntimePlatform.WebGLPlayer;
+                var rows=web ? args[chapterCards+1].Split(',') : File.ReadAllLines(args[chapterCards+1]);
+                foreach(string row in rows) {
+                    var fields=row.Split(' ');
+                    JumpToStory(instance,fields[1]);
+                    var run=instance.Run;
+                    Check(run.ChapterCard.HasValue && run.ChapterCard.Value.ToString()==fields[0] &&
+                        run.CardRewards.Count==4 && run.CardRewards[0]==run.ChapterCard,"Fixed chapter draft "+fields[0]);
+                    instance.ShowChapterDraft();
+                    yield return FinalFrame("ChapterCard-"+fields[0]);
+                    instance.ClaimReward();
+                    Check(run.CardRewards.Count==0 && run.Deck[run.Deck.Count-1].ToString()==fields[0],"Claim "+fields[0]);
+                }
+                Debug.Log("PASS chapter drafts and claims "+rows.Length);
+                if(!web) Application.Quit();
+                else {
+                    JumpToStory(instance,rows[rows.Length-1].Split(' ')[1]);
+                    instance.ShowChapterDraft();
+                }
+                yield break;
+            }
+            int sevenIndex=System.Array.IndexOf(args,"-checkSevenCharges");
+            if(sevenIndex>=0 && sevenIndex+1<args.Length) {
+                instance.PreviewClock=true;
+                string win=args[sevenIndex+1];
+                JumpToStory(instance,win);
+                Check(instance.Run.SevenChargesReward && instance.Run.CardRewards.Count==4 &&
+                    instance.Run.CardRewards[0]==Card.SevenCharges,"Six banners fixed draft");
+                yield return FinalFrame("SevenChargesEnding");
+                instance.CheckSevenChargesJournal(win.Replace("SC78-","SC75-"));
+                yield return FinalFrame("SevenChargesDraft");
+                Debug.Log("PASS Seven Charges ending, draft and journal");
+                if(Application.platform!=RuntimePlatform.WebGLPlayer) Application.Quit();
+                yield break;
+            }
+            int yiling=System.Array.IndexOf(args,"-checkYiling");
+            if(yiling>=0 && yiling+1<args.Length) {
+                instance.PreviewClock=true;
+                bool web=Application.platform==RuntimePlatform.WebGLPlayer;
+                var checkpoints=web ? args[yiling+1].Split(',') : File.ReadAllLines(args[yiling+1]);
+                JumpToStory(instance,"SC75-4-Q1X");
+                yield return FinalFrame("YilingMap");
+                instance.EnterRoom(0);
+                Check(instance.Game!=null && instance.Run.Yiling,"Yiling first room");
+                yield return FinalFrame("YilingFirst");
+                foreach(string entry in checkpoints) {
+                    if(string.IsNullOrWhiteSpace(entry)) continue;
+                    var pair=entry.Split(' ');
+                    if(pair[0]=="Opened") {
+                        // Seed 70 plays P10 against the shield, then P23 against Lu Xun.
+                        string code=pair[1];
+                        Check(code.EndsWith("P10P23"),"Center then general");
+                        JumpToStory(instance,code.Substring(0,code.Length-6));
+                        var g=instance.Game;
+                        Check(!g.RoadOpen && g.Center.Health==20,"Before the breach");
+                        yield return FinalFrame("YilingBefore");
+                        instance.Issue(1);
+                        instance.Target(g.Center);
+                        for(int i=0;i<240 && !g.RoadOpen;i++) instance.Advance(.025f);
+                        Check(g.RoadOpen && g.Hand.Count==3,"Breach preserves hand");
+                        for(int i=0;i<240;i++) {
+                            instance.Advance(.025f);
+                            if(i==75) yield return FinalFrame("YilingEscort");
+                        }
+                        instance.Issue(2);
+                        instance.Target(g.Boss);
+                        for(int i=0;i<120;i++) instance.Advance(.025f);
+                        Check(g.ReplayCode==code && !g.Hand.Exists(Battle.IsExit),"Continue with same hand");
+                    } else JumpToStory(instance,pair[1]);
+                    Check(instance.Run.Yiling,"Yiling checkpoint "+pair[0]);
+                    yield return FinalFrame("Yiling"+pair[0]);
+                    if(pair[0]=="Land" || pair[0]=="Boat") {
+                        var g=instance.Game;
+                        Check(Battle.IsExit(g.Hand[0]),"Priority withdrawal");
+                        instance.Issue(0);
+                        for(int i=0;i<90;i++) instance.Advance(.05f);
+                        Check(g.Withdrew && g.State==Phase.Held && instance.Run.CardRewards.Count==0,"Successful withdrawal");
+                        yield return FinalFrame("YilingExit"+pair[0]);
+                    }
+                }
+                Debug.Log("PASS Yiling map, escort, withdrawal and endings");
+                if(!web) Application.Quit();
                 yield break;
             }
             int river=System.Array.IndexOf(args,"-checkWujiang");
@@ -2134,10 +2332,6 @@ namespace Shachang
                     yield return new WaitForEndOfFrame();
                     Debug.Log($"RouteChoices {r.ActName} step {row} {r.Map.Entrance(0)} {r.Map.Entrance(1)} {r.Map.Entrance(2)} {hint}");
                     if(!web) Save($"RouteChoices-{r.Act}-{row}");
-                    instance.Overview=true;
-                    yield return new WaitForEndOfFrame();
-                    if(!web && row==1) Save($"RouteChoices-Overview-{r.Act}");
-                    instance.Overview=false;
                     Check(r.ReplayCode==before,"Preview never rolls the route");
                 }
                 Check(acts==3 && decisions==3,"Three acts and both decision bands");
@@ -2159,10 +2353,33 @@ namespace Shachang
                 for(int i=0;i<30 && losing.Fight.State==Phase.Command;i++) losing.Fight.EndRound();
                 string original=losing.ReplayCode;
                 Check(losing.Fight.State==Phase.Overrun,"Lose battle");
+                string token=BattleReview.Pack(original);
                 JumpToStory(instance,original);
+                instance.PreviewLiveDefeat();
                 yield return new WaitForEndOfFrame();
                 if(!web) Save("BattleReview-Local");
-                string token=BattleReview.Pack(original);
+                int shares=0;
+                bool Share(string title,string payload) { shares++; return payload==token; }
+                Check(!instance.RetryDefeat((title,payload)=>false) && instance.Run.ReplayCode==original,"Share unavailable");
+                string hand=null;
+                for(int i=1;i<=3;i++) {
+                    Check(instance.RetryDefeat(Share) && !instance.Replaying && instance.Run.ReplayCode==opening,"Retry opening "+i);
+                    hand??=string.Join(",",instance.Game.Hand);
+                    Check(hand==string.Join(",",instance.Game.Hand) && !instance.RetryDefeat(Share),"Same hand, no double share");
+                    instance.PreviewRetryMoves(opening,original,false);
+                    Check(instance.Game.State==Phase.Overrun && instance.Game.FatalDamage==40 && instance.Game.FatalLoss==30,"Retry loss");
+                    yield return new WaitForEndOfFrame();
+                    if(!web) Save("BattleReview-Remaining"+(3-i));
+                }
+                Check(!instance.RetryDefeat(Share) && shares==3,"No fourth share");
+                JumpToStory(instance,original);
+                instance.PreviewLiveDefeat();
+                Check(instance.RetryDefeat(Share),"New run resets retry allowance");
+                instance.PreviewRetryMoves(opening,win,false);
+                yield return new WaitForEndOfFrame();
+                if(!web) Save("BattleReview-Rewards");
+                instance.ClaimReward();
+                Check(instance.Run.OnMap && instance.PreviewRetriesUsed==1,"Resume same run after reward");
                 Check(instance.LoadCode(token) && instance.Game.State==Phase.Overrun,"Friend report");
                 Check(!instance.LoadCode(token+"!") && instance.Run.ReplayCode==original,"Invalid code ignored");
                 yield return new WaitForEndOfFrame();
@@ -2172,21 +2389,11 @@ namespace Shachang
                 yield return new WaitForEndOfFrame();
                 if(!web) Save("BattleReview-Deck");
                 instance.CloseDialog();
-                Check(instance.BeginReview(true) && instance.Run.ReplayCode==opening,"Only final fight");
-                var hand=string.Join(",",instance.Game.Hand);
-                yield return new WaitForEndOfFrame();
-                if(!web) Save("BattleReview-Watch");
-                for(int i=0;i<2000 && instance.Replaying;i++) instance.Advance(.25f);
-                Check(!instance.Replaying && instance.Run.ReplayCode==original &&
-                    instance.Game.State==Phase.Overrun && instance.Game.FatalSource==losing.Fight.FatalSource &&
-                    instance.Game.FatalDamage==40 && instance.Game.FatalLoss==30,"Review final blow");
-                yield return new WaitForEndOfFrame();
-                if(!web) Save("BattleReview-End");
-                Check(instance.BeginReview(false) && !instance.Replaying && instance.Run.ReplayCode==opening &&
-                    string.Join(",",instance.Game.Hand)==hand,"Retry from same hand");
+                Check(instance.RetryDefeat(Share) && instance.Run.ReplayCode==opening &&
+                    string.Join(",",instance.Game.Hand)==hand,"Friend retry from same hand");
                 yield return new WaitForEndOfFrame();
                 if(!web) Save("BattleReview-Retry");
-                instance.PreviewPracticeWin(opening,win);
+                instance.PreviewRetryMoves(opening,win,true);
                 yield return new WaitForEndOfFrame();
                 if(!web) Save("BattleReview-Win");
                 instance.BackToReport();
@@ -2283,7 +2490,7 @@ namespace Shachang
                         for(int col=0;col<run.Map.Width(row);col++)
                             Check(run.Map.At(row,col)!=Room.Elite,"Early elite");
                     if(key=="firstHint" || key=="laterHint")
-                        Check(run.OnMap && run.MysteryHint!=null && run.MysteryHint.Contains(key=="firstHint"?"首次":"10%"),key);
+                        Check(run.OnMap && run.ChartHint==null && run.MysteryHint!=null && run.MysteryHint.Contains(key=="firstHint"?"首次":"10%"),key);
                     else if(key=="story") Check(run.AwaitingDecision,key);
                     else if(key=="earlyMysterySkirmish") Check(run.Current==Room.Skirmish,key);
                     else if(key.StartsWith("firstMystery") || key=="earlyMysteryMystery") Check(run.AwaitingVisit,key);
@@ -2377,17 +2584,25 @@ namespace Shachang
                 Check(run.Shopping && run.Merit==140 && run.Supplies.Count==3,"Quartermaster full bag");
                 yield return new WaitForEndOfFrame();
                 Save("SupplyOfficer");
+                instance.CheckOptionsReturn("返回军需官");
                 instance.OpenShopPanel(false);
                 yield return new WaitForEndOfFrame();
                 Save("SupplyExchange");
+                instance.CheckOptionsReturn("返回军需官");
+                Check(instance.AtShopHome,"Options replace exchange");
                 instance.OpenShopPanel(true);
                 yield return new WaitForEndOfFrame();
                 Save("SupplyTurnIn");
+                instance.CheckOptionsReturn("返回军需官");
+                Check(instance.AtShopHome,"Options replace turn-in");
+                instance.OpenShopPanel(true);
                 string before=run.ReplayCode;
                 instance.PreviewTurnIn(3);
                 instance.CancelTrade();
                 instance.SubmitTrade();
                 Check(run.Merit==140 && run.Owns(Treasure.HorseArmor) && run.ReplayCode==before,"Cancel without spending");
+                Check(instance.AtShopHome,"Cancel returns to the quartermaster");
+                instance.OpenShopPanel(true);
                 instance.PreviewTurnIn(2);
                 yield return new WaitForEndOfFrame();
                 Save("SupplyReview");
@@ -2397,6 +2612,8 @@ namespace Shachang
                     run.ReplayCode==before+"Y02","Turn in just the smoke kit once");
                 yield return new WaitForEndOfFrame();
                 Save("SupplyPaid");
+                Check(instance.AtShopHome,"Trade closes both the confirmation and the list");
+                instance.OpenShopPanel(true);
                 instance.PreviewTurnIn(2);
                 yield return new WaitForEndOfFrame();
                 Save("SupplyTreasure");
@@ -2440,6 +2657,39 @@ namespace Shachang
                     }
                     string page=run.Visit!=null ? run.Visit.Kind.ToString() : run.OnMap?"Map":"Fight";
                     if(!web) Save((causal?"Causal":"Road")+number.ToString("D2")+"-"+page);
+                    if(causal && Campaign.HasAftermath(run.RulesVersion) && run.Fight?.State==Phase.Command) {
+                        var fight=run.Fight;
+                        for(int t=0;t<fight.Treasures.Count;t++) {
+                            var item=fight.Treasures[t];
+                            if(item<Treasure.LegacyOfXiang || item>Treasure.LastBanner) continue;
+                            instance.SwitchTab(Jieting.Tab.Treasures);
+                            instance.SelectTreasure(t);
+                            Check(instance.Inspecting,"Open "+item);
+                            yield return new WaitForEndOfFrame();
+#if SHACHANG_WECHAT && !UNITY_EDITOR
+                            while(PixelSheets.WaitingForFrame) {
+                                Check(!PixelSheets.Failed,"Relic atlas "+item);
+                                yield return new WaitForEndOfFrame();
+                            }
+#endif
+                            if(!web) Save("Aftermath"+item);
+                            Debug.Log("PASS relic detail "+item);
+                            instance.CloseInspection();
+                            instance.SwitchTab(Jieting.Tab.Action);
+                        }
+                        for(int i=0;i<fight.Hand.Count;i++) {
+                            if(!fight.IsRetained(fight.Hand,i) && fight.Hand[i]!=Card.ConquerorSpirit) continue;
+                            var point=instance.HandRect(i,instance.HandTop).center;
+                            instance.HandlePointer(EventType.MouseDown,point);
+                            instance.Advance(.5f);
+                            Check(instance.EnlargedCard==fight.Hand[i],"Inspect event card");
+                            yield return new WaitForEndOfFrame();
+                            if(!web) Save("AftermathCard"+fight.Hand[i]);
+                            Debug.Log("PASS event card detail "+fight.Hand[i]);
+                            instance.HandlePointer(EventType.MouseUp,point);
+                            TapCardDetail(instance,Vector2.one);
+                        }
+                    }
                     if(causal && run.InnateCount>0 && run.Fight?.State==Phase.Command && run.Fight.Round==1) {
                         var fight=run.Fight;
                         int index=-1;
@@ -3029,22 +3279,29 @@ namespace Shachang
             bool previous=view.PreviewClock;
             view.PreviewClock=true;
             view.StartCampaign(1234567890);
+            view.CheckOptionsReturn(view.Run.Council?"返回游戏":"返回行军图");
             view.OpenRestart();
             yield return new WaitForEndOfFrame();
             Save("DialogRestart");
+            string beforeReplay=view.Run.ReplayCode;
+            bool wasOnMap=view.Run.OnMap;
+            view.OpenReplayTools();
+            yield return new WaitForEndOfFrame();
+            Save("DialogReplay");
             view.CloseDialog();
+            Check(view.Run.ReplayCode==beforeReplay && view.Run.OnMap==wasOnMap,"Replay panel is read only");
             view.StartBattle(1824,CaptureRules);
             string before=view.Game.ReplayCode;
+            view.OpenOptions();
+            yield return new WaitForEndOfFrame();
+            Save("BattleOptions");
+            view.CheckOptionsReturn();
             view.OpenHelp();
             view.EndTurn();
             yield return new WaitForEndOfFrame();
             Save("DialogHelp");
             view.CloseDialog();
-            view.OpenHandDetails();
-            view.Issue(1);
-            yield return new WaitForEndOfFrame();
-            Save("DialogHand");
-            view.CloseDialog();
+            view.CheckHandCardReturn();
             Check(view.Game.ReplayCode==before && !view.Field.Moving,"No battle input through dialogs");
             for(int i=0;i<24 && view.Game.State==Phase.Command;i++) {
                 view.EndTurn();
@@ -3057,13 +3314,11 @@ namespace Shachang
             const string win="SC20-34-R0XP3XP30";
             JumpToStory(view,win);
             view.PreviewReward(1);
-            view.OpenRewardTools();
             yield return new WaitForEndOfFrame();
-            Save("DialogReplay");
-            view.CloseDialog();
-            Check(view.Run.ReplayCode==win,"Replay panel is read only");
+            Save("DialogReward");
+            Check(view.Run.ReplayCode==win,"Reward preview is read only");
             view.ClaimReward();
-            Check(view.Run.ReplayCode==win+"C2X","Replay panel preserves reward selection");
+            Check(view.Run.ReplayCode==win+"C2X","Claim selected reward directly");
             view.StartBattle(1824,CaptureRules);
             view.PreviewClock=previous;
             Debug.Log("PASS dialogs, input lock, defeat, replay and reward selection");
@@ -3091,6 +3346,16 @@ namespace Shachang
                 c.ReplayCode==win+"C2X","Claim exactly the selected card");
             yield return new WaitForEndOfFrame();
             Save("RewardClaimed");
+            view.OpenRunDeck();
+            var node=view.MapPoint(c.Row+1,0);
+            view.MapInput(EventType.ScrollWheel,node,-4);
+            view.MapInput(EventType.MouseDown,node);
+            view.MapInput(EventType.MouseUp,node);
+            Check(view.Inspecting && view.VisiblePile.Count==11 && c.OnMap && c.ReplayCode==win+"C2X" &&
+                view.MapPoint(c.Row+1,0)==node,"Map deck includes reward and blocks route input");
+            yield return new WaitForEndOfFrame();
+            Save("MapDeck");
+            view.CloseInspection();
             view.EnterRoom(0);
             Check(view.Game.Deck.Contains(Card.Tiger) && view.Game.Hand.Count==5,"Reward joins shuffled deck");
             var next=c.ReplayCode;
@@ -4047,6 +4312,9 @@ namespace Shachang
             view.PreviewShopCard(7);
             yield return new WaitForEndOfFrame();
             Save("RankBlocked");
+            string beforeBack=run.ReplayCode;
+            view.BackFromShop();
+            Check(view.AtExchangeList && run.ReplayCode==beforeBack && run.Merit==20,"Card details return to the same shelf without a purchase");
             view.PreviewShopCard(8);
             yield return new WaitForEndOfFrame();
             Save("RankAffordable");
@@ -4096,6 +4364,10 @@ namespace Shachang
         IEnumerator CheckCardBonus(Jieting view)
         {
             view.PreviewClock=true;
+            view.StartCampaign(2,starters:StarterSet.Cavalry);
+            view.EnterRoom(0);
+            view.Advance(1.2f);
+            view.CheckHandLabels();
             const string hand="SC37-259-R0XP3XP30C2XR0XE0X";
             JumpToStory(view,hand);
             var g=view.Game;
@@ -4178,18 +4450,18 @@ namespace Shachang
             Check(!view.Targeting && game.PendingTarget==null && game.ReplayCode==code,"Preview release over enemy never attacks");
             Check(view.RaisedCard<0,"Long press alone does not select");
             view.OpenPile(Jieting.Inspection.Draw);
-            view.BeginCardHold(view.VisiblePile[0],guard);
+            var firstInPile=view.VisiblePile[0];
+            view.BeginCardHold(firstInPile,guard);
             view.HandlePointer(EventType.MouseDrag,guard+Vector2.up*45);
             view.Advance(.5f);
             Check(!view.EnlargedCard.HasValue,"Scrolling cancels hold");
             view.BeginCardHold(view.VisiblePile[0],guard);
             view.Advance(.5f);
-            Check(view.EnlargedCard==view.VisiblePile[0],"Pile preview");
+            Check(view.EnlargedCard==firstInPile && !view.Inspecting,"Detail replaces pile");
             view.HandlePointer(EventType.MouseUp,guard);
-            Check(view.EnlargedCard==view.VisiblePile[0],"Pile detail stays open after release");
+            Check(view.EnlargedCard==firstInPile,"Pile detail stays open after release");
             TapCardDetail(view,Vector2.one);
-            Check(!view.EnlargedCard.HasValue && view.Inspecting,"Outside tap returns to pile");
-            view.CloseInspection();
+            Check(!view.EnlargedCard.HasValue && !view.Inspecting && game.ReplayCode==code,"Outside tap returns to battle");
 
             game.Draw(2);
             for(int i=1;i<game.Hand.Count;i++)
@@ -4734,10 +5006,6 @@ namespace Shachang
                 Check(run.CanEnter(i) && run.Map.At(1,i)==Room.Skirmish,"Start with small encounters");
             yield return new WaitForEndOfFrame();
             Save("CampaignStart");
-            view.Overview=true;
-            yield return new WaitForEndOfFrame();
-            Save("CampaignOverview");
-            view.Overview=false;
             Vector2 origin=view.MapPoint(1,0);
             view.MapInput(EventType.MouseDown,view.LegendRect(0).center);
             view.MapInput(EventType.MouseDrag,origin);
@@ -4862,15 +5130,11 @@ namespace Shachang
                     Check(view.HighlightedRoom==Room.Quartermaster,"Highlight quartermasters");
                     yield return new WaitForEndOfFrame();
                     Save("CampaignHighlight");
-                    view.Overview=true;
-                    yield return new WaitForEndOfFrame();
-                    Save("CampaignHighlightOverview");
                     TapLegend(view,Room.Elite);
-                    Check(view.Overview && view.HighlightedRoom==Room.Elite,"Switch highlight in overview");
+                    Check(view.HighlightedRoom==Room.Elite,"Switch highlighted room type");
                     TapLegend(view,Room.Elite);
                     Check(!view.HighlightedRoom.HasValue && run.OnMap && run.Step==row && run.ReplayCode==before,
                         "Legend toggles without moving or adding replay inputs");
-                    view.Overview=false;
                 }
                 if(n==13 || n==14) {
                     yield return new WaitForEndOfFrame();
@@ -5428,23 +5692,154 @@ namespace Shachang
 
     public sealed partial class Jieting
     {
-        internal void PreviewPracticeWin(string opening,string win)
+        internal bool AtShopHome => shopPanel==ShopPanel.Home && shopSelection<0;
+        internal bool AtExchangeList => shopPanel==ShopPanel.Exchange && shopSelection<0;
+
+        internal void CheckOptionsReturn(string expectedBack=null)
         {
-            PreviewCapture.Check(PreviewClock && InReview && playbackRun && !watchingReview && currentRun==null,"Sandbox");
+            string before=campaign?.ReplayCode ?? game.ReplayCode;
+            string back=expectedBack ?? (game==null?"返回行军图":"返回战场");
+            foreach(var page in new[]{JournalPage.Guide,JournalPage.Settings,JournalPage.Scores}) {
+                OpenOptions();
+                PreviewCapture.Check(journalPage==JournalPage.Options && JournalBack==back,"Options destination");
+                ReplaceDialog(page:page);
+                PreviewCapture.Check(journalPage==page && JournalBack==back,"Options replaced by "+page);
+                if(game!=null) EndTurn();
+                CloseJournal();
+                PreviewCapture.Check(journalPage==JournalPage.Closed && dialog==GameDialog.None,"Direct return to "+back);
+            }
+            OpenOptions();
+            OpenRestart();
+            OpenReplayTools();
+            PreviewCapture.Check(!restart && dialog==GameDialog.Replay,"Replay replaces restart");
+            CloseDialog();
+            PreviewCapture.Check(journalPage==JournalPage.Closed && dialog==GameDialog.None &&
+                (campaign?.ReplayCode ?? game.ReplayCode)==before && !Busy,"No previous dialog or gameplay input");
+        }
+
+        internal void CheckHandLabels()
+        {
+            HandLabel Read(Card card) => HandText(card,DisplayedCard(card));
+            string before=game.ReplayCode;
+            int morale=game.Morale,formation=game.FormationBonus;
+            game.ChangeMorale(-morale);
+            game.ChangeFormationBonus(-formation);
+            foreach(Card card in System.Enum.GetValues(typeof(Card))) {
+                var text=Read(card);
+                string label=text.Main+" · "+text.Keyword+" · "+text.LastLine;
+                PreviewCapture.Check(!string.IsNullOrEmpty(text.Main) && !label.Contains("\n") &&
+                    !label.Contains("穿甲 · 穿甲"),"Short hand label "+card);
+            }
+            var comeback=Read(Card.Comeback);
+            PreviewCapture.Check(comeback.Main=="冲锋消耗距离后" && comeback.Keyword=="距离 +2" &&
+                comeback.LastLine=="每回合限 1 次","Charge condition, distance gain and turn limit");
+            PreviewCapture.Check(Read(Card.Strike).Main=="伤害 20" && Read(Card.Guard).Main=="防御 10" &&
+                Read(Card.Stronghold).Keyword=="全敌力竭 1 轮" && Read(Card.Expose).Main=="破绽 2 轮","Plain hand values and keywords");
+            PreviewCapture.Check(HandRules(Card.Strike,DisplayedCard(Card.Strike))=="" &&
+                HandRules(Card.Guard,DisplayedCard(Card.Guard))=="" &&
+                HandRules(Card.InsightStrike,DisplayedCard(Card.InsightStrike)).Contains("破绽") &&
+                HandRules(Card.Swallow,DisplayedCard(Card.Swallow)).Contains(Tactic.ExhaustLabel),
+                "One live heading, retaining secondary rules and traits");
+            CheckAimedHand();
+            game.ChangeMorale(1);
+            game.ChangeFormationBonus(-1);
+            foreach(Card card in new[]{Card.Strike,Card.BowStrike,Card.SwordStrike,Card.ShieldStrike})
+                PreviewCapture.Check(Read(card).Current.Contains("#006440"),"Raised attack "+card);
+            foreach(Card card in new[]{Card.Guard,Card.BowGuard,Card.SwordGuard,Card.ShieldGuard})
+                PreviewCapture.Check(Read(card).Current.Contains("#AF2419"),"Lowered defense "+card);
+            game.ChangeMorale(-2);
+            game.ChangeFormationBonus(2);
+            PreviewCapture.Check(Read(Card.Strike).Current.Contains("#AF2419") && Read(Card.United).Current.Contains("#006440")
+                && Read(Card.United).Keyword=="阵势 +2","Only modified attack and defense numbers change color");
+            game.ChangeMorale(1+morale);
+            game.ChangeFormationBonus(formation-1);
+            PreviewCapture.Check(game.ReplayCode==before && game.Morale==morale && game.FormationBonus==formation,"Hand preview stays read-only");
+            Debug.Log("PASS hand labels, four professions, attack and defense colors");
+        }
+
+        void CheckAimedHand()
+        {
+            // The opening encounter has two scouts. Only one has an exposed status.
+            var targets=new System.Collections.Generic.List<Enemy>(game.Enemies).FindAll(e=>game.CanTarget(Card.Strike,e));
+            PreviewCapture.Check(targets.Count>=2,"Two available targets for the hand test");
+            var first=game.Hand[0];
+            var second=game.Hand[1];
+            int grain=game.Grain;
+            game.Hand[0]=game.Hand[1]=Card.Strike;
+            targets[1].Status.Expose(1);
+            string Value(int index) => HandCardText(Card.Strike,DisplayedCard(Card.Strike),index).Current;
+            var start=HandRect(0,HandTop).center;
+            HandlePointer(EventType.MouseDown,start);
+            HandlePointer(EventType.MouseDrag,TargetRect(targets[1]).center);
+            PreviewCapture.Check(Value(0)==HandLabel.Number(30,20) && Value(1)=="20","Only the aimed copy gains damage");
+            HandlePointer(EventType.MouseDrag,TargetRect(targets[0]).center);
+            PreviewCapture.Check(Value(0)=="20","Recalculate when switching targets");
+            HandlePointer(EventType.MouseDrag,TargetRect(targets[1]).center);
+            HandlePointer(EventType.MouseDrag,start);
+            PreviewCapture.Check(Value(0)=="20","Leaving a target restores the untargeted value");
+            HandlePointer(EventType.MouseUp,start);
+            PreviewCapture.Check(game.Grain==grain && !Targeting,"Cancelling aim costs nothing");
+            targets[1].Status.EndRound();
+            game.Hand[0]=first;
+            game.Hand[1]=second;
+        }
+
+        internal void CheckHandCardReturn()
+        {
+            var point=HandRect(0,HandTop).center;
+            HandlePointer(EventType.MouseDown,point);
+            Advance(.5f);
+            HandlePointer(EventType.MouseUp,point);
+            PreviewCapture.Check(EnlargedCard==game.Hand[0],"Long press opens hand card directly");
+            CloseDialog();
+            PreviewCapture.Check(Active && !EnlargedCard.HasValue,"One close returns to battle");
+        }
+
+        internal int PreviewRetriesUsed => retriesUsed;
+
+        internal void PreviewLiveDefeat()
+        {
+            PreviewCapture.Check(PreviewClock && game.State==Phase.Overrun && !Replaying,"Preview defeat");
+            playbackRun=false;
+        }
+
+        internal void PreviewRetryMoves(string opening,string result,bool archived)
+        {
+            PreviewCapture.Check(PreviewClock && InReview==archived && playbackRun==archived && currentRun==null,"Retry mode");
             RunAction.TryRead(opening,out _,out var before);
-            PreviewCapture.Check(RunAction.TryRead(win,out _,out var actions),"Practice solution");
+            PreviewCapture.Check(RunAction.TryRead(result,out _,out var actions),"Retry solution");
             for(int i=before.Length;i<actions.Length;i++) {
                 var a=actions[i];
                 if(a.Kind=='P') PlayCard(a.Index,a.Pick<0?null:game.Enemies[a.Pick]);
                 else if(a.Kind=='E') EndTurn();
                 for(int t=0;t<500 && (Busy || CardsInFlight);t++) Advance(.25f);
             }
-            PreviewCapture.Check(game.State==Phase.Held && campaign.ReplayCode==win && playbackRun && InReview,"Practice win");
+            PreviewCapture.Check(campaign.ReplayCode==result && playbackRun==archived && InReview==archived,"Retry outcome");
         }
 
         internal void PreviewAllProfessions()
         {
-            if(PreviewClock) journal=new Journal{professionProgress=new[]{UnlockActs,UnlockActs,UnlockActs}};
+            if(PreviewClock) journal=new Journal{sharedProfessionProgress=true,professionActs=ShieldUnlockActs};
+        }
+
+        internal void ShowChapterDraft()
+        {
+            summitDismissed=tumuDismissed=riverDismissed=true;
+        }
+
+        internal void CheckSevenChargesJournal(string oldWin)
+        {
+            var prior=new Journal{checkedNorthernRecords=true,checkedTianRecords=true,tianUnlocks=1};
+            prior.runs.Add(new LocalRun{seed=9,clearedActs=1,replayCode="SC78-9-W64Q1X"});
+            prior.runs.Add(new LocalRun{seed=campaign.Seed,clearedActs=1,replayCode=oldWin});
+            prior.RestoreBossRewards();
+            prior.runs.Clear();
+            var saved=JsonUtility.FromJson<Journal>(JsonUtility.ToJson(prior));
+            saved.RestoreBossRewards();
+            PreviewCapture.Check(saved.checkedSevenCharges && saved.tianUnlocks==(1|Campaign.TianBit(Card.SevenCharges)),
+                "Previously migrated journal retains seven charges after rollover");
+            PreviewCapture.Check(PreviewClock && playbackRun && YilingStory,"Preview leaves live progress alone");
+            yilingDismissed=true;
         }
 
         internal void CheckMemorialJournal(string victory,string recall)
@@ -5468,7 +5863,8 @@ namespace Shachang
             prior.RestoreBossRewards();
             prior.runs.Clear();
             var migrated=JsonUtility.FromJson<Journal>(JsonUtility.ToJson(prior));
-            PreviewCapture.Check(migrated.checkedTianRecords && migrated.tianUnlocks==Campaign.TianBit(Card.MountedArchery),
+            PreviewCapture.Check(migrated.checkedTianRecords && migrated.checkedChapterCards &&
+                migrated.tianUnlocks==(Campaign.TianBit(Card.MountedArchery)|Campaign.TianBit(Card.MasterArcher)),
                 "Only verified boss victories survive migration and rollover");
             Debug.Log("PASS memorial journal, recall, old victory and permanent unlock");
         }
@@ -5486,32 +5882,59 @@ namespace Shachang
             profession=StarterSet.Archer;
             ConfirmProfession();
             PreviewCapture.Check(journalPage==JournalPage.Profession,"Locked confirmation rejected");
-            for(int i=0;i<4;i++) journal.Credit(new LocalRun(),2);
-            var last=new LocalRun();
+            var last=new LocalRun{act=1,chapter="长平之战"};
+            journal.runs.Add(last);
             journal.Credit(last,1);
             journal.Credit(last,1);
-            PreviewCapture.Check(journal.professionProgress[0]==9 && !journal.Unlocked(profession),"Nine acts, no duplicate");
-            yield return new WaitForEndOfFrame();
-            PreviewCapture.Save("ProfessionNine");
-            journal.Credit(last,2);
             journal=JsonUtility.FromJson<Journal>(JsonUtility.ToJson(journal));
             journal.RestoreProfessionProgress();
-            PreviewCapture.Check(journal.Unlocked(profession) && !journal.Unlocked(StarterSet.Infantry),"Ten acts persist");
+            journal.Credit(journal.runs[0],1);
+            PreviewCapture.Check(journal.professionActs==1 && journal.Unlocked(profession) &&
+                !journal.Unlocked(StarterSet.Infantry),"First act persists, resume cannot double-credit");
             yield return new WaitForEndOfFrame();
             PreviewCapture.Save("ProfessionArcher");
             ConfirmProfession();
             PreviewCapture.Check(campaign.Archer && campaign.Seed==123,"Unlocked archer can deploy");
-            journal.Credit(new LocalRun{archer=true,won=true},3);
-            PreviewCapture.Check(journal.Unlocked(StarterSet.Infantry) && !journal.Unlocked(StarterSet.Shield),"Archer clear");
-            journal.Credit(new LocalRun{infantry=true,won=true},3);
-            PreviewCapture.Check(journal.Unlocked(StarterSet.Shield),"Infantry clear");
+            for(int i=2;i<=8;i++) {
+                journal.Credit(new LocalRun{act=2,archer=i%2==0},1);
+                PreviewCapture.Check(journal.Unlocked(StarterSet.Infantry)==(i>=4) &&
+                    journal.Unlocked(StarterSet.Shield)==(i>=8),"Shared unlock boundary "+i);
+                if(i==4 || i==8) {
+                    ChooseProfession(123);
+                    profession=i==4 ? StarterSet.Infantry : StarterSet.Shield;
+                    yield return new WaitForEndOfFrame();
+                    PreviewCapture.Save(i==4?"ProfessionSword":"ProfessionShield");
+                    ConfirmProfession();
+                    PreviewCapture.Check(campaign.Profession==profession,"New class can deploy");
+                }
+            }
+            var fast=new Journal{sharedProfessionProgress=true};
+            var first=new LocalRun{act=2};
+            fast.Credit(first,2);
+            PreviewCapture.Check(!fast.Unlocked(StarterSet.Infantry),"Second reward is not yet act three");
+            first.act=3;
+            fast.Credit(first,2);
+            PreviewCapture.Check(fast.Unlocked(StarterSet.Infantry) && !fast.Unlocked(StarterSet.Shield),"Enter act three");
+            first.won=true;
+            fast.Credit(first,3);
+            PreviewCapture.Check(fast.professionActs==3 && fast.Unlocked(StarterSet.Shield),"One cavalry victory unlocks all");
+            var prior=new Journal{professionProgress=new[]{3,0,0}};
+            prior.runs.Add(new LocalRun{act=2,clearedActs=1});
+            prior.RestoreProfessionProgress();
+            prior.RestoreProfessionProgress();
+            PreviewCapture.Check(prior.professionActs==3 && !prior.Unlocked(StarterSet.Infantry),"Old rows overlap permanent progress");
+            prior.Credit(new LocalRun{archer=true,act=2},1);
+            PreviewCapture.Check(prior.Unlocked(StarterSet.Infantry),"Continue migrated progress");
+            var retired=new Journal{professionProgress=new[]{10,0,0}};
+            retired.RestoreProfessionProgress();
+            PreviewCapture.Check(retired.Unlocked(StarterSet.Shield),"Old progress retained without recent rows");
             var legacy=new Journal();
-            legacy.runs.Add(new LocalRun{won=true});
             legacy.runs.Add(new LocalRun{archer=true,act=3,step=15});
             legacy.RestoreProfessionProgress();
             legacy.RestoreProfessionProgress();
-            PreviewCapture.Check(legacy.Unlocked(StarterSet.Archer) && legacy.professionProgress[1]==2,"Legacy clear and incomplete third act");
-            Debug.Log("PASS profession locks, nine and ten acts, persistence, full clears and migration");
+            PreviewCapture.Check(legacy.Unlocked(StarterSet.Infantry) && !legacy.Unlocked(StarterSet.Shield) &&
+                legacy.professionActs==2,"Legacy incomplete third act");
+            Debug.Log("PASS profession locks, 1/4/8 acts, third act, victory, resume and old saves");
         }
     }
 }

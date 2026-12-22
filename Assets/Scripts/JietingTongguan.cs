@@ -21,7 +21,7 @@ namespace Shachang
         {
             string copy=passHistory ? "唐军在灵宝遇伏，败退时受阻于三堑。\n据《资治通鉴》，入关者仅八千余人。" : line;
             if(!passHistory && campaign.CardRewards.Count>0)
-                copy+=game.Sortie ? "\n获得哥舒军刀，首次破敌前排得粮草和防御。" : campaign.Reward>0?"\n斩将 · 军功 +50":"";
+                copy+=game.Sortie && !campaign.Complete ? "\n获得哥舒军刀，首次破敌前排得粮草和防御。" : campaign.Reward>0?"\n斩将 · 军功 +50":"";
             Text(Left,y,Span-84,h,copy,22,Paper,true);
             if(Button(Left+Span-80,y+(h-56)/2,80,56,passHistory?"战报":"史实",false,!Replaying))
                 passHistory=!passHistory;
@@ -86,7 +86,8 @@ namespace Shachang
                     return game.GuardLocked ? 0 : game.GuardPerLife*Mathf.Min(game.Health,game.LifeCost(game.Hand[sourceIndex]));
                 case Card.BackToWater: return game.BackToWaterGuard;
                 case Card.ReadMoves: case Card.Parry: case Card.ShieldGuard: return game.ShieldGuardValue;
-                case Card.BowGuard: case Card.SwordGuard: case Card.Guard: return game.GuardValue;
+                case Card.BowGuard: return game.BowGuardValue;
+                case Card.SwordGuard: case Card.Guard: return game.GuardValue;
                 case Card.MountedGuard: return game.MountedGuardValue;
                 case Card.RestHorse: return game.CavalryDefense(3);
                 case Card.RegimentalRest: return game.CavalryDefense(game.CavalryCount);
@@ -98,18 +99,6 @@ namespace Shachang
                 case Card.Stronghold: return game.StrongholdGuard;
                 default: return 0;
             }
-        }
-
-        string PursuitWarning()
-        {
-            string label="追入隘道";
-            foreach(var unit in game.Enemies) {
-                if(!unit.Alive || unit.Doubt || unit.Slot==Slot.Boss || unit.Slot==Slot.Center) continue;
-                int n=unit.Slot==Slot.Left ? 4 : 5;
-                int damage=unit.Status.Modify(game.AttackAtMorale(game.Points(n),unit.Morale),game.Status);
-                label+=(unit.Slot==Slot.Left?" · 落石 ":" · 绕后 ")+damage;
-            }
-            return label=="追入隘道" ? "两翼已无伏兵" : label;
         }
     }
 }

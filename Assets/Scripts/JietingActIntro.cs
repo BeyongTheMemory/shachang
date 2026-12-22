@@ -41,6 +41,7 @@ namespace Shachang
         {
             var e=Event.current;
             if(e.type!=EventType.Repaint) {
+                if(OpenMemory((height-titleHeight)*.5f+183)) return;
                 // Consume the full click so skipping over a room cannot enter it.
                 if(Click(new Rect(-Width,-height,3*Width,3*height))) EndActIntro();
                 return;
@@ -87,7 +88,11 @@ namespace Shachang
 
         // Hand-lettered rows are packed with uneven transparent gutters.
         static readonly float[] TitleCuts={14,343,644,951,1248};
-        static readonly string[] ActDates={"公元前 260 年","公元 219 年","公元 228 年","公元 1140 年"};
+        // Negative years are BCE. Old campaigns without a historical chapter have no date.
+        int ActYear => campaign.Yiling ? 222 : campaign.Yongwang ? 757 : campaign.Wujiang ? -202 :
+            campaign.Bitiguan ? 1593 : campaign.Tongguan ? 756 : campaign.Tumu ? 1449 :
+            campaign.Mobei ? -119 : campaign.Yian ? -233 : campaign.Changping ? -260 :
+            campaign.Xiangfan ? 219 : campaign.Jieting ? 228 : campaign.NorthernExpedition ? 1140 : 0;
 
         void DrawActTitle(float y,float fade)
         {
@@ -110,7 +115,9 @@ namespace Shachang
                 Diamond(360+gap*side,y+78,11,gold);
                 Box(side<0?130:372+gap,y+77,218-gap,2,gold);
             }
-            Text(0,y+43,Width,70,campaign.Yiling?"公元 222 年":campaign.Yongwang?"公元 757 年":campaign.Wujiang?"公元前 202 年":campaign.Bitiguan?"公元 1593 年":campaign.Tongguan?"公元 756 年":campaign.Tumu?"公元 1449 年":campaign.Mobei?"公元前 119 年":campaign.Yian?"公元前 233 年":ActDates[index],34,paper,true,true);
+            int year=ActYear;
+            Text(0,y+43,Width,70,year<0?$"公元前 {-year} 年":$"公元 {year} 年",34,paper,true,true);
+            BookMemory(y+183,paper.a);
         }
     }
 }

@@ -71,7 +71,7 @@ namespace Shachang
         readonly float[] entry=new float[Battle.FormationSize];
         internal float EntryRemaining(int file) => entry[file];
         internal bool Forest => battle!=null && (battle.WolfPack || battle.Boss.IsBeast);
-        internal bool SingleUnits => battle!=null && (Forest || battle.Bandits || battle.Routed || battle.Marauders || battle.ThiefEncounter);
+        internal bool SingleUnits => battle!=null && (Forest || battle.Bandits || battle.Routed || battle.Marauders || battle.Rebels || battle.ThiefEncounter);
         internal bool Buffing { get; private set; }
         internal bool Preparing { get; private set; }
         internal bool Rumor { get; private set; }
@@ -114,6 +114,7 @@ namespace Shachang
                 case Slot.Right: return new Vector2(579,(SingleUnits?253:252)+.24f*Extra);
                 case Slot.Boss:
                     if(battle?.FinalBoss==true) return new Vector2(360,FinalFeet);
+                    if(battle?.Rebels==true) return new Vector2(360,EnemyLine*fieldHeight);
                     if(battle?.Boss.IsBeast==true) return new Vector2(360,278+.27f*Extra);
                     return new Vector2(360,BossLine-(SingleUnits?10:0));
                 default: return new Vector2(360,EnemyLine*fieldHeight);
@@ -455,8 +456,8 @@ namespace Shachang
             Attacker=attacker;
             Enemy actor=attacker.HasValue ? battle.Enemies[(int)attacker.Value] : null;
             Summoning=actor?.Summoning==true;
-            Buffing=actor?.Buffing==true;
-            Preparing=actor?.Preparing==true || actor?.Supporting==true;
+            Buffing=actor?.Buffing==true || actor?.DrumReady==true;
+            Preparing=actor?.Preparing==true || actor?.Supporting==true && !Buffing;
             Rumor=actor?.SpreadingRumor==true;
             initialDistance=actor?.ChargeDistance ?? 0;
             blades=card==Card.Barrage ? battle.ArrowsLeft : card==Card.DoubleShot ? 2 : (Battle.IsSwordAttack(card) || card==Card.SwordStorm) ? battle.PendingSwordHits :
@@ -498,11 +499,11 @@ namespace Shachang
 
         public void Signal(Card card)
         {
-            if(card==Card.Retreat || card==Card.Conceal || card==Card.QuickRetreat || card==Card.FallBackDraw) retreatTime=.78f;
-            else if(card==Card.Enlist || card==Card.Cavalry || card==Card.ShieldSummon || card==Card.ShieldReinforcements) {
+            if(card==Card.FlankingRide || card==Card.Retreat || card==Card.Conceal || card==Card.QuickRetreat || card==Card.FallBackDraw) retreatTime=.78f;
+            else if(card==Card.ChargeRecruit || card==Card.Enlist || card==Card.Cavalry || card==Card.ShieldSummon || card==Card.BloodRecruit || card==Card.ShieldReinforcements) {
                 // Identity survives a full formation replacing the oldest squad.
                 rallyTime=EntryDuration;
-                int count=card==Card.ShieldReinforcements ? Mathf.Min(2,battle.Riders.Count) : 1;
+                int count=Mathf.Min(card==Card.ShieldReinforcements ? 2 : 1,battle.Riders.Count);
                 for(int i=1;i<=count;i++) arrivals[battle.Riders[battle.Riders.Count-i]]=clock+EntryDuration;
                 Pose();
             }
@@ -1171,6 +1172,41 @@ namespace Shachang
             f.Frame=TroopMesh.Bear(pose);
         }
 
+        void RebelPose(Fighter f,float age)
+        {
+            if(age>=FallDuration) { f.Scale=0; return; }
+            var unit=battle.Enemies[(int)f.Unit];
+            bool heavy=unit.RebelRole==Rebel.Brute;
+            bool guard=unit.RebelRole==Rebel.Shield;
+            int pose=unit.HeavySwing || (guard && unit.Guard>0) ? 1 : 0;
+            if(age>=0) {
+                f.Flash=Mathf.Clamp01(1-age/.16f);
+                if(age>.15f) pose=3;
+            } else if(Moving && Attacker==f.Unit) {
+                float contact=ImpactAge;
+                if(Stationary) {
+                    if(Buffing) pose=contact>-.46f && contact<.22f ? 2 : 0;
+                    else if((heavy && unit.WindingUp || guard) && contact>-.32f) pose=1;
+                    if(Buffing || guard) f.Feet.y+=4*Mathf.Clamp01(1-Mathf.Abs(contact)/.14f);
+                } else {
+                    AdvanceEnemy(f);
+                    // Keep the striking arm on the shield side, clear of the hero.
+                    if(f.Unit!=Slot.Left) f.Feet.x-=(heavy || guard ? 90 : 78)*UnitScale*AdvanceFraction;
+                    f.Feet.y-=24*UnitScale*AdvanceFraction;
+                    float t=TimeInAction;
+                    if(contact>-.10f && contact<.28f) pose=2;
+                    else if(heavy || guard) pose=heavy && unit.HeavySwing && contact<0 ? 1 : 0;
+                    else pose=AdvanceFraction>.01f ? 1 : 0;
+                    if(AdvanceFraction>.01f && AdvanceFraction<.97f)
+                        f.Feet.y-=Mathf.Abs(Mathf.Sin(t*7*Mathf.PI))*5*UnitScale;
+                }
+            } else if(Moving && !EnemyTurn && AimedAt(f.Unit) && ImpactAge>=0) {
+                f.Flash=Mathf.Clamp01(1-ImpactAge/.18f);
+                f.Feet.x+=5*UnitScale*Mathf.Sin(ImpactAge*48)*f.Flash;
+            }
+            f.Frame=sprites.ChapterFrame(f.Unit,pose);
+        }
+
         void SinglePose(Fighter f)
         {
             // The army formation reuses its leading file as a single animal.
@@ -1178,6 +1214,11 @@ namespace Shachang
             if(!king && (f.File!=1 || f.Y!=0)) { f.Scale=0; return; }
             f.Feet=EnemyFeet(f.Unit);
             float age=clock-fallStart[(int)f.Unit];
+            if(battle.Rebels) {
+                RebelPose(f,age);
+                enemyPositions[(int)f.Unit]=f.Feet;
+                return;
+            }
             if(battle.Boss.IsBeast || battle.Routed || battle.Marauders || battle.Bandits || battle.ThiefEncounter) {
                 if(battle.Boss.IsTiger) TigerPose(f,age);
                 else if(battle.Boss.IsBear) BearPose(f,age);

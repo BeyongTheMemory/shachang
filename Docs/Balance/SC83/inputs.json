@@ -1,0 +1,66 @@
+[
+  {
+    "version": "SC82",
+    "sources": {
+      "Assets/Scripts/Battle.cs": "28e0e658061b171bd38f842c7d4050ab0f853b288b4b197d0956d9a85afd490a",
+      "Assets/Scripts/Campaign.cs": "48f942649b5605216ad8236f721a426c3f00667346df74344623412625418726",
+      "Tests/Balance.cs": "699edc88838f468bb86d5a519fc6cd3818e37b2c46151e9495c4890b459538e5",
+      "Tests/BalanceOpening.cs": "7d01e9bd3b92cc42b007e2d430c6552f4d742f055c5088f33a532951b57634a7"
+    },
+    "seeds": 2000,
+    "quota": 1,
+    "checks": [
+      "--rebels",
+      "--skirmish-balance",
+      "--skirmish-pools",
+      "--aftermath",
+      "--yiling",
+      "--tian",
+      "--openings",
+      "--orders",
+      "--card-labels",
+      "--shield",
+      "--infantry",
+      "--archer",
+      "--cavalry"
+    ],
+    "roles": [
+      "Cavalry",
+      "Archer",
+      "Infantry",
+      "Shield"
+    ]
+  },
+  {
+    "version": "SC83",
+    "sources": {
+      "Assets/Scripts/Battle.cs": "53f78e46f080083ccc8f65a8ee7bc5ca56792142b064526a8374fc54cfc2c365",
+      "Assets/Scripts/Campaign.cs": "f9e34f16c04c018d9b987c3220540ae854f68a9ec6f2f434d6a4d9dcd9e3ce0a",
+      "Tests/Balance.cs": "699edc88838f468bb86d5a519fc6cd3818e37b2c46151e9495c4890b459538e5",
+      "Tests/BalanceOpening.cs": "7d01e9bd3b92cc42b007e2d430c6552f4d742f055c5088f33a532951b57634a7"
+    },
+    "seeds": 2000,
+    "quota": 1,
+    "checks": [
+      "--rebels",
+      "--skirmish-balance",
+      "--skirmish-pools",
+      "--aftermath",
+      "--yiling",
+      "--tian",
+      "--openings",
+      "--orders",
+      "--card-labels",
+      "--shield",
+      "--infantry",
+      "--archer",
+      "--cavalry"
+    ],
+    "roles": [
+      "Cavalry",
+      "Archer",
+      "Infantry",
+      "Shield"
+    ]
+  }
+]

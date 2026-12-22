@@ -39,6 +39,11 @@ for (const review of [first+'&other=1','BR1_'+'A'.repeat(950),'SC69-399-Q1X']) {
     show({query:{review}});
     assert.equal(library.ShachangReadReview(buf,951,1),0);
 }
+assert.equal(library.ShachangShareReview('平行世界 399',''),1);
+assert.equal(sent.title,'平行世界 399');
+assert.equal(sent.query,undefined);
+assert.equal(library.ShachangCopyReview('2147483647'),1);
+assert.equal(clipboard,'2147483647');
 assert.equal(library.ShachangCopyReview(first),1);
 assert.equal(clipboard,first);
 library.ShachangPasteReview();

@@ -47,18 +47,17 @@ namespace Shachang
         void DrawBitiStatus(float y)
         {
             string rescue=game.LiSaved?"李有声归队":game.LiFallen?"李有声战死":game.Round==3?"救人 · 最后一轮":"救人 · 余 "+(4-game.Round)+" 轮";
-            var next=game.Enemies[game.Enemies[(int)Slot.Left].Forecast>0?(int)Slot.Left:(int)Slot.Right];
+            var panel=new Rect(10,y+8,200,46);
+            PixelPanel(panel,Rule,Ink,2);
+            Text(panel.x,panel.y,200,46,rescue,22,game.LiFallen?Coral:Gold,true,true);
+            if(Active && Click(panel)) Notify("第三轮结束前击破金甲可救李有声");
             string right=game.RidgePending?(game.LegacyBiti?"下轮距离 +2":"下轮粮草 +2"):
                 game.CannonOrder && game.Round<3?"第三轮炮击":game.CannonOrder && game.Round==3?"炮击已至":
-                game.LegacyBiti?(game.Distance<2?"近田 · 右翼":"远坡 · 左翼"):
-                next.Alive?"下轮 · "+next.Name:"下轮铁炮停火";
-            for(int i=0;i<2;i++) {
-                var panel=new Rect(10+500*i,y+8,200,46);
-                PixelPanel(panel,Rule,Ink,2);
-                Text(panel.x,panel.y,200,46,i==0?rescue:right,22,i==0?(game.LiFallen?Coral:Gold):Jade,true,true);
-                if(Active && Click(panel)) Notify(i==0?"第三轮结束前击破金甲可救李有声":game.LegacyBiti?"距离 0～1 右翼开火，2 以上左翼开火":
-                    game.RidgePending?"破阵后，下个普通轮粮草 +2":"奇数轮左翼开火，偶数轮右翼开火，缺阵不补射");
-            }
+                game.LegacyBiti?(game.Distance<2?"近田 · 右翼":"远坡 · 左翼"):null;
+            if(right==null) return;
+            panel=new Rect(510,y+8,200,46);
+            PixelPanel(panel,Rule,Ink,2);
+            Text(panel.x,panel.y,200,46,right,22,Jade,true,true);
         }
 
         void BitiReport(float y,string line)

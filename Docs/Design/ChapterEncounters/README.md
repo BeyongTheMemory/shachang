@@ -4,6 +4,14 @@
 
 每关先列小型遭遇，再列大型遭遇。襄樊的曹军援军与白衣渡江分别出现在前七步与第八步以后。截图来自 Mac 试玩版，点开可查看完整战场。
 
+## 夷陵
+
+| 东吴追兵 | 负茅火卒 | 江岸督军 | 截江伏兵 |
+| --- | --- | --- | --- |
+| [![东吴追兵](WuChase.png)](WuChase.png) | [![负茅火卒](Torch.png)](Torch.png) | [![江岸督军](Overseer.png)](Overseer.png) | [![截江伏兵](FordAmbush.png)](FordAmbush.png) |
+
+[守关与护驾实机截图](../Yiling/Playtest.md)
+
 ## 长平
 
 | 赵军斥候 | 赵军先锋 | 赵军壁垒 |

@@ -1,0 +1,256 @@
+id	card	name	rank	cost	roles	state	detail
+0	Strike	出击	Huang	1	Cavalry	pool	造成 20 点伤害。
+1	Guard	防御	Huang	1	Cavalry	pool	本回合获得 10 点防御。
+2	Cavalry	骑兵队	Huang	1	Cavalry	pool	召唤一队骑兵，共享 10 血。回合初造成距离 ×10 的伤害。
+3	Retreat	后撤	Huang	1	Cavalry	pool	与敌人距离增加 1。
+4	Charge	冲锋	Huang	2	Cavalry	pool	造成距离 × 30 伤害，随后失去所有距离。
+5	Wind	其疾如风	Di	1	Cavalry	pool	本战每次增加距离时额外加 1，可叠加。
+6	Dust	一骑绝尘	Xuan	1	Cavalry	pool	距离增加 3。 【消失】打出后移除，本场战斗不再抽到。
+7	Counter	回马枪	Xuan	1	Cavalry	pool	造成 10 点伤害，若本回合增加过距离则改为 30 点。
+8	Tiger	虎豹骑	Di	2	Cavalry	pool	普通骑兵每队升至 30 血，回合初攻击为距离 ×20。
+9	Elite	天下骁锐	Di	1	Cavalry	pool	所有可出击的骑兵队立即对目标各攻击两次。
+10	MassCharge	骑兵队，冲锋！	Di	2	Cavalry	pool	造成距离 × 30 伤害，骑兵齐攻后清空距离。 【消失】打出后移除，本场战斗不再抽到。
+11	Scout	斥候	Xuan	1		outside	持续 3 轮，额外预告各敌人下轮的基础攻击。
+12	Drum	擂鼓	Xuan	1	Cavalry,Archer,Infantry,Shield	pool	己方士气增加 1，持续 2 回合。
+13	FirstDrum	一鼓作气	Di	1	Cavalry,Archer,Infantry,Shield	pool	本回合我方全军士气 +1，随机将再而衰插入抽牌堆。 【消失】打出后移除，本场战斗不再抽到。
+14	SecondDrum	再而衰	Di	1		outside	本回合我方全军士气 +1，全体敌军士气 −2。随机将三而竭插入抽牌堆。 【消失】打出后移除，本场战斗不再抽到。
+15	ThirdDrum	三而竭	Di	1		outside	我方全军士气 +5，全体敌军士气 −5，持续 2 回合。 【消失】打出后移除，本场战斗不再抽到。
+16	Doubt	难知如阴	Di	2	Cavalry,Archer,Infantry,Shield	pool	使目标狐疑，跳过一次行动，下一轮继续原行动。
+17	Thunder	动如雷霆	Di	3	Cavalry	pool	结束回合后再行动一回合，期间敌人不会行动。
+18	Supply	粮草先行	Xuan	1	Cavalry,Archer,Infantry,Shield	pool	支付 1 粮草后获得 2 粮草，可超过 3。
+19	Draw	无中生有	Xuan	1	Cavalry,Archer,Infantry,Shield	pool	立即抽 2 张牌。
+20	Qingye	清野	Huang	2		temporary	在手占 1 粮草，离手释放。打出消耗 2 粮草。 【临时】本场战斗结束后移除。
+21	Wound	受伤	Huang	0		temporary	无法打出。每张在手时士气 −1，离手即恢复。 【临时】本场战斗结束后移除。
+22	Fury	怒发冲冠	Tian	1	Cavalry,Archer,Infantry,Shield	pool	下次造成伤害翻倍。可跨回合叠加，两层为四倍。多段攻击仅首个有效命中生效。
+23	Weaken	力竭	Xuan	1	Cavalry,Archer,Infantry,Shield	pool	使一个敌人力竭 2 轮，造成的伤害减少 50%。再次施加延长轮数。
+24	Expose	破绽	Xuan	1	Cavalry,Archer,Infantry,Shield	pool	使一个敌人露出破绽 2 轮，受到的伤害增加 50%。再次施加延长轮数。
+25	Stronghold	坚壁清野	Tian	2	Cavalry,Archer,Infantry,Shield	pool	本回合防御 +50，受阵势加成。 全体敌军力竭 1 轮，伤害减半。 【消失】打出后移除，本场战斗不再抽到。
+26	PaperStrategy	纸上谈兵	Tian	1	Cavalry,Archer,Infantry,Shield	pool	抽 2 张牌，本回合士气 +3。 己方破绽 1 轮，受到的伤害增加 50%。 【消失】打出后移除，本场战斗不再抽到。
+27	Flood	水淹七军	Tian	2	Cavalry,Archer,Infantry,Shield	pool	对所有敌人造成 70 点固定伤害，含受保护的主将。防御可抵扣。 【消失】打出后移除，本场战斗不再抽到。
+28	LeadCharge	一骑当先	Di	2	Cavalry	pool	本回合我方全军士气 +2。
+29	LongRaid	长途奔袭	Di	1	Cavalry	pool	当前距离翻倍。距离大于 0 时，额外获得「其疾如风」的增距加成。
+30	CavalryCover	游骑掩护	Xuan	1	Cavalry	pool	本回合获得当前距离 ×10 的防御，受阵势加成。距离不变。
+31	GrainRaid	轻骑劫粮	Xuan	0	Cavalry	pool	获得 1 粮草。本回合增加过距离，改为获得 2 粮草。 【消失】打出后移除，本场战斗不再抽到。
+32	Courier	飞骑传书	Xuan	1	Cavalry	pool	抽 1 张牌。场上有我方骑兵队时改为抽 3 张，包括刚召唤的骑兵队。
+33	ReformRanks	回马列阵	Xuan	1	Cavalry	pool	本回合获得 20 点防御，受阵势加成。本回合冲锋过则额外增加 1 点距离，受「其疾如风」加成。
+34	Plunder	趁势夺粮	Di	0	Cavalry	pool	本回合冲锋消耗过距离才能打出。获得 2 粮草。所有同名牌每回合合计限用一次。
+35	Regroup	重整旗鼓	Xuan	1	Cavalry	pool	从弃牌堆取回一张「后撤」，然后抽 2 张牌。没有「后撤」也可抽牌。
+36	ReinIn	勒马拒敌	Xuan	1	Cavalry	pool	消耗 1 至 2 点距离，优先消耗 2 点。每点换取 30 防御，合计后受一次阵势加成。
+37	TravelLight	轻装疾行	Xuan	0	Cavalry	pool	消耗 2 点距离，获得 2 粮草。粮草可以超过上限。
+38	SpurOn	快马加鞭	Xuan	0	Cavalry	pool	消耗 1 点距离，抽 2 张牌。
+39	MountedGuard	铁骑护主	Xuan	1	Cavalry	pool	本回合获得 20 防御。每有一队我方骑兵，额外获得 10 防御。阵势加成计算一次。
+40	Forage	以战养战	Di	0	Cavalry	pool	场上每有一队我方骑兵，获得 1 粮草。至少需要一队骑兵。所有同名牌每回合合计限用一次。
+41	Recruit	招兵买马	Xuan	1	Cavalry	pool	抽 2 张牌。若场上没有我方骑兵，额外召唤一队普通骑兵。
+42	Rescue	舍身相护	Xuan	1		temporary	仅在围杀桓齮时可用。伤害先由我方防御抵消，再由骑兵和自身依次承受。 【消失】打出后移除，本场战斗不再抽到。 【临时】本场战斗结束后移除。
+43	BridgeThree	架桥	Tian	3		temporary	将一张消耗 2 粮草的「架桥」加入抽牌堆。 【消失】打出后移除，本场战斗不再抽到。 【临时】本场战斗结束后移除。
+44	BridgeTwo	架桥	Tian	2		temporary	将一张消耗 1 粮草的「架桥」加入抽牌堆。 【消失】打出后移除，本场战斗不再抽到。 【临时】本场战斗结束后移除。
+45	BridgeOne	架桥	Tian	1		temporary	将一张 0 粮草的「鸣金归关」加入抽牌堆。 【消失】打出后移除，本场战斗不再抽到。 【临时】本场战斗结束后移除。
+46	Recall	鸣金归关	Tian	0		temporary	立即撤退，保留军功、牌库和物品。本战无选牌奖励。 【消失】打出后移除，本场战斗不再抽到。 【临时】本场战斗结束后移除。
+47	SwordStrike	攻击	Huang	1	Infantry	pool	对同一目标连续攻击两次。士气只计算一次，奇数伤害第一剑多 1 点。
+48	SwordGuard	防御	Huang	1	Infantry	pool	本回合获得 10 点防御。
+49	InsightStrike	看破一击	Huang	2	Infantry	pool	先按「攻击」连击两次，再施加 2 轮破绽。目标承伤 +50%，重复施加延长轮数。
+50	Fervor	激昂	Huang	1	Infantry	pool	下回合开始时士气 +2，仅持续该回合。 【消失】打出后移除，本场战斗不再抽到。
+51	ForestStrike	其徐如林	Di	3	Infantry	pool	对同一目标连击两剑，每剑造成 30 点伤害。将一张 0 费「其徐如林」加入弃牌堆。副本仅本场有效，也能生成新副本。
+52	FreeForestStrike	其徐如林	Di	0		temporary	对同一目标连击两剑，每剑造成 30 点伤害。将一张 0 费「其徐如林」加入弃牌堆。副本仅本场有效，也能生成新副本。 【临时】本场战斗结束后移除。
+53	Lamplight	挑灯看剑	Di	1	Infantry	pool	从弃牌堆选择 1 张牌加入手牌。保留该牌的费用和临时效果。
+54	Relentless	连绵不绝	Xuan	1	Infantry	pool	本场战斗每回合打出的第一张连击牌多攻击 1 次，伤害与第二剑相同。可叠加。 【消失】打出后移除，本场战斗不再抽到。
+55	Dismantle	过河拆桥	Xuan	1	Cavalry,Archer,Infantry,Shield	pool	随机消耗弃牌堆中的至多 3 张牌。被消耗的牌本场战斗不再抽到。
+56	ShieldStrike	攻击	Huang	1	Shield	pool	对目标造成 10 点伤害。
+57	ShieldGuard	防御	Huang	1	Shield	pool	本回合获得 30 点防御，受阵势加成。
+58	ShieldWall	盾阵	Huang	1	Shield	pool	本回合阵势 +3。此后每张防御牌额外获得 30 点防御。
+59	ShieldSummon	盾兵召唤	Huang	1	Shield	pool	召唤一队 30 血盾兵，替我方主将承伤。下回合起每回合初提供 10 点防御，不受阵势影响，不自动攻击。满员替换最早一队。
+60	BowStrike	攻击	Huang	1	Archer	pool	造成 20 点伤害，距离大于 2 时改为 30 点。攻击后距离 −1，最低为 0。
+61	BowGuard	防御	Huang	1	Archer	pool	本回合获得 20 点防御，受阵势加成。
+62	Conceal	隐蔽	Huang	1	Archer	pool	与敌人距离增加 1。
+63	Precision	精准	Huang	2	Archer	pool	本回合下一张攻击牌造成 1.5 倍伤害，向下取整。
+64	SwordWave	剑气纵横	Xuan	1	Infantry	pool	对同一目标连击两次，每次造成 20 点伤害。若本回合已打出过任意连击牌，此牌消耗 0 粮草。
+65	ArrowRain	箭雨	Di	2	Archer	pool	对所有敌人造成 20 点伤害，距离为 3 至 5 时改为 50 点。可命中受保护的主将，不消耗距离。
+66	MountedArchery	骑射	Tian	2	Archer	pool	本场战斗从下回合起，每个回合开始时将距离重置为 3，包括额外回合。 【消失】打出后移除，本场战斗不再抽到。
+67	ShieldBash	盾击	Xuan	1	Shield	pool	消耗全部防御，对目标造成等量固定伤害。仍抵扣敌方防御。
+68	ShieldSpikes	盾刺	Xuan	1	Shield	pool	获得 20 点防御，受阵势加成。本回合我方每受一击，对攻击者造成 10 点固定伤害。完全格挡也触发，可叠加。
+69	SideBySide	并肩作战	Xuan	1	Shield	pool	每有一队我方盾兵，获得 20 点防御。合计后计算一次阵势。
+70	Replenish	补充兵员	Xuan	1	Shield	pool	每队盾兵恢复 20 点生命，不超过上限。没有盾兵时，改为召唤一队满血盾兵。
+71	IronWall	铜墙铁壁	Di	2	Shield	pool	本场战斗阵势 +1，立即生效，可叠加。 【消失】打出后移除，本场战斗不再抽到。
+72	ShieldAdvance	盾墙推进	Di	1	Shield	pool	所有盾兵立即对指定目标各攻击一次，包括刚召唤的盾兵。每队基础伤害 20，受士气影响。
+73	Snipe	狙杀	Di	3	Archer	pool	可越过中军和路障，选择任意一名敌人。造成 30 点伤害，距离为 3 至 5 时改为 60 点。攻击后距离 +1。
+74	Immovable	不动如山	Di	2	Shield	pool	本场战斗每回合结束时，保留至多 100 点剩余防御到下回合。额外回合也生效，上限不叠加。 【消失】打出后移除，本场战斗不再抽到。
+75	PartingShot	边退边射	Xuan	1	Archer	pool	对一名敌人造成 20 点伤害，攻击后距离 +1。
+76	QuickRetreat	急退	Xuan	1	Archer	pool	距离 +2。若出牌前距离小于 3，额外抽 1 张牌。
+77	CloseShot	贴身短射	Xuan	1	Archer	pool	对一名敌人造成 20 点伤害，距离小于 3 时改为 50 点。
+78	LongShot	百步穿杨	Di	2	Archer	pool	至少需要 3 点距离。对一名敌人造成当前距离 20 倍的伤害，攻击后距离 −3。
+79	ChaseWind	追风	Di	1	Archer	pool	本回合每次增加距离时抽 1 张牌，最多抽 3 张。重复打出不叠加。
+80	HiddenBlade	藏锋	Xuan	0	Shield	pool	消耗 20 点防御，抽 2 张牌。防御不足时无法打出。
+81	CoveredStrike	掩护突击	Xuan	1	Shield	pool	对目标造成 20 点伤害。若我方场上有盾兵，改为 40 点。刚召唤的盾兵也生效。
+82	ReformShields	重整盾阵	Xuan	1	Shield	pool	从弃牌堆取回一张「防御」，再抽 1 张牌。没有「防御」也可抽牌。
+83	GuardAssault	以守为攻	Di	2	Shield	pool	对目标造成等同当前防御的固定伤害，不消耗防御。敌方防御可抵扣。
+84	Brotherhood	同袍之义	Di	1	Shield	pool	本场战斗每阵亡一队我方盾兵，士气 +2。替换队伍不触发。可叠加。 【消失】打出后移除，本场战斗不再抽到。
+85	Bulwark	万夫莫开	Tian	2	Shield	pool	本场战斗从下回合起，每回合开始时每队我方盾兵额外提供 20 点防御，合计每队 30 点。含额外回合，不受阵势影响。 【消失】打出后移除，本场战斗不再抽到。
+86	Lure	诱敌	Xuan	0	Archer	pool	消耗 2 点距离，获得 1 粮草。本场战斗消失。 【消失】打出后移除，本场战斗不再抽到。
+87	Skirmish	游击	Xuan	1	Archer	pool	获得 20 点防御，受阵势影响。距离 +1。
+88	DoubleShot	连珠箭	Xuan	1	Archer	pool	向同一名敌人连续射两箭，每箭造成 20 点伤害，命中后距离 −1，最低为 0。目标阵亡后停射。
+89	TurningShot	回身箭	Xuan	1	Archer	pool	对一名敌人造成 20 点伤害。若本回合已减少过距离，改为 50 点。
+90	Sidestep	侧移	Xuan	0	Archer	pool	距离为奇数时 +1，偶数时 −1，最低为 0。随后抽 1 张牌。
+91	LayAmbush	埋伏	Xuan	1	Archer	pool	下个玩家回合开始时距离 +3，包含额外回合。可叠加。
+92	RetreatGuard	以退为进	Di	1	Archer	pool	本回合每增加 1 点距离，获得 10 点防御。可叠加，不受阵势影响。
+93	Pursuit	乘胜追击	Di	1	Archer	pool	本回合每减少 1 点距离，对随机一名存活敌人造成 10 点固定伤害。可叠加。
+94	FullDraw	满弓	Di	1	Archer	pool	消耗 2 点距离。下一张攻击牌伤害翻倍，可以留到下回合。重复打出不叠加。
+95	HighVolley	抛射	Di	2	Archer	pool	对所有敌人各造成当前距离 ×10 的伤害。结算后距离清零。
+96	ArmorPiercer	破甲箭	Di	2	Archer	pool	造成 40 点伤害。距离至少为 6 时改为 80 点，并无视目标防御。
+97	LastShot	绝地反击	Di	1	Archer	pool	仅距离为 0 时可打出。对一名敌人造成 70 点伤害，随后距离 +3。
+98	CoverShot	伏射	Di	1	Archer	pool	获得当前距离 ×10 的防御，受阵势影响。距离不变。
+99	Restock	整备箭囊	Di	1	Archer	pool	随机取回弃牌堆中至多 2 张攻击牌，然后距离 −2。至少需要 2 点距离。
+100	BambooBreak	势如破竹	Di	2	Infantry	pool	对同一目标连击 3 次，每次造成 10 点伤害。本回合在此牌之前，每打出一张连击牌就多斩一剑。
+101	FlyingGeneral	飞将	Tian	2	Archer	pool	本场战斗每回合第一张攻击牌不消耗距离。连珠箭两箭均生效，百步穿杨仍需至少 3 点距离。 【消失】打出后移除，本场战斗不再抽到。
+102	MasterArcher	神射	Tian	2	Archer	pool	本场战斗最佳射程由 3 至 5 扩大到 2 至 6。影响箭雨、狙杀和箭无虚发。 【消失】打出后移除，本场战斗不再抽到。
+103	LightningRide	风驰电掣	Tian	2	Archer	pool	本场战斗每回合第一次增加距离时获得 1 粮草。一次增加多点距离也只获得 1 粮草。 【消失】打出后移除，本场战斗不再抽到。
+104	Unerring	箭无虚发	Tian	2	Archer	pool	本场战斗每回合首次从最佳射程外移入射程时抽 2 张牌。增距或减距均可触发。 【消失】打出后移除，本场战斗不再抽到。
+105	HalberdShot	辕门射戟	Tian	3	Archer	pool	可越过中军和路障，任选一名敌人，造成当前距离 60 倍的伤害，随后消耗全部距离。 【消失】打出后移除，本场战斗不再抽到。
+106	Parry	格挡反击	Xuan	1	Shield	pool	获得 30 点防御，受阵势加成。本回合每次完全格挡，对攻击者反击一次，基础伤害 20，受士气影响。可叠加。
+107	Redirect	借力打力	Di	1	Shield	pool	本回合完全格挡时，将该击伤害的一半反弹给攻击者。每击单独向下取整，不受士气影响，不叠加。
+108	PatientDefense	后发制人	Di	2	Shield	pool	本场战斗每次完全格挡后，士气 +1，持续到战斗结束。可叠加。 【消失】打出后移除，本场战斗不再抽到。
+109	FieryAssault	侵略如火	Di	2	Archer	pool	本场战斗每消耗 1 点距离，本回合攻击牌伤害 +10。逐箭生效，回合结束时加成清零。重复打出不叠加。 【消失】打出后移除，本场战斗不再抽到。
+110	DrawBow	引弓	Xuan	0	Archer	pool	距离增加 1。 【消失】打出后移除，本场战斗不再抽到。
+111	RetreatingShot	且战且退	Xuan	1	Archer	pool	对一名敌人造成 20 点伤害。距离不足 3 时，命中后距离 +2。
+112	Calibrate	校准	Xuan	1	Archer	pool	将距离重置为 4，抽 1 张牌。重置不算增加或消耗距离。
+113	ShedGuard	弃守	Xuan	0	Archer	pool	清空自身防御，每失去 20 点防御获得 1 点距离。不足 20 点的部分舍去。 【消失】打出后移除，本场战斗不再抽到。
+114	BreakWind	破风	Xuan	1	Archer	pool	消耗 1 点距离，抽 2 张牌。至少需要 1 点距离。
+115	Roam	游弋	Di	1	Archer	pool	本回合每次减少距离抽 1 张牌，一次减少多点也只抽 1 张。重复打出共用 3 张上限。
+116	SwiftWind	其疾如风	Di	2	Archer	pool	本场战斗每回合首次增加距离时，额外增加 2 点距离。重复打出不叠加。 【消失】打出后移除，本场战斗不再抽到。
+117	Barrage	万箭齐发	Di	3	Archer	pool	至少需要 1 点距离。按出牌时的距离逐箭射击，每箭随机对一名存活敌人造成 30 点伤害，随后消耗 1 点距离。可命中受保护的主将。
+118	RangeGuard	以远制近	Di	2	Archer	pool	获得当前距离 20 倍的防御，受阵势加成。随后距离 −2，最低为 0。
+119	ArrowMomentum	箭势如虹	Di	1	Archer	pool	本回合此后每打出一张攻击牌，后续攻击牌伤害 +10，逐张累积。多段攻击只计一张。重复打出不叠加。
+120	Hunt	围猎	Di	2	Archer	pool	对所有存活敌人造成 30 点伤害。结算后，每击杀一名敌人，距离增加 2。
+121	Stockpile	蓄势待发	Di	1	Archer	pool	本回合结束时，每保留 2 点距离，下回合额外获得 1 粮草，最多 3 粮草。包括额外回合，重复打出共用上限。
+122	ReadMoves	见招拆招	Xuan	1	Shield	pool	获得 30 点防御，受阵势加成。本回合每完全格挡一击，下回合多抽 1 张牌，合计最多 2 张。重复打出只增加防御。
+123	Intimidate	震慑	Di	1	Shield	pool	本回合完全格挡时，使攻击者下回合力竭，伤害减半。同一敌人只触发一次。
+124	ShieldReinforcements	增援	Xuan	2	Shield	pool	召唤两队各 30 血的盾兵。满员时依次替换最早的队伍。每队下回合起回合初提供 10 点防御。
+125	ShieldCrash	盾墙冲撞	Di	2	Shield	pool	每队盾兵对所有敌人各造成 20 点基础伤害，受士气影响。刚召唤的盾兵也能出击。
+126	ShedArmor	卸甲	Xuan	0	Shield	pool	消耗 30 点防御，获得 1 点粮草。防御不足时无法打出。
+127	BreakRanks	破阵	Di	1	Shield	pool	消耗全部防御，对所有敌人造成消耗量一半的固定伤害，向下取整。至少需要 20 点防御。
+128	BitterRuse	苦肉计	Xuan	0	Shield	pool	自身失去 10 点生命，抽 2 张牌。
+129	BurnBlood	燃血	Xuan	0	Shield	pool	自身失去 20 点生命。本回合下一张打出的牌消耗 0 粮草。
+130	BloodShield	以血筑墙	Xuan	0	Shield	pool	自身失去 10 点生命，随后获得 50 点防御，受阵势加成。
+131	BackToWater	背水一战	Xuan	1	Shield	pool	获得 30 点防御。生命不高于 50 时改为 80 点，受阵势加成。
+132	BloodValor	浴血奋战	Di	2	Shield	pool	本场战斗中，自身每次失去生命，士气 +1。一次失去多点只触发一次。可叠加。 【消失】打出后移除，本场战斗不再抽到。
+133	LivingWall	血肉长城	Di	1	Shield	pool	本场战斗中，自身每失去 1 点生命，获得 2 点防御。不受阵势影响，可叠加。 【消失】打出后移除，本场战斗不再抽到。
+134	DefyDeath	向死而生	Di	2	Shield	pool	对一名敌人造成等同于自身已损失生命的固定伤害。 【消失】打出后移除，本场战斗不再抽到。
+135	DesperateCounter	绝境反击	Di	1	Shield	pool	本回合每次完全格挡，反击 20 点基础伤害。格挡时生命不高于 25 则改为 50 点，受士气影响。
+136	Unyielding	不屈	Tian	1	Shield	pool	本战首次阵亡时复活至 1 生命，免疫本回合剩余伤害。主动失血也能触发。 【消失】打出后移除，本场战斗不再抽到。
+137	StandFirm	死战不退	Tian	2	Shield	pool	本战生命不高于 75 时士气 +1，不高于 50 时阵势 +1。回合初生命不高于 25 时粮草 +1，等于 1 时再加 50 防御。 【消失】打出后移除，本场战斗不再抽到。
+138	Tumble	腾挪	Xuan	0	Archer	pool	距离增加 1，抽 1 张牌。 【消失】打出后移除，本场战斗不再抽到。
+139	LightPack	轻装	Xuan	0	Archer	pool	选择 1 张其他手牌弃掉，再抽 2 张牌。 【消失】打出后移除，本场战斗不再抽到。
+140	TrialShot	试射	Xuan	1	Archer	pool	对一名敌人造成 20 点伤害，抽 1 张牌。
+141	DoubleBack	折返	Xuan	1	Archer	pool	抽 1 张牌。若本回合既增加过距离又减少过距离，改为抽 3 张牌。
+142	Bide	伺机	Xuan	0	Archer	pool	抽 1 张牌。距离为 0 时额外抽 1 张牌。 【消失】打出后移除，本场战斗不再抽到。
+143	ScoutPath	探路	Xuan	1	Archer	pool	查看抽牌堆顶 3 张牌，选择 2 张加入手牌，其余弃掉。牌或手牌空位不足时尽量取。查看后必须确认。
+144	QuickStep	疾步	Xuan	1	Archer	pool	距离增加 2，抽 1 张牌，随后选择 1 张手牌弃掉。查看新牌后必须确认。
+145	Flow	行云流水	Di	2	Archer	pool	本场战斗每回合首次既增加过距离又减少过距离时，抽 2 张牌。先后不限，重复打出不叠加。 【消失】打出后移除，本场战斗不再抽到。
+146	Meteor	箭如流星	Di	1	Archer	pool	本回合此后每打出一张攻击牌，抽 1 张牌。多段攻击计一次，重复打出共用 3 张上限。
+147	FreeStep	进退自如	Di	1	Archer	pool	选择距离增加 2 或减少 2，最低为 0。随后抽 2 张牌。
+148	Hare	动如脱兔	Di	0	Archer	pool	仅距离为 0 时可用。距离增加 3，抽 2 张牌。 【消失】打出后移除，本场战斗不再抽到。
+149	HoldFire	引而不发	Di	1	Archer	pool	选择任意数量的其他手牌弃掉，抽取等量的牌。每弃掉 2 张牌，距离增加 1。
+150	PerfectAim	百发百中	Di	2	Archer	pool	本场战斗每回合首次击杀敌人时，抽 2 张牌并获得 1 粮草。重复打出不叠加。 【消失】打出后移除，本场战斗不再抽到。
+151	FillQuiver	箭囊充盈	Di	1	Archer	pool	从抽牌堆随机取出 2 张攻击牌加入手牌。攻击牌或空位不足时尽量取。
+152	Swallow	飞燕	Xuan	0	Infantry	pool	对同一目标连续攻击两次，每剑造成 10 点伤害。 【消失】打出后移除，本场战斗不再抽到。
+153	ChaseMoon	流星赶月	Xuan	1	Infantry	pool	对同一目标连击两次，每剑造成 10 点伤害。若本回合已打出过连击牌，再抽 1 张牌。
+154	FlowingSword	行云流水	Xuan	0	Infantry	pool	本回合已打出至少两张连击牌时，抽 2 张牌。 【消失】打出后移除，本场战斗不再抽到。
+155	SwordWind	其疾如风	Di	1	Infantry	pool	抽 2 张牌。其中的连击牌本回合少花 1 粮草。 【消失】打出后移除，本场战斗不再抽到。
+156	SwordChime	剑鸣	Di	1	Infantry	pool	本战从现在起，每打出 3 张连击牌就抽 1 张牌。跨回合累计。 【消失】打出后移除，本场战斗不再抽到。
+157	TenBlades	剑落星沉	Tian	2	Infantry	pool	本战从现在起，每累计命中 10 剑，对该目标追加 100 点固定伤害。跨回合累计。 【消失】打出后移除，本场战斗不再抽到。
+158	TemperSword	养剑	Xuan	1	Infantry	pool	获得 3 层剑意。每层使下一张攻击牌的第一剑伤害＋10，跨回合保留。
+159	HiddenSword	剑隐于鞘	Xuan	1	Infantry	pool	获得 20 点防御和 2 层剑意。每层剑意使下一张攻击牌的第一剑伤害＋10。
+160	FocusSword	凝神	Xuan	0	Infantry	pool	选择一张其他手牌弃掉，获得 2 层剑意。
+161	Rainbow	长虹贯日	Di	2	Infantry	pool	造成 60 点伤害，无视目标的防御，保留其防御值。
+162	ThroatCut	一剑封喉	Di	2	Infantry	pool	造成 40 点伤害。每层剑意额外增加 20 点伤害，随后清空剑意。
+163	SplitSky	一剑开天	Tian	3	Infantry	pool	造成 80 点伤害。每层剑意额外增加 30 点伤害，随后清空剑意。 【消失】打出后移除，本场战斗不再抽到。
+164	SnowStep	踏雪无痕	Xuan	1	Infantry	pool	获得 1 层闪避。每层避开一次来袭，连击逐段计算。敌方行动结束后失效。
+165	SwallowTurn	燕子回身	Xuan	1	Infantry	pool	造成 20 点伤害。本回合已打出过防御牌时，获得 1 层闪避。
+166	Shift	移形换影	Xuan	0	Infantry	pool	消耗 20 点防御，获得 1 层闪避。防御不足时无法打出。
+167	RippleStep	凌波微步	Di	2	Infantry	pool	获得 2 层闪避，抽 1 张牌。
+168	Wandering	逍遥游	Di	1	Infantry	pool	本场战斗每成功闪避一次，下回合多抽 1 张牌。 【消失】打出后移除，本场战斗不再抽到。
+169	LeaveNoTrace	千里不留行	Tian	2	Cavalry,Archer,Infantry,Shield	pool	闪避本回合所有对自身的攻击，下回合粮草＋1。 【消失】打出后移除，本场战斗不再抽到。
+170	BackEdge	回锋	Xuan	1	Infantry	pool	造成 20 点伤害。随机将弃牌堆一张攻击牌放至抽牌堆顶。
+171	FlyingSword	飞剑	Xuan	0	Infantry	pool	造成 20 点伤害，随后将此牌放回抽牌堆底。
+172	SwordCall	剑引	Xuan	1	Infantry	pool	从抽牌堆随机选取至多 2 张连击牌加入手牌。手牌满时停止。
+173	SwallowReturn	燕去燕归	Di	1	Infantry	pool	将本回合上一张打出的攻击牌从弃牌堆取回，该牌本回合免费。 【消失】打出后移除，本场战斗不再抽到。
+174	SwordControl	以气御剑	Di	1	Infantry	pool	本场战斗中，从弃牌堆直接加入手牌的牌当回合少花 1 粮草。 【消失】打出后移除，本场战斗不再抽到。
+175	SwordStorm	万剑归宗	Tian	3	Infantry	pool	弃牌堆每有一张攻击牌，便对随机存活敌人出剑一次，每剑造成 20 点伤害。 【消失】打出后移除，本场战斗不再抽到。
+176	FindGap	寻隙	Xuan	0	Infantry	pool	给予目标 1 轮破绽，使其受到的伤害增加 50%。 【消失】打出后移除，本场战斗不再抽到。
+177	PierceHeart	穿心	Xuan	1	Infantry	pool	造成 20 点伤害。目标已有破绽时，基础伤害改为 40，仍受破绽加成。
+178	ShadowStrike	绝影	Xuan	1	Infantry	pool	可越过前排攻击任意一名敌人，造成 30 点伤害。
+179	FatalCut	见血封喉	Di	2	Infantry	pool	造成 50 点伤害。若击杀目标，返还 2 粮草。
+180	BrushOff	拂衣去	Di	0	Infantry	pool	本回合已击杀敌人时，抽 2 张牌并获得 1 层闪避。 【消失】打出后移除，本场战斗不再抽到。
+181	TenSteps	十步杀一人	Tian	2	Infantry	pool	攻击任意敌人，造成 80 点伤害。击杀后此牌返回手牌，本回合免费。
+182	Breeze	清风徐来	Xuan	0	Infantry	pool	抽 1 张牌。打出时若手中没有攻击牌，改为抽 2 张牌。 【消失】打出后移除，本场战斗不再抽到。
+183	SwordCourage	剑胆	Xuan	1	Infantry	pool	本回合士气＋2。若自身生命低于上限的一半，改为＋4。
+184	Sheathe	收剑入鞘	Xuan	0	Infantry	pool	获得 10 点防御。本回合已打出过连击牌时，抽 1 张牌。
+185	DrinkAlone	独酌	Xuan	1	Infantry	pool	弃掉其余所有手牌，再抽取比弃掉数量多 1 张的牌。
+186	LotusSong	青莲剑歌	Di	2	Infantry	pool	连击 4 次，每剑造成 10 点伤害。击杀后剩余剑数自动转向下一名可攻击的敌人。
+187	SwordUnity	人剑合一	Di	2	Infantry	pool	本场战斗每回合第一张攻击牌少花 1 粮草，最低为 0。 【消失】打出后移除，本场战斗不再抽到。
+188	Whip	扬鞭	Xuan	0	Cavalry	pool	距离增加1。 【消失】打出后移除，本场战斗不再抽到。
+189	NightRide	星夜兼程	Xuan	1	Cavalry	pool	距离增加2，下回合少抽1张牌。
+190	RestHorse	养精蓄锐	Xuan	1	Cavalry	pool	获得30防御。若本回合未冲锋，下回合开始时距离＋2。
+191	FineSteed	宝马良驹	Di	2	Cavalry	pool	本战从下回合起，每回合开始时距离＋1。 【消失】打出后移除，本场战斗不再抽到。
+192	ReadyCharge	蓄势待击	Di	1	Cavalry	pool	从抽牌堆顶向下取首张冲锋牌，没有则取最近弃掉的冲锋牌。本回合少花1粮草。
+193	ThousandRide	千里奔袭	Tian	3	Cavalry	pool	冲锋，造成距离×50伤害。距离至少10时，基础伤害再加150。 【消失】打出后移除，本场战斗不再抽到。
+194	Enlist	募骑	Xuan	0	Cavalry	pool	召唤一队普通骑兵。满员时替换最早一队。 【消失】打出后移除，本场战斗不再抽到。
+195	Barding	披甲	Xuan	1	Cavalry	pool	所有骑兵队当前生命与生命上限各＋10。
+196	RegimentalRest	整军	Xuan	1	Cavalry	pool	每队骑兵恢复20点生命。每有一队骑兵，获得10防御，阵势只计算一次。
+197	Veterans	精兵强将	Di	1	Cavalry	pool	本战所有骑兵队每击伤害＋10，包括后续召唤的骑兵。可叠加。 【消失】打出后移除，本场战斗不再抽到。
+198	RaidSquad	骁骑突袭	Di	1	Cavalry	pool	召唤一队普通骑兵，该队立即攻击目标两次。满员时替换最早一队。
+199	IronTorrent	铁骑洪流	Tian	3	Cavalry	pool	补满空位，所有普通骑兵升级为虎豹骑。每队立即攻击指定目标一次。 【消失】打出后移除，本场战斗不再抽到。
+200	CheckReins	勒马	Xuan	0	Cavalry	pool	本回合冲锋过才能使用。距离＋2。 【消失】打出后移除，本场战斗不再抽到。
+201	SwallowSpear	燕回枪	Xuan	1	Cavalry	pool	造成30点伤害。本回合冲锋过则距离＋1，抽1张牌。
+202	LightCharge	轻骑冲锋	Xuan	1	Cavalry	pool	冲锋，造成距离×20伤害。
+203	ReturnCharge	回马再战	Di	1	Cavalry	pool	从弃牌堆取回最近一张冲锋牌，本回合免费。 【消失】打出后移除，本场战斗不再抽到。
+204	Comeback	卷土重来	Di	2	Cavalry	pool	本战每回合首次消耗距离的冲锋结算后，距离＋2。 【消失】打出后移除，本场战斗不再抽到。
+205	SevenCharges	七进七出	Tian	2	Cavalry	pool	本战每次冲锋抽1张牌，获得20防御。每回合第二次冲锋再获2粮草。 【消失】打出后移除，本场战斗不再抽到。
+206	Sling	飞石	Xuan	0	Cavalry	pool	消耗1距离，造成30点伤害。
+207	FeignRetreat	佯退	Xuan	1	Cavalry	pool	距离＋1，使目标力竭1轮。
+208	RideShoot	走马射敌	Xuan	1	Cavalry	pool	消耗至多3距离，每点对目标造成20点伤害，分次结算。
+209	Harass	袭扰	Di	1	Cavalry	pool	本战每次增距，对随机可攻击敌人造成20点固定伤害。可叠加。 【消失】打出后移除，本场战斗不再抽到。
+210	Outflank	迂回穿插	Di	1	Cavalry	pool	本战非冲锋耗距时，对随机可攻击敌人造成30点固定伤害。 【消失】打出后移除，本场战斗不再抽到。
+211	WindRider	来去如风	Tian	2	Cavalry	pool	本战每累计机动3次，抽1张牌、获得1粮草。跨回合累计，每回合至多触发3次。 【消失】打出后移除，本场战斗不再抽到。
+212	PiercingLance	破甲枪	Xuan	1	Cavalry	pool	先移除目标至多50防御，再造成30点伤害。
+213	Trample	踏阵	Xuan	1	Cavalry	pool	造成30点伤害。击杀目标时距离＋2。
+214	ExploitWin	乘胜	Xuan	0	Cavalry	pool	本回合击杀过敌人才能使用。抽2张牌，获得1粮草。 【消失】打出后移除，本场战斗不再抽到。
+215	Breakthrough	摧锋陷阵	Di	1	Cavalry	pool	本战每回合首次击杀敌人时，距离＋2，获得1粮草。 【消失】打出后移除，本场战斗不再抽到。
+216	SweepCharge	横扫千军	Di	2	Cavalry	pool	冲锋，对所有存活的敌方前排各造成距离×20伤害。
+217	Overrun	长驱直入	Tian	2	Cavalry	pool	本战主将冲锋击杀时，剩余伤害依次转向存活的中军、左翼、右翼和主将，逐一扣防。 【消失】打出后移除，本场战斗不再抽到。
+218	LoneStrike	独闯敌阵	Xuan	1	Cavalry	pool	造成30点伤害，孤骑时改为60点。
+219	LoneGuard	单骑护身	Xuan	1	Cavalry	pool	获得20防御，孤骑时改为50防御。
+220	DismissRiders	遣散部众	Xuan	0	Cavalry	pool	遣散所有骑兵队，每队抽1张牌、获得1粮草。 【消失】打出后移除，本场战斗不再抽到。
+221	LoneStand	单骑当关	Di	1	Cavalry	pool	本战孤骑时，主将每张攻击牌的首击伤害＋30。可叠加。 【消失】打出后移除，本场战斗不再抽到。
+222	UnityRide	人马合一	Di	2	Cavalry	pool	本战从下回合起，回合开始时若为孤骑，多抽1张牌，距离＋1。 【消失】打出后移除，本场战斗不再抽到。
+223	Decapitate	万军取首	Tian	2	Cavalry	pool	仅孤骑可用。向任意敌人冲锋，造成80＋距离×30伤害。 【消失】打出后移除，本场战斗不再抽到。
+224	Straggler	溃兵	Huang	0		unplayable	无法打出。在手时士气 −1，离手即恢复。战后保留，可在营地移除。
+225	Nightmare	梦魇	Huang	0		unplayable	无法打出。每次抽到时失去 3 点生命。战后保留，可在营地移除。
+226	United	众志成城	Tian	1	Cavalry,Archer,Infantry,Shield	pool	获得 30 点防御，受阵势加成。随后本场战斗阵势 +2。 【消失】打出后移除，本场战斗不再抽到。
+227	DrawString	张弓	Xuan	1	Archer	pool	获得 3 点弓力。每点弓力使下张单体攻击首击伤害 +10，跨回合保留。满弦时首击无视防御。
+228	Nock	搭箭	Xuan	0	Archer	pool	获得 1 点弓力，抽 1 张牌。 【消失】打出后移除，本场战斗不再抽到。
+229	SteadyBreath	凝息	Xuan	1	Archer	pool	获得 2 点弓力和 20 点防御，防御受阵势加成。
+230	FallBackDraw	后撤蓄力	Xuan	1	Archer	pool	距离增加 1，获得 2 点弓力。
+231	HoldBreath	屏息	Xuan	1	Archer	pool	获得 2 点弓力。回合结束时，若本回合没有打出攻击牌，再获得 2 点弓力。
+232	PullString	引弦	Xuan	0	Archer	pool	消耗 1 点距离，获得 3 点弓力。至少需要 1 点距离。 【消失】打出后移除，本场战斗不再抽到。
+233	FeintShot	虚发	Xuan	1	Archer	pool	对一名敌人造成 20 点伤害。本箭不获得弓力或满弦加成，保留全部弓力。
+234	MoonBow	弓如满月	Di	2	Archer	pool	获得 6 点弓力。达到弓力上限时进入满弦。
+235	RestDraw	养精蓄锐	Di	1	Archer	pool	本回合结束时，每剩余 1 粮草获得 3 点弓力。
+236	SustainedDraw	蓄而待发	Di	2	Archer	pool	本战从下回合起，每回合开始时获得 2 点弓力。重复打出不叠加。 【消失】打出后移除，本场战斗不再抽到。
+237	StandStill	静若处子	Di	1	Archer	pool	回合结束时，若本回合没有打出攻击牌，获得 5 点弓力，下回合多抽 2 张牌。
+238	HeavyBow	百石强弓	Di	2	Archer	pool	本场战斗弓力上限增加 5，可叠加。达到新上限才算满弦。 【消失】打出后移除，本场战斗不再抽到。
+239	CloudPiercer	穿云箭	Di	2	Archer	pool	对一名敌人造成 30 点伤害。每点弓力额外造成 20 点伤害。
+240	TwinEagles	一箭双雕	Di	2	Archer	pool	对一名敌人造成 30 点伤害，另随机对一名存活敌人造成相同的格挡前伤害。弓力只结算一次。
+241	RelaxString	松弦	Di	0	Archer	pool	消耗全部弓力，每消耗 2 点抽 1 张牌。 【消失】打出后移除，本场战斗不再抽到。
+242	AwaitOpening	待机而动	Di	1	Archer	pool	每点弓力获得 10 点防御，受阵势加成。不消耗弓力。
+243	OpportunityShot	伺隙而射	Di	1	Archer	pool	对一名敌人造成 30 点伤害。若本箭击杀敌人，返还本次消耗的弓力。
+244	CarvedBow	力挽雕弓	Tian	2	Archer	pool	本场战斗获得的弓力翻倍，返还的弓力除外。重复打出不叠加。 【消失】打出后移除，本场战斗不再抽到。
+245	HeartShot	一箭穿心	Tian	3	Archer	pool	消耗全部弓力，对一名敌人造成弓力 ×30 点伤害，无视防御。
+246	NockedArrow	箭在弦上	Tian	2	Archer	pool	本场战斗每回合第一张攻击牌若消耗弓力，只消耗一半，向上取整。明确消耗全部弓力的牌除外。 【消失】打出后移除，本场战斗不再抽到。
+247	SunShot	后羿射日	Tian	3	Archer	pool	仅满弦时可用。消耗全部弓力，对所有敌人造成弓力 ×20 点伤害，无视防御。
+248	Overlord	霸王出击	Tian	0		temporary	项羽对一名敌人造成 80 点基础伤害。遵守中军保护。 【消失】打出后移除，本场战斗不再抽到。 【临时】本场战斗结束后移除。
+249	Ferry	渡船	Huang	2		temporary	护送一船百姓。首船李白连斩，第三船本回合闪避所有攻击。 【保留】回合结束时留在手牌中。 【消失】打出后移除，本场战斗不再抽到。 【临时】本场战斗结束后移除。
+250	CartShield	车阵	Huang	0		temporary	获得 20 点防御。保留，打出后消耗。 【保留】回合结束时留在手牌中。 【消失】打出后移除，本场战斗不再抽到。 【临时】本场战斗结束后移除。
+251	FieldRations	军粮	Huang	0		temporary	本轮粮草 +1，抽 1 张牌。保留，打出后消耗。 【保留】回合结束时留在手牌中。 【消失】打出后移除，本场战斗不再抽到。 【临时】本场战斗结束后移除。
+252	MountainExit	山路撤离	Huang	0		temporary	经山道撤离，立即过关。没有击退奖励。回合结束移除。 【消失】打出后移除，本场战斗不再抽到。 【临时】本场战斗结束后移除。
+253	BoatExit	乘舟撤离	Huang	0		temporary	乘舟撤离，立即过关。没有击退奖励。回合结束移除。 【消失】打出后移除，本场战斗不再抽到。 【临时】本场战斗结束后移除。
+254	ConquerorSpirit	霸王之勇	Tian	1		outside	本回合士气 +5，抽 1 张牌。 【消失】打出后移除，本场战斗不再抽到。

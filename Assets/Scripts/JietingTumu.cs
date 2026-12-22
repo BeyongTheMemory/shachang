@@ -78,10 +78,11 @@ namespace Shachang
 
         void DrawTumu(float y)
         {
-            string left=game.AllOutCharge?"四面合围":game.EmperorPresent?"天子 · 士气 +2":game.EmperorLife>0?"天子已撤离":game.Both || !game.DefendingArmy?"天子被俘":"接应三军";
-            string right=game.DefendingArmy?(game.ZhangLife>0?"张辅 "+game.ZhangLife+$" / {12*game.Scale}":"张辅战死"):"偶数轮围捕";
+            string left=game.EmperorPresent?"天子 · 士气 +2":game.EmperorLife>0?"天子已撤离":game.Both || !game.DefendingArmy?"天子被俘":"接应三军";
+            string right=game.ZhangLife>0?"张辅 "+game.ZhangLife+$" / {12*game.Scale}":"张辅战死";
             Box(12,y+7,201,48,Ink);
             Text(12,y+7,201,48,left,23,Gold,true,true);
+            if(!game.DefendingArmy) return;
             Box(507,y+7,201,48,Ink);
             Text(507,y+7,201,48,right,23,Paper,true,true);
         }
@@ -94,6 +95,7 @@ namespace Shachang
             DrawRearAlly(new Rect(feet.x-side/2,bottom-side,side,side),
                 emperor?AllyPose.Emperor:AllyPose.ZhangFu);
             float bar=bottom-side-39;
+            if(emperor && Threatened(ally)) Box(feet.x-97,bar-3,194,43,Coral);
             Box(feet.x-94,bar,188,37,Ink);
             Text(feet.x-94,bar,188,37,emperor?"朱祁镇 "+game.EmperorLife+$" / {8*game.Scale}":$"张辅 · 斩击 {4*game.Scale}",22,Gold,true,true);
         }

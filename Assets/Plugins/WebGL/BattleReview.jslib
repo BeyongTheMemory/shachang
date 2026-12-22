@@ -36,7 +36,10 @@ mergeInto(LibraryManager.library, {
     ShachangShareReview: function (title, code) {
         if (typeof wx === 'undefined' || !wx.shareAppMessage) return 0;
         try {
-            wx.shareAppMessage({title:UTF8ToString(title), query:'review=' + UTF8ToString(code)});
+            var invitation = {title:UTF8ToString(title)};
+            var token = UTF8ToString(code);
+            if (token) invitation.query = 'review=' + token;
+            wx.shareAppMessage(invitation);
             return 1;
         } catch (e) { return 0; }
     },
@@ -55,7 +58,7 @@ mergeInto(LibraryManager.library, {
             success:function (r) {
                 var value = typeof r.data === 'string' && r.data.trim();
                 if (value && value.length <= 16384 && /^[A-Za-z0-9_.-]+$/.test(value)) Module.reviewPaste = value;
-                else wx.showToast({title:'请先复制战报码', icon:'none'});
+                else wx.showToast({title:'请先复制平行世界编号或回放码', icon:'none'});
             },
             fail:function () { wx.showToast({title:'未能读取剪贴板', icon:'none'}); }
         });

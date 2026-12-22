@@ -187,3 +187,5 @@ function escortFrame(t, pixels){
   poly(ink,x,156,x+8,150-j%4,x+18,148+j%6,x+24,151,x+34,150,x+51,156)
  }
 }
+
+if (typeof module !== 'undefined' && module.exports) module.exports = escortFrame

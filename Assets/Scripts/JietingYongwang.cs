@@ -33,11 +33,11 @@ namespace Shachang
 
         void DrawMoonRiver(Rect area)
         {
-            GUI.DrawTexture(area,PixelSheet("MoonRiver"));
+            DrawBattleGround(area,PixelSheet("MoonRiver"),new Rect(0,0,1,1),.31f);
             if(!game.Yongwang) return;
             for(int i=game.Boats-(ferryTime>0?1:0);i<Battle.FerryCount;i++) {
                 float travel=i<game.Boats ? 1-ferryTime/ferryDuration : 0;
-                float x=38+i*74-225*travel, y=area.y+area.height*.105f-28*travel;
+                float x=38+i*74-225*travel, y=area.y+field.GroundStart*.34f-28*travel;
                 var tint=GUI.color;
                 GUI.color=new Color(1,1,1,1-travel);
                 Box(x-31,y+3,62,3,Hex(0xffbd62));

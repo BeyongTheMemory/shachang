@@ -13,11 +13,13 @@ namespace Shachang
             public CardDestination Destination;
             public Vector2 Origin;
             public bool FromHand;
+            public HandLabel? Label;
             public float Age, Lane;
         }
 
         readonly List<CardFlight> flights=new List<CardFlight>(4);
         Vector2? resolvingHandCenter;
+        HandLabel? resolvingLabel;
         int discardFlightIndex=-1;
         internal bool CardsInFlight => flights.Exists(f=>f.Age<LandAt);
         internal bool FlyingToDrawPile => flights.Exists(f=>f.Destination==CardDestination.Draw && f.Age<LandAt);
@@ -45,6 +47,7 @@ namespace Shachang
                 if(discardFlightIndex>=0) lane=1.8f*(discardFlightIndex++-1);
                 flights.Add(new CardFlight {
                     Card=card, Destination=destination, FromHand=fromHand,
+                    Label=fromHand && exhaust && resolvingLabel?.Stat!=null ? resolvingLabel : null,
                     Origin=origin,
                     Lane=lane, Age=-delay-Stagger*i
                 });
@@ -101,7 +104,7 @@ namespace Shachang
                 GUI.matrix=matrix*Matrix4x4.TRS(pos,Quaternion.Euler(0,0,tilt),Vector3.one*scale);
                 Box(-75,-114,158,263,new Color(0,0,0,.36f));
                 Box(-74,-126,148,252,f.FromHand?Gold:Coral);
-                PaintCardFace(f.Card,new Rect(-70,-122,140,244),140,false,false);
+                PaintCardFace(f.Card,new Rect(-70,-122,140,244),140,false,false,playedLabel:f.Label);
                 GUI.matrix=matrix;
             }
         }

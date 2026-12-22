@@ -1,0 +1,11 @@
+--- Tests/Balance.cs
++++ BaseRoute.cs
+@@ -350,7 +350,7 @@
+             fights.WriteLine("policy\tseed\tact\tchapter\trow\troom\tenemy\tname\tformation\tstart\tend\tlimit\trounds\tdeck\tresult\twithdraw");
+             int[] counts=new int[3];
+             for(int i=0;i<n;i++) foreach(bool careful in new[]{true,false})
+-                Run(role,i,careful,runs,fights,samples,counts,quota);
++                Run(role,i+3000,careful,runs,fights,samples,counts,quota);
+             Console.Error.WriteLine(role+" pairs by room "+string.Join(",",counts));
+         }
+     }

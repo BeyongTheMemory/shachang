@@ -10,10 +10,19 @@ namespace Shachang
         }
 
         int shopSelection=-1;
-        enum ShopPanel { Home, Exchange, TurnIn }
+        enum ShopPanel { Home, Exchange, TurnIn, Refresh }
         ShopPanel shopPanel;
         Texture2D quartermaster => PixelSheet("Quartermaster");
         int inventoryPage;
+        bool ViewingShopCard => shopPanel==ShopPanel.Exchange && shopSelection>=0 &&
+            campaign.Stock[shopSelection].Tactic.HasValue;
+
+        internal void BackFromShop()
+        {
+            if(!ViewingShopCard) { CloseDialog(); return; }
+            ClearPointer();
+            shopSelection=-1;
+        }
 
         void ResetShop()
         {
@@ -26,9 +35,7 @@ namespace Shachang
         {
             var offer=campaign.CarriedOffer(slot);
             if(!campaign.TurnIn(slot)) return;
-            shopSelection=-1;
-            shopPanel=ShopPanel.TurnIn;
-            inventoryPage=Mathf.Min(inventoryPage,InventoryPages-1);
+            ResetShop();
             Notify($"已上缴{OfferName(offer)}    军需 +{offer.TurnInValue}");
         }
 
@@ -40,8 +47,7 @@ namespace Shachang
         {
             if(!campaign.Buy(index)) return;
             Offer offer=campaign.Stock[index];
-            shopSelection=-1;
-            shopPanel=ShopPanel.Exchange;
+            ResetShop();
             Notify($"已兑换{OfferName(offer)}    军需 −{offer.Price}");
         }
 
@@ -50,6 +56,27 @@ namespace Shachang
             ResetShop();
             until=0;
             shopPanel=turnIn?ShopPanel.TurnIn:ShopPanel.Exchange;
+        }
+
+        void RefreshShop()
+        {
+            if(!campaign.RefreshShop()) return;
+            if(Replaying) ResetShop();
+            else OpenShopPanel(false);
+            Notify($"货架已刷新    军需 −{Campaign.ShopRefreshPrice}");
+        }
+
+        void ConfirmRefresh()
+        {
+            float y=(height+MapTop-384)*.5f;
+            PixelPanel(new Rect(56,y,608,384),Gold,Ink);
+            Text(70,y+10,580,76,"刷新货架？",32,Gold,true,true);
+            Text(70,y+90,580,52,"更换宝物、锦囊和卡牌",27,Paper,true);
+            Text(70,y+142,580,48,"本店限刷新 1 次",25,Coral,true);
+            Text(74,y+196,572,68,$"军需  {campaign.Merit} → {campaign.Merit-Campaign.ShopRefreshPrice}",28,Jade,true,true);
+            if(Button(86,y+280,196,76,"取消")) { CancelTrade(); return; }
+            if(Button(298,y+280,336,76,$"确认刷新  −{Campaign.ShopRefreshPrice}",true,!Replaying && campaign.CanRefreshShop))
+                RefreshShop();
         }
 
         bool TradeButton(Rect rect,string label,bool turnIn,bool enabled)
@@ -66,13 +93,19 @@ namespace Shachang
         void DrawShop()
         {
             bool home=shopPanel==ShopPanel.Home;
+            if(!home && !Replaying && Event.current.type==EventType.KeyDown && Event.current.keyCode==KeyCode.Escape) {
+                Event.current.Use();
+                BackFromShop();
+                return;
+            }
             float artHeight=Mathf.Min(900,height-MapTop-288);
             float y=MapTop+(height-MapTop-288-artHeight)*.5f;
             GUI.DrawTexture(new Rect(0,y,Width,artHeight),quartermaster,ScaleMode.ScaleToFit);
             Box(0,y,Width,3,Gold);
             y+=artHeight;
             Box(0,y,Width,3,Gold);
-            Text(0,y+4,Width,74,"军需出入，逐笔登记。",28,Paper,true);
+            bool receipt=home && Time.unscaledTime<until;
+            Text(0,y+4,Width,74,receipt?notice:"军需出入，逐笔登记。",receipt?25:28,receipt?Jade:Paper,true);
             bool active=home && !Replaying;
             if(TradeButton(new Rect(36,y+80,312,96),"兑  换",false,active)) OpenShopPanel(false);
             if(TradeButton(new Rect(372,y+80,312,96),"上  缴",true,active)) OpenShopPanel(true);
@@ -80,9 +113,10 @@ namespace Shachang
             if(home) return;
 
             Box(0,MapTop,Width,height-MapTop,new Color(.02f,.04f,.09f,.76f));
+            if(shopPanel==ShopPanel.Refresh) { ConfirmRefresh(); return; }
             bool buy=shopPanel==ShopPanel.Exchange;
             if(shopSelection>=0) {
-                if(buy && campaign.Stock[shopSelection].Tactic.HasValue) {
+                if(ViewingShopCard) {
                     PixelPanel(new Rect(14,MapTop+8,692,height-MapTop-24),Gold,Ink);
                     ShopCardDetail();
                 } else ConfirmTrade(buy);
@@ -91,9 +125,18 @@ namespace Shachang
             float panelHeight=buy?Mathf.Min(height-MapTop-32,1250):TurnInHeight();
             float top=(height+MapTop-panelHeight)/2, bottom=top+panelHeight;
             PixelPanel(new Rect(14,top,692,panelHeight),Gold,Ink);
-            Text(46,top,226,96,buy?"兑换":"上缴",34,Gold,false,true);
-            Text(288,top,248,96,"军需  "+campaign.Merit,27,Gold,true,true);
-            if(Button(546,top+16,130,64,"关闭",false,!Replaying)) {
+            Text(46,top,96,96,buy?"兑换":"上缴",34,Gold,false,true);
+            if(buy && Campaign.HasShopRefresh(campaign.RulesVersion)) {
+                string label=campaign.ShopRefreshed?"已刷新":$"刷新 · {Campaign.ShopRefreshPrice}";
+                if(Button(142,top+14,194,68,label,false,!Replaying && campaign.CanRefreshShop)) {
+                    shopPanel=ShopPanel.Refresh;
+                    return;
+                }
+            }
+            Text(340,top,202,96,"军需  "+campaign.Merit,27,Gold,true,true);
+            var close=new Rect(546,top+16,130,64);
+            DrawCloseIcon(close,!Replaying);
+            if(!Replaying && Click(close)) {
                 ResetShop();
                 return;
             }
@@ -127,7 +170,9 @@ namespace Shachang
                 top+=24;
             }
             if(campaign.RandomShop) DrawShopCards(top);
-            string hint=Time.unscaledTime<until?notice:"军需可留到下一关";
+            string hint=Time.unscaledTime<until?notice:
+                Campaign.HasShopRefresh(campaign.RulesVersion) && !campaign.ShopRefreshed ?
+                    (campaign.CanRefreshShop?"本店限刷新 1 次":"军需不足，无法刷新"):"军需可留到下一关";
             Text(26,bottom-62,668,55,hint,25,Jade,true,true);
         }
 
@@ -149,7 +194,7 @@ namespace Shachang
                 shopSelection=slot;
         }
 
-        internal void CancelTrade() => shopSelection=-1;
+        internal void CancelTrade() => ResetShop();
 
         internal void SubmitTrade()
         {
@@ -250,7 +295,7 @@ namespace Shachang
                 "兑换后额外获得「不屈」并加入牌库" : $"牌库已有 {owned} 张 · 兑换后加入牌库",26,Jade,true);
             string blocked=ShopBlock(shopSelection);
             Box(18,MapBottom,684,2,Rule);
-            if(Button(36,MapBottom+34,210,94,"返回货架")) { shopSelection=-1; return; }
+            if(Button(36,MapBottom+34,210,94,"返回购物界面")) { BackFromShop(); return; }
             if(Button(264,MapBottom+34,420,94,$"{blocked??"兑换"} · {offer.Price} 军需",true,!Replaying && blocked==null))
                 Exchange(shopSelection);
         }

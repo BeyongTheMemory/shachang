@@ -1,0 +1,7 @@
+version,arm,role,policy,group,n,won,dead,limit,lostLife,hpLoss,rounds
+SC83,0,Shield,guard,enemy/Rampart,297,282,1,14,155,16.622,12.558
+SC83,0,Shield,guard,enemy/廉颇,354,0,338,16,338,86.234,10.417
+SC83,0,Shield,rush,enemy/Rampart,255,217,31,7,173,27.5,12.29
+SC83,0,Shield,rush,enemy/廉颇,313,0,295,18,295,83.719,9.722
+SC84,1,Shield,guard,enemy/Rampart,290,272,1,17,150,17.132,12.619
+SC84,1,Shield,rush,enemy/Rampart,245,212,27,6,167,27.527,12.331

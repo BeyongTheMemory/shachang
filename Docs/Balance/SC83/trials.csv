@@ -1,0 +1,9 @@
+enemy,trial,n,deaths,meanNetLoss,meanRounds,beforeRound3
+Brute,SC82,331,0,4.755,2.423,214
+Brute,prepareFirst,331,3,4.073,2.42,218
+Brute,hp180,331,1,6.725,3.369,133
+Brute,SC83,331,1,9.399,3.701,111
+Shield,SC82,111,0,2.505,2.171,85
+Shield,prepareFirst,111,0,1.739,2.405,74
+Shield,hp180,111,0,4,3.216,63
+Shield,SC83,111,2,7.622,3.631,52

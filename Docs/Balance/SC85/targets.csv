@@ -1,0 +1,16 @@
+role,act,entered,passed,conditionalPct,minPct,maxPct,status
+All,1,24000,12952,53.97,60,70,below
+All,2,12952,10154,78.4,60,70,above
+All,3,10154,8995,88.59,55,70,above
+Archer,1,6000,2968,49.47,60,70,below
+Archer,2,2968,2164,72.91,60,70,above
+Archer,3,2164,1871,86.46,55,70,above
+Cavalry,1,6000,2849,47.48,60,70,below
+Cavalry,2,2849,2344,82.27,60,70,above
+Cavalry,3,2344,2167,92.45,55,70,above
+Infantry,1,6000,3282,54.7,60,70,below
+Infantry,2,3282,2737,83.39,60,70,above
+Infantry,3,2737,2514,91.85,55,70,above
+Shield,1,6000,3853,64.22,60,70,inBand
+Shield,2,3853,2909,75.5,60,70,above
+Shield,3,2909,2443,83.98,55,70,above

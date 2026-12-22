@@ -85,12 +85,12 @@ namespace Shachang
             var flag=campaign.Map.FlagAt(row,column);
             bool saved=campaign.Saved(flag);
             bool reachable=(campaign.ReachableRescues()&(1<<(int)flag))!=0;
-            float w=Overview?46:74,h=Overview?22:32;
+            const float w=74,h=32;
             float x=Mathf.Clamp(center.x-w/2,2,Width-w-2),y=center.y+radius-h*.56f;
             Box(x-2,y-2,w+4,h+4,Ink);
             Box(x,y,w,h,saved?Hex(0x106451):reachable?Hex(0x922817):Hex(0x5e5656));
             string name=Campaign.RescueNames[(int)flag];
-            Text(x,y,w,h,Overview?name.Substring(0,1):name,Overview?16:22,reachable||saved?Paper:Rule,true,true);
+            Text(x,y,w,h,name,22,reachable||saved?Paper:Rule,true,true);
         }
 
         void DrawYilingIntro()
@@ -110,7 +110,8 @@ namespace Shachang
             Text(0,y,Width,90,"接应名册",38,Gold,true,true);
             YilingArt(new Rect(48,y+106,624,356),1);
             DrawYilingTeams(y+508,false,true);
-            if(Button(48,MapBottom+35,624,94,"返回行军图",true)) yilingRoster=false;
+            if(Button(48,MapBottom+35,274,94,"本役战史")) OpenChronicle(5);
+            if(Button(342,MapBottom+35,330,94,"返回行军图",true)) yilingRoster=false;
         }
 
         void DrawYilingTeams(float y,bool report,bool roster=false)

@@ -1,14 +1,16 @@
 # 无限沙场 · 开始画面设计稿
 
-![开始画面](MainMenu.png)
+本稿用于再次进入游戏的玩家。新玩家首次进入时保留[原有引导](Design.md)，先看到「你，是否也有一场意难平的战役？」。选择「是」或「否」都会进入首局职业选择。
 
-本稿用于再次进入游戏的玩家。新玩家首次进入时保留[原有引导](Design.md)，先看到「你，是否也有一场意难平的战役？」。选择「是」或「否」都按原流程进入行军图。
+三个主按钮依次为「新的轮回」「旧的回忆」「指定轮回」。「旧的回忆」直接恢复本机未结束的正式对局，无存档时变暗。头像旁显示续玩进度。
 
-三个主按钮依次为「新的轮回」「旧的回忆」「指定轮回」。下方单列「排行榜」，底部左侧为「选项」，右侧为「成就」。
+「指定轮回」下方依次为「历史战绩」「排行榜」。历史战绩可查看最近 30 局的回放和上次战败。底部左侧为「选项」，右侧为「成就」。
 
-## 生成记录
+## 原始底图生成记录
 
-使用内置 ImageGen，以 [OpeningDusk.png](../../../Assets/Resources/Jieting/Pixel/OpeningDusk.png) 为底图生成。Unity [主菜单](../../../Assets/Scripts/JietingMenu.cs)按[同尺寸原画](../../../Assets/Resources/Jieting/Pixel/MainMenu.png)的坐标绘制并处理点击，上下边缘适配安全区。
+![菜单底图，历史战绩和头像由游戏绘制](MainMenu.png)
+
+使用内置 ImageGen，以 [OpeningDusk.png](../../../Assets/Resources/Jieting/Pixel/OpeningDusk.png) 为底图生成。Unity [主菜单](../../../Assets/Scripts/JietingMenu.cs)按[同尺寸原画](../../../Assets/Resources/Jieting/Pixel/MainMenu.png)分段绘制，在「排行榜」上方留出一行绘制「历史战绩」，上下边缘适配安全区。
 
 ### 提示词
 

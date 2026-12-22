@@ -44,7 +44,8 @@ namespace Shachang
         {
             Color warning=game.Flight>=EscapeLimit-2?Coral:Gold;
             Box(17,top+4,192,65,Ink);
-            Text(17,top+4,192,31,$"远遁 {game.Flight} / {EscapeLimit}",23,warning,true,true);
+            ActionGlyph(IntentIcon.Leave,51,top+20,27);
+            Text(80,top+4,101,31,$"{game.Flight} / {EscapeLimit}",23,warning,true,true);
             Text(17,top+32,192,29,"每轮 +2  冲锋 −2",19,Paper,true,true);
             Fill(new Rect(23,top+61,180,6),Rule);
             Fill(new Rect(23,top+61,180f*game.Flight/EscapeLimit,6),warning);

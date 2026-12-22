@@ -1,0 +1,73 @@
+--- a/Assets/Scripts/Battle.cs
++++ b/Assets/Scripts/Battle.cs
+@@ -1020,6 +1020,8 @@
+         internal bool LastFortRound => Sc84Balance && Boss.Fortifying && Round==SortieRound-1;
+         public int FortGuard => (Sc84Balance?3:5)*Scale;
+         internal int FortMorale => Sc84Balance?1:10;
++        bool secondPhase, reserves;
++        readonly bool lateElite;
+         readonly bool secondActElite, thirdActBoss;
+         const int RampartBreakRound=6;
+         bool LimitedRampart => Special==Encounter.Rampart && Campaign.HasSc85Balance(RulesVersion);
+@@ -2321,6 +2323,7 @@
+             this.history=history;
+             bool small=room==Room.Skirmish, elite=room==Room.Elite;
+             int center=small?0:elite?3:6, flank=small?0:elite?2:4;
++            lateElite=act==3 && elite && !FinalBoss;
+             secondActElite=Sc84Balance && elite && act==2;
+             thirdActBoss=Sc84Balance && room==Room.Boss && act==3;
+             bool fortified=room==Room.Boss && campaign?.FortifiedBoss==true;
+@@ -3851,6 +3854,17 @@
+                 return;
+             }
+             target.Health=Math.Max(0,target.Health-(damage-blocked));
++            if(!reserves && (secondActElite || lateElite) && Round==1 && Boss.Alive &&
++                ((target==Boss && Boss.Health*2<=Boss.MaxHealth) || (!target.Alive && WingCount==0))) {
++                reserves=true;
++                Boss.Guard+=(lateElite?6:4)*Scale;
++                Boss.Morale+=lateElite?2:1;
++            }
++            if(thirdActBoss && !secondPhase && Boss.Alive && Boss.Health*2<=Boss.MaxHealth) {
++                secondPhase=true;
++                Boss.Morale+=2;
++                Boss.Guard+=4*Scale;
++            }
+             if(ScriptedEncounter && damage>0) EncounterHit(target,damage>blocked);
+             if(!target.Alive && target.IsWolf && NewOrders)
+                 foreach(var ally in Enemies) if(ally.Alive) ally.AllyFell();
+@@ -4294,9 +4308,23 @@
+             rested=ChargeCount=MovesThisTurn=WindRewards=0;
+             shortBowUsed=false;
+             grain=TurnGrain;
++            bool prepared=campaign?.Act==1 && (DefendingCamp || Mobei ||
++                (campaign.Current==Room.Elite && (Bandits || Special==Encounter.Yanmen)));
++            if(prepared && !IsExtraTurn && Round<=3) {
++                grain++; TurnGrain++;
++                if(opening && !GuardLocked) Guard=Adjust(Guard,2*Scale);
++            }
+             if(!IsExtraTurn && (Boss.ScorchedEarth || LimitedRampart || secondActElite || (thirdActBoss && Tumu))) {
+                 if(Sc84Balance && Boss.ScorchedEarth && Round>=SortieRound) Boss.Fortifying=false;
+                 foreach(var unit in Enemies) unit.Morale+=ScheduledMorale(unit,Round);
++            }
++            if(!IsExtraTurn && (secondActElite || thirdActBoss) && (Round==2 || Round==4)) {
++                if(Center.Alive && WingCount>0) {
++                    foreach(var unit in Enemies) if(unit.Alive) unit.Morale++;
++                } else if(Round==2 && Boss.Alive && WingCount==0) {
++                    Boss.Guard+=3*Scale;
++                    Boss.Morale++;
++                }
+             }
+             killedThisTurn=attackedThisTurn=EnteredRangeThisTurn=false;
+             gainedPower=false;
+@@ -4395,6 +4423,11 @@
+                 InsertDraw(available-random.Next(Math.Min(15-reservedCount,available+1)),Card.Overlord);
+             }
+             int count=HandSize+(opening ? campaign?.InitialDraw ?? 0 : 0)+(Lone && unityRide ? 1 : 0)-nightPenalty+extraStarters+DodgeDraw+NextStillDraw+NextBlockDraw+(opening && Treasures.Contains(Treasure.ImperialToken)?2:0)+(opening && Treasures.Contains(Treasure.SixTeachings)?2:0);
++            if(opening && prepared) count++;
++            if(prepared && DefendingCamp && !IsExtraTurn && Round==3) {
++                count++;
++                Guard=Adjust(Guard,2*Scale);
++            }
+             if(guaranteed>0) count=Math.Max(count,guaranteed);
+             if(Yiling) DrawYiling(count);
+             else Draw(count);

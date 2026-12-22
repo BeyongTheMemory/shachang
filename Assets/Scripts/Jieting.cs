@@ -71,23 +71,24 @@ namespace Shachang
         Texture2D openingTreasures => PixelSheet("OpeningTreasures");
         int selectedTreasure;
         int selectedReward;
-        bool rewardTools;
         bool Riding => field.Riding;
         Battlefield field;
         internal Battle Game => game;
         internal Battlefield Field => field;
         internal bool PreviewClock;
-        bool details;
+        enum GameDialog { None, Help, Restart, Replay }
+        GameDialog dialog;
+        bool restart => dialog==GameDialog.Restart;
         string impact, order;
-        bool Modal => help || restart || details || Inspecting || game?.State!=Phase.Command;
-        bool help, restart;
+        int moraleImpact;
+        bool Modal => dialog!=GameDialog.None || Inspecting || game?.State!=Phase.Command;
         string notice;
         float until;
         int selected=-1, selectedKit=-1;
         bool ChoosingKit => selectedKit>=0;
         internal bool Discarding => ChoosingKit && game.Bag[selectedKit]==Kit.BrickForJade;
         internal bool Targeting => selected>=0;
-        bool Ready => !Modal && !Busy && !Replaying;
+        bool Ready => journalPage==JournalPage.Closed && !Modal && !EnlargedCard.HasValue && !Busy && !Replaying;
         bool Active => Ready && !Targeting && !ChoosingKit;
         // Only creating a new run may consult external entropy.
         static int NextSeed() => System.BitConverter.ToInt32(System.Guid.NewGuid().ToByteArray(),0) & int.MaxValue;
@@ -120,17 +121,27 @@ namespace Shachang
             if(!mainMenu && !openingDusk) StartCampaign(NextSeed());
         }
 
-        internal void OpenRestart() => restart=true;
-        internal void OpenHelp() => help=true;
-        internal void OpenHandDetails() => details=true;
-        internal void OpenRewardTools() => rewardTools=true;
+        internal void OpenRestart() => ReplaceDialog(GameDialog.Restart);
+        internal void OpenHelp() => ReplaceDialog(GameDialog.Help);
+        internal void OpenReplayTools() => ReplaceDialog(GameDialog.Replay);
+        internal void CloseDialog() => ReplaceDialog();
 
-        internal void CloseDialog()
+        // Transient views replace each other. The campaign or battle owns the return screen.
+        void ReplaceDialog(GameDialog next=GameDialog.None,JournalPage page=JournalPage.Closed)
         {
             if(RevealedChoice) return;
+            if(journalPage!=JournalPage.Closed) CloseJournal();
             if(Inspecting) CloseInspection();
-            else if(rewardTools) rewardTools=false;
-            else help=restart=details=false;
+            if(shopPanel!=ShopPanel.Home) ResetShop();
+            yilingRoster=false;
+            EnlargedCard=null;
+            ClearPointer();
+            dialog=next;
+            if(page==JournalPage.Guide) {
+                actionGuide=game!=null && game.State==Phase.Command && campaign?.OnMap!=true;
+                actionPage=0;
+            }
+            journalPage=page;
         }
 
         internal void StartBattle(int seed,string version=Battle.Version)
@@ -178,7 +189,9 @@ namespace Shachang
             if(game!=null) {
                 game.CardsGeneratedOrExhausted+=BeginCardFlight;
                 // Resolve from the actual formation, including fights inside mystery rooms.
-                ground=game.ScriptedEncounter ? ChapterTerrain() : game.Bitiguan ? TerrainKind.Bitiguan : game.Tongguan ? TerrainKind.Tongguan : game.Tumu ? TerrainKind.NorthernPlain : game.Mobei ? TerrainKind.Mobei : game.LiMu ? (game.DefendingCamp ? TerrainKind.LianPoFort : TerrainKind.ZhaoKuoSortie) : game.ZhangHe ? (game.CutOff ? TerrainKind.Summit : TerrainKind.City) :
+                ground=game.Rebels ? (campaign.Mobei ? TerrainKind.Mobei : campaign.Tumu ? TerrainKind.NorthernPlain :
+                    campaign.Xiangfan ? TerrainKind.Xiangfan : campaign.NorthernExpedition ? TerrainKind.JinCamp : TerrainKind.BanditPass) :
+                    game.ScriptedEncounter ? ChapterTerrain() : game.Bitiguan ? TerrainKind.Bitiguan : game.Tongguan ? TerrainKind.Tongguan : game.Tumu ? TerrainKind.NorthernPlain : game.Mobei ? TerrainKind.Mobei : game.LiMu ? (game.DefendingCamp ? TerrainKind.LianPoFort : TerrainKind.ZhaoKuoSortie) : game.ZhangHe ? (game.CutOff ? TerrainKind.Summit : TerrainKind.City) :
                     game.JinGeneral ? TerrainKind.JinCamp :
                     ChangpingBoss ? (campaign.StratagemAccepted==true ? TerrainKind.ZhaoKuoSortie : TerrainKind.LianPoFort) :
                     game.ZhaoVanguard ? TerrainKind.ZhaoKuoSortie : game.ZhaoScouts ? TerrainKind.BanditPass :
@@ -190,11 +203,10 @@ namespace Shachang
             }
             ResetBars();
             CancelSelection();
-            help = restart = details = false;
+            dialog=GameDialog.None;
             CurrentTab=Tab.Action;
             selectedTreasure=selectedReward=0;
             trainingPage=trainingCard=-1;
-            rewardTools=false;
             CloseInspection();
             EnlargedCard=null;
             ClearPointer();
@@ -313,11 +325,16 @@ namespace Shachang
             }
             float scale = Mathf.Min(area.width / Width, area.height / (MinHeight + titleHeight));
             height = Mathf.Min(1640, area.height / scale - titleHeight);
+            if(focusAfterResume) {
+                focusAfterResume=false;
+                FocusRoute();
+                if(game!=null) field.Resize(Arena.height);
+            }
             var origin = new Vector3(area.center.x - Width * scale / 2,
                 Screen.height - area.center.y - (height - titleHeight) * scale / 2, 0);
             GUI.matrix = Matrix4x4.TRS(origin, Quaternion.identity, Vector3.one * scale);
             if(FinalTransition) { DrawFinalTransition(titleHeight); return; }
-            if(ShowingActIntro) { DrawActIntro(titleHeight); return; }
+            if(ShowingActIntro && journalPage!=JournalPage.Chronicle) { DrawActIntro(titleHeight); return; }
             if (ShowGameTitle && Event.current.type == EventType.Repaint) {
                 Box(0,-titleHeight,Width,titleHeight,Ink);
                 Box(24,-57,6,32,Red);
@@ -330,8 +347,8 @@ namespace Shachang
                 return;
             }
             if(e.type==EventType.MouseDown) pressed=default;
-            if(ShowGameTitle && !mainMenu) JournalMenu();
             if(journalPage!=JournalPage.Closed) { DrawJournal(); return; }
+            if(ShowSeal) { DrawSeal(); return; }
             if(e.type==EventType.KeyDown && heldCard.HasValue && e.keyCode==KeyCode.Escape) {
                 AbortPointer();
                 e.Use();
@@ -348,10 +365,13 @@ namespace Shachang
         {
             if(YilingStory && !Busy && !CardsInFlight) { DrawYilingEnding(); return; }
             if(FerryStory && !Busy && !CardsInFlight) { DrawFerryEnding(); return; }
+            var e=Event.current;
+            bool overlay=Modal && !Busy && (InReview || !FinalEnded && campaign?.FinalReady!=true);
+            // Only the visible dialog receives input. Keep the battlefield as its backdrop.
+            if(overlay && e.type!=EventType.Repaint && e.type!=EventType.Layout) { Overlay(); return; }
             Rect arena=Arena;
             float bottom=arena.yMax;
             field.Resize(arena.height);
-            var e=Event.current;
             Header();
             if(game.DefendingArmy) DrawCampOrders();
             var beforeShake=GUI.matrix;
@@ -370,7 +390,8 @@ namespace Shachang
             }
             Footer();
             if(e.type==EventType.Repaint) DrawCardFlight();
-            if(Modal && !Busy && (InReview || !FinalEnded && campaign?.FinalReady!=true)) { Overlay(); return; }
+            if(EnlargedCard.HasValue) return;
+            if(overlay) { Overlay(); return; }
             if(dragging && e.type==EventType.Repaint) DrawAim();
             if(e.rawType==EventType.MouseUp) pressed=default;
             if(e.type!=EventType.KeyDown) return;
@@ -467,7 +488,11 @@ namespace Shachang
                 return;
             }
             var origin=HandRect(index,HandTop).center;
+            // An exhausted card can still be visible after the hit spends its bonuses.
+            var move=DisplayedCard(card);
+            HandLabel? snapshot=move.Exhaust ? HandText(card,move,target) : null;
             if(!game.Commit(index,target,discardIndex)) return;
+            resolvingLabel=snapshot;
             resolvingHandCenter=origin;
             CancelSelection();
             if(card==Card.Ferry) {
@@ -501,13 +526,12 @@ namespace Shachang
                 discardFlightIndex=-1;
                 resolvingHandCenter=null;
                 field.Signal(recruit ? (card==Card.Replenish ? Card.ShieldSummon : Card.Cavalry) : card);
-                var move=DisplayedCard(card);
-                if(card>=Card.DrawString && card<=Card.SunShot) {
+                if(card==Card.StringWind || (card>=Card.DrawString && card<=Card.SunShot)) {
                     if(game.Guard>previousGuard) field.Defend();
                     string status=game.AtFullTension?"满弦 · 首箭破防":$"弓力 {game.BowPower}/{game.BowLimit}";
                     string change=game.BowPower>previousPower ? $"弓力 +{game.BowPower-previousPower}" :
                         card==Card.RelaxString?$"抽到 {game.Hand.Count-count} 张":move.Name;
-                    Notify(change+" · "+status);
+                    Notify(change+" · "+(game.StringWindGain>0 ? $"弦动如风 · 距离 +{game.StringWindGain}" : status));
                 } else if(card==Card.ReinIn) {
                     if(game.Guard>previousGuard) field.Defend();
                     Notify($"距离 −{previousDistance-game.Distance} · 防御 +{game.Guard-previousGuard}");
@@ -519,7 +543,7 @@ namespace Shachang
                         (game.Distance>previousDistance ? $" · 距离 +{game.Distance-previousDistance}" : ""));
                 } else if(game.LifeCost(card)>0) {
                     if(game.Guard>previousGuard) field.Defend();
-                    string result=card==Card.BurnBlood ? "下张牌免费" : card==Card.BitterRuse ?
+                    string result=card==Card.BloodRecruit ? "召唤 1 队盾兵" : card==Card.BurnBlood ? "下张牌免费" : card==Card.BitterRuse ?
                         $"抽到 {game.Hand.Count-count} 张" : $"防御 +{game.Guard-previousGuard}";
                     string paid=game.Revived && !revived ? "不屈复活至 1 生命" : $"生命 −{previousHealth-game.Health}";
                     Notify(paid+" · "+result);
@@ -553,6 +577,8 @@ namespace Shachang
                 } else if(card==Card.Qingye) Notify($"清野进入弃牌堆 · 可用粮草 {game.Grain}");
                 else if(card==Card.Draw || card==Card.Courier) Notify($"抽到 {game.Hand.Count-count} 张 · 手牌 {game.Hand.Count}/{HandLimit}");
                 else if(card==Card.GrainRaid) Notify($"轻骑劫粮 · 粮草 +{game.RaidGrain}");
+                else if(card==Card.ChargeRecruit) Notify("召唤一队骑兵"+(game.Distance>previousDistance ? $" · 距离 +{game.Distance-previousDistance}" : ""));
+                else if(card==Card.FlankingRide) Notify($"迂回包抄 · 距离 {previousDistance} → {game.Distance}");
                 else if(card==Card.Plunder) Notify("趁势夺粮 · 粮草 +2");
                 else if(card==Card.Forage) Notify($"以战养战 · 粮草 +{game.CavalryCount}");
                 else if(card==Card.Recruit) Notify($"抽到 {game.Hand.Count-count} 张"+(recruit ? " · 召唤一队骑兵" : ""));
@@ -565,18 +591,22 @@ namespace Shachang
                 } else if(card==Card.Calibrate || card==Card.BreakWind || card==Card.Restock || card==Card.Sidestep) Notify($"{move.Name} · 手牌 +{game.Hand.Count-count} · 距离 {game.Distance}");
                 else if(card==Card.Lure || card==Card.FullDraw) Notify($"{move.Name} · 距离 {game.Distance} · 粮草 {game.Grain}");
                 else if(card==Card.QuickRetreat) Notify($"急退 · 距离 +{game.Distance-previousDistance}"+(game.Hand.Count>count ? $" · 抽到 {game.Hand.Count-count} 张牌" : ""));
-                else if(card==Card.ChaseWind) Notify($"追风 · 本回合增距还可抽 {game.WindDrawsLeft} 张牌");
+                else if(card==Card.ChaseWind) Notify($"追风 · 本回合增加距离还可抽 {game.WindDrawsLeft} 张牌");
                 else if(card==Card.DrawBow || card==Card.ShedGuard) Notify($"{move.Name} · 距离 +{game.Distance-previousDistance}");
-                else if(card==Card.Roam) Notify($"游弋 · 本回合减距还可抽 {game.RoamDrawsLeft} 张牌");
-                else if(card==Card.SwiftWind) Notify("其疾如风 · 每回合首次增距额外 +2");
+                else if(card==Card.Roam) Notify($"游弋 · 本回合减少距离还可抽 {game.RoamDrawsLeft} 张牌");
+                else if(card==Card.SwiftWind) Notify("其疾如风 · 每回合首次增加距离时，额外增加 2 点距离");
                 else if(card==Card.ArrowMomentum) Notify($"箭势如虹 · 每张攻击牌使后续伤害 +{game.Scale}");
                 else if(card==Card.Stockpile) Notify($"蓄势待发 · 当前距离可获 {game.ReserveGrain} 粮草");
                 else if(card==Card.FieryAssault) Notify($"侵略如火 · 每耗 1 距离，本回合攻击伤害 +{game.Scale}");
                 else if(card==Card.FlyingGeneral) Notify("飞将 · 每回合首张攻击保留距离");
                 else if(card==Card.MasterArcher) Notify("神射 · 最佳射程扩大至 2 至 6");
-                else if(card==Card.LightningRide) Notify("风驰电掣 · 每回合首次增距粮草 +1");
+                else if(card==Card.LightningRide) Notify("风驰电掣 · 每回合首次增加距离时，粮草 +1");
                 else if(card==Card.Unerring) Notify("箭无虚发 · 每回合首次进入射程抽 2 张");
                 else if(card==Card.MountedArchery) Notify($"骑射 · 下回合起距离重置为 {ArcherDistance}");
+                else if(card==Card.DodgeIntent) Notify("闪避 +1 · 成功闪避获得剑意");
+                else if(card==Card.VolleyPower) Notify("连珠蓄势 · 每多射一箭，弓力 +1");
+                else if(card==Card.HoldGround) Notify("坚守阵地 · 每回合首次全挡召唤盾兵");
+                else if(card==Card.SwordTraining) Notify("以战养剑 · 每命中 3 剑，剑意 +1");
                 else if(card==Card.Relentless) Notify($"连绵不绝 · {(game.ComboPlayedThisTurn?"下回合":"本回合")}首张连击牌 +{game.RelentlessStacks} 剑");
                 else if(card==Card.Replenish) Notify(recruit ? "补充兵员 · 召唤一队盾兵" : $"盾兵合计恢复 {healing} 点生命");
                 else if(card==Card.HiddenBlade) Notify($"防御 −{2*game.Scale} · 抽到 {game.Hand.Count-count} 张");
@@ -638,12 +668,14 @@ namespace Shachang
             else if(game.TurnGrain<normal) Notify($"破釜沉舟 · 本回合粮草 −{normal-game.TurnGrain}");
             else if(game.GuardingPass && !game.IsExtraTurn && game.Round==3) Notify("河北急报 · 诸郡纷纷归唐");
             else if(game.GuardingPass && !game.IsExtraTurn && game.Round==5) Notify("河北急报 · 叛军北路已断");
-            else if(game.Sortie && !game.IsExtraTurn && game.Round==4) Notify("东风骤起 · 提防火攻");
+            else if(game.Sortie && !game.IsExtraTurn && game.Round==4) Notify("东风骤起");
             else if(game.Mobei && !game.IsExtraTurn && game.Round==7) Notify("霍去病已先行 · 冲锋可截住左贤王");
             else if(game.Escort && !game.IsExtraTurn && game.Round==3) Notify("粮草送达 · 霍去病已会合");
-            else if(game.DefendingCamp && game.Round==6 && !game.IsExtraTurn) Notify("桓齮回援 · 赵骑下轮围杀");
+            else if(game.Sc84Balance && game.DefendingCamp && game.Round==3 && !game.IsExtraTurn)
+                Notify("守营 · 士气 −1 已解除");
+            else if(game.DefendingCamp && game.Round==6 && !game.IsExtraTurn) Notify("桓齮回援");
             else if(game.AmbushNow && game.CanAmbush && !game.Rescuing)
-                Notify(game.Hand.Contains(Card.Rescue) ? "十面埋伏 · 可打出舍身相护" : "十面埋伏 · 先破边骑救桓齮");
+                Notify(game.Hand.Contains(Card.Rescue) ? "可打出舍身相护" : "先破边骑救桓齮");
             else if(game.IsExtraTurn) Notify("动如雷霆 · 额外回合");
             else if(game.Loot!=null) {
                 Notify(game.Loot);
@@ -705,6 +737,7 @@ namespace Shachang
                 case 'R': EnterRoom(action.Index); break;
                 case 'C': ContinueRoute(action.Index); break;
                 case 'B': Exchange(action.Index); break;
+                case 'F': RefreshShop(); break;
                 case 'Y': TurnInItem(action.Index*10+action.Pick); break;
                 case 'H': campaign.Decide(action.Index); break;
                 case 'S': campaign.Rest(); break;
@@ -724,17 +757,8 @@ namespace Shachang
         void MarchNext()
         {
             var foe=game.NextAttacker;
-            string action=game.ScriptedEncounter || game.Wujiang ? foe.Name+" · "+foe.Intent : foe.Diverted ? foe.Name+" · "+foe.Intent : foe.BorderRider ? "赵国边骑 · "+foe.Intent : foe.Buffing ? foe.Name+" · "+(foe.Inspiring ? $"鼓舞 · 全体士气 +{Enemy.RallyMorale}" : foe.Intent) :
-                foe.Summoning ? (foe.IsMarauder ? "流寇招手 · 召唤同伴" : "狼王长嚎 · 召唤小狼") :
-                foe.SpreadingRumor ? "溃兵散布流言 · 我方士气 −1" :
-                foe.IsScout ? "赵军斥候 · 举盾防御" :
-                foe.IsVanguard ? (foe.Preparing ? "赵军先锋 · 拉开距离" : $"先锋冲锋 · 距离 {foe.ChargeDistance} · {foe.Damage} 伤害") :
-                foe.HasOrders && (foe.Order!=EnemyOrder.Attack || foe.IsWolf) ? foe.Name+" · "+foe.Intent :
-                foe.IsTiger ? "凶虎扑咬 · 击伤我方主将后加入两张受伤" :
-                foe.IsBear ? (game.Stunned ? "巨熊挥掌 · 本轮不会再次击晕" : "巨熊挥掌 · 击伤我方主将会造成击晕") :
-                foe.IsThief ? "飞贼突袭 · 击伤我方主将后偷牌" :
-                foe.IsBandit ? foe.Name+" · "+foe.Intent : foe.Name+"进攻 · "+foe.Damage+" 伤害";
-            BeginAction(action,foe.Slot);
+            actingPlan=game.PlanFor(foe);
+            BeginAction(foe.Name,foe.Slot);
         }
 
         void EnemyReturned()
@@ -763,6 +787,7 @@ namespace Shachang
             until=0;
             order=name;
             impact=null;
+            moraleImpact=0;
             bowSoundPlayed=false;
             if(game.FinalBoss && attacker.HasValue) StartFinalCast();
             field.March(attacker,game.Pending);
@@ -784,16 +809,21 @@ namespace Shachang
             Advance(Time.unscaledDeltaTime);
             if(campaign!=null && (campaign.OnMap || campaign.Complete || game?.State==Phase.Held || game?.State==Phase.Overrun))
                 RecordProgress();
+            SaveCheckpoint();
         }
 
         internal void Advance(float dt)
         {
+            if(journalPage==JournalPage.Chronicle) return;
             if(ShowingActIntro) {
-                actTime+=dt;
+                // Hold a legible memory a little longer, keeping tap-to-skip intact.
+                actTime+=actTime>=.45f && actTime<1.5f && ReadingMemory ? dt*.36f : dt;
                 if(actTime>=ActDuration) EndActIntro();
                 return;
             }
             if(FinalTransition) { AdvanceFinalTransition(dt); return; }
+            if(campaign?.FinalReady==true) SyncChronicle();
+            if(ShowSeal) return;
             if(!Busy && !CardsInFlight && !InReview) {
                 if(campaign?.FinalReady==true && !Replaying && !FerryStory && !YilingStory) { BeginFinal(); return; }
                 if(FinalEnded) { EndFinal(); return; }
@@ -849,6 +879,7 @@ namespace Shachang
                 areaScore=game.FinalDamage;
                 int life=game.Health;
                 game.Resolve();
+                if(game.StringWindGain>0) Notify($"弦动如风 · 距离 +{game.StringWindGain}");
                 if(life>game.Health) HeroHit=new HitBar(life,game.Health,false);
                 resolvingHandCenter=null;
                 foreach(var enemy in game.Enemies) {
@@ -885,7 +916,15 @@ namespace Shachang
                 bool evading=foe.Evading, covered=foe!=game.PendingTarget;
                 bool showOthers=game.Pending==Card.TwinEagles || game.PursuitStacks>0 || game.HasRideDamage || IsCharge(game.Pending);
                 if(showOthers) SnapshotEnemies();
+                bool training=game.SwordTrainingActive && SwordAction(game.Pending);
+                int beforePower=game.BowPower;
                 game.ResolveCardContact();
+                if(game.VolleyPowerActive && game.BowPower>beforePower) {
+                    string extra=game.StringWindGain>0 ? $" · 距离 +{game.StringWindGain}" : "";
+                    Notify($"连珠蓄势 · 弓力 +{game.BowPower-beforePower}"+extra);
+                } else if(game.StringWindGain>0) Notify($"弦动如风 · 距离 +{game.StringWindGain}");
+                if(training && !game.Pending.HasValue && game.SwordIntent>0 && game.State==Phase.Command)
+                    Notify($"以战养剑 · 剑意 +{game.SwordIntent}");
                 if(life>game.Health) HeroHit=new HitBar(life,game.Health,false);
                 if(showOthers) ShowPursuitHits();
                 if(!game.Pending.HasValue) resolvingHandCenter=null;
@@ -942,25 +981,10 @@ namespace Shachang
                 impact=game.HuanLife>0 ? "桓齮 −"+(life-game.HuanLife) : "桓齮战死";
                 return;
             }
-            if(actor.SpreadingRumor) {
-                impact="士气 −1";
-                ResolveContact();
-                return;
-            }
-            if(actor.Supporting) {
-                impact=actor.Intent;
-                ResolveContact();
-                return;
-            }
-            if(actor.Preparing) {
-                impact=actor.IsScout ? $"防御 +{game.Scale}" : "距离 +2";
-                ResolveContact();
-                return;
-            }
-            if(actor.Buffing || actor.Summoning) {
-                impact=actor.Summoning ? (actor.IsMarauder ? "流寇增援 · 本轮待命" : "小狼加入战斗") :
-                    actor.Fortifying ? $"防御 +{game.FortGuard}" : $"士气 +{Enemy.RallyMorale}";
-                if(actor.Summoning && actor.IsMarauder) order=impact;
+            if(actor.SpreadingRumor || actor.Supporting || actor.Preparing || actor.Buffing || actor.Summoning) {
+                impact="";
+                if(actor.DrumReady) moraleImpact=1;
+                else if(actor.Inspiring) moraleImpact=Enemy.RallyMorale;
                 ResolveContact();
                 return;
             }
@@ -970,13 +994,14 @@ namespace Shachang
             int blocked=game.Blockable(actor);
             int trenches=game.Trenches;
             bool mirror=game.MirrorReady;
-            int shields=game.ShieldCount;
+            int shields=game.ShieldCount, intent=game.SwordIntent;
             int riders=0;
             foreach(var rider in game.Riders) riders+=rider.Life;
             ResolveContact();
             if(game.LastDodged) {
                 field.Dodge();
                 impact=game.WanderingActive ? $"闪避 · 下回合多抽 {game.DodgeDraw} 张" : "闪避";
+                if(game.SwordIntent>intent) impact+=" · 剑意 +1";
                 return;
             }
             int loss=previous-game.Health;
@@ -989,6 +1014,10 @@ namespace Shachang
             else if(wine && game.WineUsed) impact+=$"  家酿救命后消失 · 生命 {game.Health}";
             else if(immune && damage>0) impact="不屈免伤";
             else if(loss>0) impact+="  生命 −"+loss;
+            if(shields<game.ShieldCount && game.HoldGroundActive) {
+                impact+="  盾兵 +1";
+                field.Signal(Card.ShieldSummon);
+            }
             if(shields>game.ShieldCount && game.ShieldMoraleOnDeath>0)
                 impact+="  士气 +"+((shields-game.ShieldCount)*game.ShieldMoraleOnDeath);
             if(game.Countered) field.CounterPush();
@@ -1024,15 +1053,35 @@ namespace Shachang
 
         void PanelBand(float y,float h) => Box(0,y,Width,h,Ink);
 
+        Texture2D headerGear;
+
+        // One hit area for the icon and label, aligned to the same edge on every page.
+        bool HeaderButton(bool options,float barHeight,bool enabled)
+        {
+            var rect=new Rect(options?Width-118:8,(barHeight-56)/2,110,56);
+            bool hover=enabled && rect.Contains(Event.current.mousePosition);
+            ButtonFace(rect,hover?Rule:Panel,false,enabled);
+            float y=rect.center.y;
+            if(options) {
+                if(!headerGear) headerGear=Resources.Load<Texture2D>("Jieting/HeaderGear");
+                GUI.DrawTexture(new Rect(rect.x+10,y-16,32,32),headerGear);
+            } else Icon(Symbol.Book,rect.x+26,y,34);
+            Text(rect.x+44,rect.y,58,rect.height,options?"选项":"军略",25,enabled?Paper:Grey,true,true);
+            if(!enabled || !Click(rect)) return false;
+            if(options) OpenOptions();
+            else OpenHelp();
+            return true;
+        }
+
         void Header()
         {
             PanelBand(0,68);
-            if(Button(8,6,110,56,"军略",false,Active)) OpenHelp();
+            HeaderButton(options:false,68,Active);
             if(InReview) {
                 if(Button(602,6,110,56,"战报",true,!Busy)) { BackToReport(); GUIUtility.ExitGUI(); }
             } else if(Replaying) {
                 if(Button(602,6,110,56,WatchOnly?"返回":"接管",true)) StopReplay();
-            } else if(Button(602,6,110,56,"重开",false,Active)) OpenRestart();
+            } else HeaderButton(options:true,68,Active);
             if(game.FinalBoss) {
                 string score=$"第 {FinalRound} 轮    累计伤害  {game.FinalDamage:N0}";
                 bool tip=Time.unscaledTime<until && !Modal && !Busy && !PreviewClock;
@@ -1057,8 +1106,9 @@ namespace Shachang
             if(game.ZhaoTroops) battleName="长平 · 赵军"+game.Center.Name;
             if(game.Boss.IsTiger) battleName="大型遭遇 · 凶虎";
             if(game.Boss.IsBear) battleName="大型遭遇 · 巨熊";
-            if(game.Routed) battleName="小型遭遇 · 溃兵";
-            if(game.Marauders) battleName="小型遭遇 · 流寇";
+            if(game.Routed) battleName=game.RumorRoundsLeft>0 ? $"溃兵 · 流言余{game.RumorRoundsLeft}轮" : "小型遭遇 · 溃兵";
+            if(game.Rebels) battleName=(game.Leaderless?"小型遭遇 · ":"大型遭遇 · ")+game.RebelTitle;
+            if(game.Marauders) battleName=game.MarauderReserves<0 ? "小型遭遇 · 流寇" : $"流寇 · 援军余{game.MarauderReserves}人";
             if(game.ThiefEncounter) battleName="小型遭遇 · 飞贼";
             if(game.Bandits) battleName=game.Leaderless?"小型遭遇 · 山贼":"大型遭遇 · 山贼";
             if(game.WolfPack) battleName=game.Leaderless?"小型遭遇 · 野狼":"大型遭遇 · 狼王";
@@ -1084,10 +1134,15 @@ namespace Shachang
             if(ChoosingKit) label=KitNames[(int)game.Bag[selectedKit]]+" · 选择使用或取消";
             if(FieldDrag) label="拖到战场松开，移出战场取消";
             if(field.Moving) {
+                if(field.EnemyTurn) {
+                    Text(130,0,207,68,order,FitLabel(order,201,28,true),Gold,true,true);
+                    DrawPlan(new EnemyPlan{Now=actingPlan.Now,Also=actingPlan.Also},441,34,202,35);
+                    return;
+                }
                 label=order;
                 if(field.MultiStrike) {
                     int blade=field.BladeIndex+1;
-                    label+=" · 第"+(blade<=9 ? "一二三四五六七八九"[blade-1].ToString() : blade.ToString())+(field.EnemyTurn?(game.Bandits?"刀":"击"):field.Shooting?"箭":"剑");
+                    label+=" · 第"+(blade<=9 ? "一二三四五六七八九"[blade-1].ToString() : blade.ToString())+(field.Shooting?"箭":"剑");
                 }
             }
             else if(chargeTime>0) label=chargeTime>LastCharge*.5f?"项羽 · 死亡冲锋":$"项羽战死 · 灌婴剩 {game.ChargeRemainder} 血";
@@ -1096,8 +1151,6 @@ namespace Shachang
             else if(field.ShowingStronghold) label=notice;
             else if(field.ShowingFlood) label=$"水淹七军 · 全体敌军 {game.FloodDamage} 点伤害";
             else if(Time.unscaledTime<until && !Modal) label=notice;
-            if(Targeting && hoverEnemy!=null && game.TriggersPursuit(game.Hand[selected],hoverEnemy))
-                label=PursuitWarning();
             if(game.Bitiguan && Targeting && hoverEnemy!=null && IsAttack(game.Hand[selected]) && game.CanTarget(game.Hand[selected],hoverEnemy)) {
                 int loss=game.BitiLoss(game.Hand[selected],hoverEnemy);
                 label=game.WineReady ? $"出牌后结束回合 · 预计剩余生命 {game.Health-loss}" : $"出牌后结束回合 · 预计失血 {loss}";
@@ -1105,7 +1158,7 @@ namespace Shachang
             if(HuoCharging) label=$"霍去病 · 直击左贤王 {game.HuoImpact}";
             if(allyTime>0) label=$"桓齮突袭 · 直击李牧 {game.HuanDamage}";
             if(raidTime>0) label="黑鸦哨 · 黑骑奇袭";
-            if(InReview && !field.Moving) label=(watchingReview?"回看 · ":"试打 · ")+label;
+            if(InReview && !field.Moving) label="重试 · "+label;
             if(label.Length>20) Paragraph(120,0,464,68,label,21,Gold);
             else Text(120,0,464,68,label,label.Length>16?22:label.Length<=14?30:27,Hex(0xffd57c),true,true);
         }
@@ -1137,7 +1190,9 @@ namespace Shachang
             if(game.FinalBoss && enemy==game.Boss) return FinalTarget;
             Vector2 p=EnemyBarPosition(enemy.Slot);
             float bottom=field.EnemyPosition(enemy.Slot).y+4;
-            if((game.Wujiang || game.ScriptedEncounter) && enemy==game.Boss && game.Center.Alive && !field.Moving)
+            // On short screens the front rank's nameplate can reach the leader's feet.
+            if(enemy==game.Boss && game.Center.Alive && !field.Moving &&
+                (game.Wujiang || game.ScriptedEncounter || game.ThiefEncounter || game.Bandits || game.WolfPack))
                 bottom=Mathf.Min(bottom,EnemyBarPosition(Slot.Center).y-3);
             return Rect.MinMaxRect(p.x-99,p.y-3,p.x+99,bottom);
         }
@@ -1147,6 +1202,17 @@ namespace Shachang
             string label=status.WeakenedRounds>0 ? $"力竭{status.WeakenedRounds}轮" : "";
             if(status.ExposedRounds>0) label+=(label.Length>0?"  ":"")+$"破绽{status.ExposedRounds}轮";
             return label;
+        }
+
+        const int MoraleMark=8;
+        void DrawMoraleGain(float x,float centerY,float size,int amount,bool floating=false)
+        {
+            float y=centerY-size/2;
+            Tile(new Rect(x,y,size,size),marks,MoraleMark);
+            string delta="+"+amount;
+            int fontSize=Mathf.RoundToInt(size*.77f);
+            if(floating) Text(x+size,y+2,size,size,delta,fontSize,Ink,true,true);
+            Text(x+size,y,size,size,delta,fontSize,floating?Gold:Jade,true,true);
         }
 
         void EnemyPanel(Enemy enemy,float top)
@@ -1160,8 +1226,6 @@ namespace Shachang
                 IsAreaAttack(game.Hand[sourceIndex]) && Arena.Contains(aimPoint) &&
                 (game.Hand[sourceIndex]!=Card.SweepCharge || enemy!=game.Boss);
             bool allowed=rain || (Targeting && game.CanTarget(game.Hand[selected],enemy));
-            bool protectedBoss=enemy==game.Boss && !game.BypassCenter && !(Targeting && BypassesProtection(game.Hand[selected])) &&
-                EnemyHit(Slot.Center).Shown(game.Center.Health)>0;
             bool locked=Targeting && !allowed;
             Rect hit=TargetRect(enemy);
             const float w=178;
@@ -1178,7 +1242,13 @@ namespace Shachang
             float plateHeight=EnemyPlateHeight(enemy.Slot);
             bool compact=plateHeight<Battlefield.PlateHeight;
             float row=compact?20:30;
-            PixelPanel(new Rect(left-border,y-border,w+2*border,plateHeight),allowed?Gold:Grey,Hex(0x10182c));
+            bool healing=false;
+            foreach(var unit in game.Enemies)
+                if(unit.Alive && !unit.Doubt && unit.Order==EnemyOrder.Heal && unit.HealTarget==enemy) {
+                    healing=true;
+                    break;
+                }
+            PixelPanel(new Rect(left-border,y-border,w+2*border,plateHeight),allowed?Gold:healing?Jade:Grey,Hex(0x10182c));
             int guard=VisibleGuard(enemy);
             bool armored=guard>0 && hp>0;
             var strip=new Rect(left+4,y+row-(armored?1:0),w-8,armored?6:4);
@@ -1186,7 +1256,7 @@ namespace Shachang
             HealthFill(strip,life,enemy.MaxHealth,pulse,true,armored);
             if(locked) Box(left,y,w,row,new Color(0,0,0,.46f));
             float nameY=y+(row-30)/2, intentY=y+row+(compact?3:0);
-            bool longName=game.Wujiang || game.ScriptedEncounter || game.Tongguan || game.Mobei || game.Tumu;
+            bool longName=game.Rebels || game.Wujiang || game.ScriptedEncounter || game.Tongguan || game.Mobei || game.Tumu;
             float lifeLeft=armored ? 66 : game.Bitiguan ? 105 : longName ? 88 : 72;
             float lifeWidth=armored ? 62 : game.Bitiguan ? 71 : longName ? 88 : 102;
             BarLabel(left+5,nameY,lifeLeft-6,enemy.Name,compact?17:game.Bitiguan || longName ? 19 : 23,pulse.Visible);
@@ -1197,57 +1267,23 @@ namespace Shachang
                 string armor=guard.ToString();
                 Text(left+148,y,28,row,armor,FitLabel(armor,28,compact?17:21,true),Gold,true,true);
             }
-            if(hp==0) {
-                Text(left,intentY,w,row+1,"击破",compact?17:22,Gold,true,true);
-                return;
-            }
+            if(hp==0) return;
             if(enemy.ScorchedEarth) {
                 Rect icon=new Rect(left-57,y-1,48,48);
                 FortIcon(icon);
                 if(Active && Click(icon)) OpenFort();
             }
-            string intent=locked && !enemy.Buffing && !enemy.Summoning && !enemy.IsBandit ? "受护 · "+enemy.Intent : enemy.Intent;
             if(enemy.IsThief && game.StolenCard.HasValue) {
-                intent=enemy.Intent;
                 Box(x+101,y+12,200,42,Gold);
                 Box(x+103,y+14,196,38,Ink);
                 Text(x+103,y+14,196,38,"偷走「"+game.StolenName+"」",22,Gold,true,true);
             }
-            if(game.ScoutRounds>0 && !enemy.BorderRider && !locked && !enemy.IsBarricade && !enemy.IsThief) {
-                if(enemy.HasOrders) intent+=" 下轮"+enemy.ForecastText;
-                else if(enemy.IsRouted) {
-                    string now=enemy.Doubt ? "狐疑" : enemy.SpreadingRumor ? "流言" : "攻击 "+enemy.Damage;
-                    intent=now+"  下轮"+(enemy.Forecast==0 ? "流言" : "攻击");
-                } else if(enemy.IsScout && game.ScoutPursuit) {
-                    if(enemy.Doubt) intent="狐疑 下轮"+(enemy.ScoutTurnsLeft==1 ? "逃脱" : enemy.Defended ? "整队" : "防御");
-                    else if(!enemy.Fleeing) intent+=enemy.Defended ? " 下轮逃脱" : " 下轮整队";
-                } else if(enemy.IsScout) intent=enemy.Doubt ? "狐疑 下轮"+(enemy.Defended?"逃跑":"防御") :
-                    enemy.Defended ? "本轮逃跑" : "防御 下轮逃跑";
-                else if(enemy.Staggered) intent=enemy.ChargeIntent;
-                else if(enemy.IsVanguard) intent=enemy.Doubt ? "狐疑 下轮"+(enemy.Power>0?"冲锋":"增距") :
-                    enemy.Power>0 ? "冲锋 "+enemy.Damage+" 下轮增距" : enemy.Forecast>0 ? "增距 下轮冲锋" : "增距 下轮增距";
-                else if(enemy.Fortifying) intent=(enemy.Doubt?"狐疑":"加防")+"  下轮加防";
-                else if(enemy.IsMarauder) intent+=" 下轮待定";
-                else if(enemy.Summoning) intent="召唤  下轮"+enemy.Forecast;
-                else if(enemy.IsBandit) {
-                    string now=enemy.Doubt?"狐疑":enemy.Inspiring?"鼓舞":$"{enemy.PredictedHit}×2";
-                    intent=now+"  下轮"+(enemy.Inspiring?"鼓舞":$"{game.Scale}×2");
-                } else intent+="  下轮"+enemy.Forecast;
-            }
-            bool preview=rain || (allowed && (campaign?.CavalryArts==true || SwordAction(game.Hand[selected]) || IsBowAttack(game.Hand[selected]) || game.Bitiguan || enemy.Status.ExposedRounds>0) && IsAttack(game.Hand[selected]));
-            if(game.HasIronArmor(enemy) && !preview) intent=$"限伤 {IronArmorLimit} · "+intent;
-            if(preview) intent=$"预计伤害 {game.PreviewAttack(game.Hand[rain ? sourceIndex : selected],enemy)}";
-            if(game.Recipient(enemy)!=enemy) intent="左军代受 · "+intent;
-            if(enemy.Evading) intent=preview ? "首击闪避" : "闪避1 · "+intent;
-            if(game.Trenches>0 && enemy.Attacking && !Busy && game.State==Phase.Command &&
-                game.StopsAtTrench(enemy,DraggedGuard()))
-                TrenchIcon(new Rect(left-17,intentY-6,45,37));
-            if(protectedBoss) Tile(new Rect(left+4,y+32,24,27),marks,12);
-            else if(!preview && !enemy.Staggered && enemy.Attacking && game.ScoutRounds==0 && game.Trenches==0)
-                Tile(new Rect(left+12,intentY+(compact?1:3),compact?17:23,compact?18:24),marks,13);
-            float inset=protectedBoss ? 25 : 0;
-            Text(left+inset,intentY,w-inset,row+1,intent,FitLabel(intent,w-inset,compact?17:game.ScoutRounds>0 || locked?19:22,intent.Length<=7),
-                preview?Gold:enemy.Diverted || enemy.TargetsHuan || (enemy.BorderRider && game.AmbushNext)?Coral:locked?Grey:enemy.SpreadingRumor?Coral:enemy.Attacking?Paper:Jade,true,intent.Length<=7);
+            bool trench=game.Trenches>0 && enemy.Attacking && !Busy && game.State==Phase.Command &&
+                game.StopsAtTrench(enemy,DraggedGuard());
+            if(trench) TrenchIcon(new Rect(left-17,intentY-6,45,37));
+            bool pursuit=Targeting && hoverEnemy!=null && game.TriggersPursuit(game.Hand[selected],hoverEnemy);
+            var plan=field.Moving && field.Attacker==enemy.Slot ? actingPlan : game.PlanFor(enemy,pursuit);
+            DrawPlan(plan,x+(trench?14:0),intentY+row/2+(compact?0:1),w-(trench?32:6),compact?18:26);
             string status=StatusLabel(enemy.Status);
             if(status.Length>0) {
                 // Keep the fort's raised axe clear even with a debuff active.
@@ -1258,39 +1294,16 @@ namespace Shachang
                 Text(sx,sy,w,29,status,status.Length>10?17:20,Coral,true,true);
             }
             if(Active && Click(hit)) {
-                if(game.Sortie) Notify(enemy.Slot==Slot.Boss ? "第四轮起 · 偶数轮火攻，奇数轮进击" :
-                    enemy.Slot==Slot.Center ? "诱兵佯退 · 前三轮冲锋追击主将会引伏" :
-                    enemy.Slot==Slot.Left ? $"山伏 · 偶数轮落石 {4*game.Scale}" : $"同罗骑 · 第三轮起奇数轮绕后 {5*game.Scale}");
-                else if(game.Bitiguan && !game.LegacyBiti && (enemy.Slot==Slot.Left || enemy.Slot==Slot.Right))
-                    Notify(enemy.Slot==Slot.Left?$"左铁炮 · 奇数轮开火 {4*game.Scale}，偶数轮装填":$"右铁炮 · 偶数轮开火 {5*game.Scale}，奇数轮装填");
-                else if(enemy.Piercing) Notify($"弓骑每次攻击有 {game.Scale} 点伤害穿透防御");
-                else if(enemy.Harassing) Notify("游骑出击时我方距离 −1");
-                else if(game.Mobei && enemy==game.Boss) Notify("远遁每轮 +2，我方冲锋 −2，满 16 逃离");
-                else if(enemy.BorderRider) Notify("每三轮围杀桓齮 · 可用狐疑、力竭或舍身相护");
-                else if(enemy.ScorchedEarth) OpenFort();
-                else if(enemy.IsRouted) Notify("流言使我方士气 −1，本战内可叠加");
-                else if(enemy.IsScout && game.ScoutPursuit) Notify("每逃走一队，后续多一战开局阵势 −1");
-                else if(enemy.IsScout) Notify("次轮逃脱则无奖励，后三战阵势 −1");
-                else if(enemy.Staggered) Notify($"距离 {enemy.ChargeDistance} · {enemy.ChargeIntent}");
-                else if(enemy.IsVanguard) Notify($"距离 {enemy.ChargeDistance} · 每轮 +2，第三轮冲锋 ×{2*game.Scale}");
-                else if(enemy.HasOrders && enemy.IsTiger) Notify("扑咬会加入受伤，利爪连击两次，潜伏闪避下一击");
-                else if(enemy.HasOrders && enemy.IsBear) Notify("熊掌可击晕，蓄力后重击不击晕，随后喘息一轮");
-                else if(game.TutorialWolf) Notify("野狼每轮攻击一次，造成 10 点伤害");
-                else if(enemy.HasOrders && enemy.IsWolf) Notify(enemy==game.Boss ? "首轮召唤，每三轮群猎使小狼多攻击一次" : "同伴阵亡后下一击翻倍，每只限一次");
-                else if(enemy.HasOrders && enemy.IsBandit) Notify("招架时受击存活则反击 10 点，每轮最多两次");
-                else if(enemy.Order==EnemyOrder.Cover) Notify("本轮替中军承伤，击破左军即可解除");
-                else if(enemy.Order==EnemyOrder.Heal) Notify("为生命比例最低的其他友军恢复至多 20 点生命");
-                else if(enemy.Order==EnemyOrder.WindUp) Notify("本轮不攻击，下轮造成两倍基础伤害");
-                else if(enemy.IsTiger) Notify("击伤我方主将时，抽牌堆加入两张受伤");
-                else if(enemy.IsBear) Notify(game.Stunned ? "本轮再次受伤也不会延长击晕" : "熊掌击伤我方主将后，下回合无法出牌");
-                else if(enemy.IsBarricade) Notify("路障不会行动，击破后可攻击飞贼");
-                else if(enemy.IsThief) Notify(game.StolenCard.HasValue ?
-                    $"还剩 {enemy.EscapeRounds} 轮，击败飞贼可追回「{game.StolenName}」" : "击伤我方主将后从抽牌堆或弃牌堆偷一张牌");
-                else if(enemy.Inspiring) Notify($"头领士气 {enemy.Morale} · 鼓舞使全体士气 +{Enemy.RallyMorale}");
-                else if(enemy.IsBandit && enemy.Attacking) Notify($"{enemy.Name}士气 {enemy.Morale} · 每刀 {enemy.PredictedHit}，共 {enemy.Damage} 伤害");
-                else if(enemy.IsMarauder) Notify("不足三人时召唤，补满后其余流寇进攻");
-                else if(enemy.Summoning) Notify("狼王召唤一只小狼，下轮开始进攻");
-                else Notify($"{enemy.Name} · 士气 {enemy.Morale} · "+(protectedBoss?"中军保护":enemy.Intent));
+                if(enemy.ScorchedEarth) OpenFort();
+                else {
+                    string detail=enemy.Name+" · 士气 "+enemy.Morale;
+                    if(game.HasIronArmor(enemy)) detail+=" · 限伤 "+IronArmorLimit;
+                    if(game.Recipient(enemy)!=enemy) detail+=" · 左军代受";
+                    if(enemy.Evading) detail+=" · 闪避 1";
+                    if(enemy.HeavyWindow && enemy.HeavySwing) detail+=" · 打断还需 "+enemy.BreakRemaining;
+                    if(enemy.IsVanguard || enemy.BorderRider) detail+=" · 距离 "+enemy.ChargeDistance;
+                    Notify(detail);
+                }
             }
         }
 
@@ -1299,30 +1312,36 @@ namespace Shachang
             bool fort=ground==TerrainKind.LianPoFort;
             int tile=(int)ground-(ground>TerrainKind.LianPoFort?1:0);
             var uv=fort || ground==TerrainKind.Bitiguan || ground==TerrainKind.Tongguan || ground==TerrainKind.Mobei ? new Rect(0,0,1,1) : CellUV(tile,3,3,.012f);
-            // Split below the scenery in each cropped tile. Only stretch open
-            // ground on tall phones, never trees, cliffs or the base of a gate.
-            float edge=Mathf.Lerp(arena.width,arena.height,.25f)*.25f;
-            float horizon=field.GroundStart;
             float skyline=ground==TerrainKind.Bitiguan ? .22f : ground==TerrainKind.Tongguan ? .25f : ground==TerrainKind.Mobei ? .28f : fort ? .37f : ground==TerrainKind.ZhaoKuoSortie ? .425f :
                 ground==TerrainKind.JinCamp || ground==TerrainKind.NorthernPlain || ground==TerrainKind.Xiangfan
                     ? .36f : .41f;
+            DrawBattleGround(arena,terrain,uv,skyline);
+        }
+
+        // Pin the first walkable row of the art to the same line used by the formation.
+        // Stretch only the open ground between the scenery and the foreground.
+        void DrawBattleGround(Rect arena,Texture2D sheet,Rect uv,float skyline)
+        {
+            float edge=Mathf.Lerp(arena.width,arena.height,.25f)*.25f;
+            float horizon=field.GroundStart;
             // Draw the middle under both edges. IMGUI can round adjacent
             // rectangles apart by a screen pixel at fractional UI scales.
             float overlap=1f/GUI.matrix.m11;
-            GUI.DrawTextureWithTexCoords(new Rect(0,arena.y+horizon-overlap,arena.width,arena.height-horizon-edge+2*overlap),terrain,
+            GUI.DrawTextureWithTexCoords(new Rect(0,arena.y+horizon-overlap,arena.width,arena.height-horizon-edge+2*overlap),sheet,
                 new Rect(uv.x,uv.y+uv.height*.25f,uv.width,uv.height*(.75f-skyline)),false);
-            GUI.DrawTextureWithTexCoords(new Rect(0,arena.y,arena.width,horizon),terrain,
+            GUI.DrawTextureWithTexCoords(new Rect(0,arena.y,arena.width,horizon),sheet,
                 new Rect(uv.x,uv.yMax-uv.height*skyline,uv.width,uv.height*skyline),false);
-            GUI.DrawTextureWithTexCoords(new Rect(0,arena.yMax-edge,arena.width,edge),terrain,
+            GUI.DrawTextureWithTexCoords(new Rect(0,arena.yMax-edge,arena.width,edge),sheet,
                 new Rect(uv.x,uv.y,uv.width,uv.height*.25f),false);
         }
 
         void Ground(float y,float h)
         {
             Rect arena=new Rect(0,y,Width,h);
-            if(game.Yiling || campaign?.Yiling==true && game.ScriptedEncounter) GUI.DrawTexture(arena,PixelSheet("YilingCamp"));
+            if(game.Yiling || campaign?.Yiling==true && game.ScriptedEncounter)
+                DrawBattleGround(arena,PixelSheet("YilingCamp"),new Rect(0,0,1,1),.42f);
             else if(game.Yongwang || campaign?.Yongwang==true && game.ScriptedEncounter) DrawMoonRiver(arena);
-            else if(game.Wujiang) RiverArt(arena,2);
+            else if(game.Wujiang) DrawBattleGround(arena,PixelSheet("RiverDawn"),CellUV(2,2,2,.004f),.34f);
             else if(game.FinalBoss) DrawFinalRealm(arena);
             else DrawTerrain(arena);
             if(game.Trenches>0) DrawTrenches(y);
@@ -1344,34 +1363,9 @@ namespace Shachang
             bool lunging=field.Moving && field.EnemyTurn && !field.Stationary;
             foreach(var enemy in game.Enemies)
                 if(!game.FinalBoss && !enemy.Escaped && ShowEnemy(enemy) && !(lunging && field.Attacker==enemy.Slot)) EnemyPanel(enemy,y);
-            if(game.ScriptedEncounter && !field.Moving && !Riding && game.State==Phase.Command) {
-                string warning=game.EncounterHint;
-                if(warning!=null) {
-                    float x=game.Leaderless?360:128;
-                    Box(x-117,y+7,234,36,Ink);
-                    Text(x-114,y+7,228,36,warning,FitLabel(warning,228,20,true),Gold,true,true);
-                }
-            }
-            if(game.ZhaoTroops && !field.Moving && !field.Falling && !Riding && game.State==Phase.Command) {
-                if(game.ScoutPursuit) {
-                    string timer=game.ScoutFlightPending ? "本轮末逃脱" : $"还剩 {game.ScoutTurnsLeft} 轮";
-                    string progress=$"拦下 {game.ScoutKills}/{game.ScoutTeams} 队";
-                    if(game.ScoutEscapes>0) progress+=$" · 逃走 {game.ScoutEscapes}";
-                    Box(236,y+12,248,76,Ink);
-                    Text(236,y+14,248,36,timer,23,game.ScoutFlightPending?Coral:Gold,true,true);
-                    Text(236,y+48,248,36,progress,FitLabel(progress,240,22,true),Paper,true,true);
-                } else if(game.ZhaoScouts) {
-                    Box(236,y+12,248,76,Ink);
-                    Text(236,y+14,248,36,game.ScoutFlightPending ? "本轮逃脱则无奖励" : "次轮逃脱则无奖励",23,Gold,true,true);
-                    Text(236,y+48,248,36,"后三战阵势 −1",22,Coral,true,true);
-                } else {
-                    int incoming=game.Incoming;
-                    string warning=game.StaggeredCharges ?
-                        (incoming>0 ? $"本轮冲锋 {incoming} 伤害" : "每轮至多一队冲锋") :
-                        incoming>0 ? $"冲锋合计 {incoming} 伤害" : $"每三轮冲锋 ×{2*game.Scale}";
-                    Box(236,y+12,248,44,Ink);
-                    Text(236,y+12,248,44,warning,23,Gold,true,true);
-                }
+            if(!field.Moving && !Riding && game.State==Phase.Command) {
+                if(game.ScriptedEncounter) DrawEncounterNotice(y);
+                if(game.ZhaoScouts && !field.Falling) DrawScoutNotice(y);
             }
             DrawRiders(y);
             if(game.FinalBoss) DrawFinalCast(arena);
@@ -1399,19 +1393,14 @@ namespace Shachang
             if(field.Riding) DrawRiderImpacts(y);
             if(field.Moving && field.ImpactAge>=0 && field.ImpactAge<.86f) {
                 float age=field.ImpactAge;
-                if(field.Summoning && game.Marauders) return;
-                if(field.Preparing) {
-                    var p=field.EnemyPosition(field.Attacker.Value);
-                    Text(p.x-90,y+p.y+5-age*20,180,42,impact,28,Ink,true,true);
-                    Text(p.x-90,y+p.y+3-age*20,180,42,impact,28,Gold,true,true);
-                    return;
-                }
-                if(field.Buffing) {
-                    foreach(var ally in game.Enemies) if(ally.Alive) {
-                        Vector2 p=field.EnemyFeet(ally.Slot);
-                        float baseline=y+p.y-65-age*38;
-                        Text(p.x-90,baseline+2,180,42,impact,28,Ink,true,true);
-                        Text(p.x-90,baseline,180,42,impact,28,Hex(0xffee8d),true,true);
+                if(field.EnemyTurn && string.IsNullOrEmpty(impact)) {
+                    if(moraleImpact>0 || field.Buffing && actingPlan.Now.Icon==IntentIcon.Guard && game.Boss.ScorchedEarth) {
+                        foreach(var ally in game.Enemies) if(ally.Alive) {
+                            Vector2 feet=field.EnemyFeet(ally.Slot);
+                            float mid=y+feet.y-(game.Rebels?0:54)-age*26;
+                            if(moraleImpact>0) DrawMoraleGain(feet.x-38,mid,38,moraleImpact,true);
+                            else DrawPlan(new EnemyPlan{Now=actingPlan.Now},feet.x,mid,144,32);
+                        }
                     }
                     return;
                 }
@@ -1481,6 +1470,7 @@ namespace Shachang
                 if(game.ShieldMoraleOnDeath>0) Add($"同袍士气 +{game.ShieldMoraleOnDeath}");
                 if(game.MoralePerBlock>0) Add($"全挡士气 +{game.MoralePerBlock}");
                 if(game.ParryStacks>0) Add($"全挡反击 ×{game.ParryStacks}");
+                if(game.HoldGroundActive) Add(game.HoldGroundUsed?"坚守 · 已用":"全挡召盾兵");
                 if(game.ReadMovesActive) Add("全挡下轮抽牌");
                 if(game.IntimidateActive) Add("全挡震慑");
                 if(game.RedirectActive) Add("全挡反弹一半");
@@ -1514,6 +1504,8 @@ namespace Shachang
                 string buffs="";
                 int lines=0;
                 void Add(string label) { buffs+=label+"\n"; lines++; }
+                if(game.VolleyPowerActive) Add("连珠蓄势");
+                if(game.StringWindActive) Add("弦动如风");
                 if(game.SustainedDrawActive) Add("回合初弓力 +2");
                 if(game.CarvedBowActive) Add("蓄力翻倍");
                 if(game.HalfDrawReady) Add("首攻耗一半");
@@ -1606,13 +1598,11 @@ namespace Shachang
                 }
                 if(campaign?.CavalryArts==true || game.Archer || game.Distance!=0) Text(x,y+70,152,52,"距离  "+game.Distance,26,Gold,false,true);
             }
-            if(Active && Click(new Rect(0,y,720,132))) OpenHandDetails();
-
         }
 
         void Status(float x,float y,int icon,string label,int value)
         {
-            Tile(new Rect(x,y,52,52),marks,8+icon);
+            Tile(new Rect(x,y,52,52),marks,MoraleMark+icon);
             Text(x+60,y,58,52,label,25,Paper,false,true);
             Text(x+118,y,66,52,value.ToString("+0;-0;0"),27,value>0?Jade:Coral,false,true);
         }
@@ -1882,10 +1872,10 @@ namespace Shachang
             Text(at.x-87,y,174,30,$"桓齮 {game.HuanLife} · 攻 {game.HuanDamage}",22,Gold,true,true);
             Fill(new Rect(at.x-82,y+30,164,8),Rule);
             HealthFill(new Rect(at.x-82,y+30,164,8),game.HuanLife,6*game.Scale,allyHit,false,false);
-            if(game.CanAmbush && (game.AmbushNow || game.AmbushNext)) {
-                string alert=game.Rescuing?"舍身相护":game.AmbushNow?"本轮围杀":"下轮围杀";
-                Box(at.x-83,y-36,166,36,game.Rescuing?Ink:Red);
-                Text(at.x-83,y-36,166,36,alert,23,Paper,true,true);
+            if(game.CanAmbush && (game.AmbushNext || Threatened(BattleAlly.Huan))) {
+                var warning=game.AmbushNow ? new EnemyPlan{Now=IntentIcon.Attack} : new EnemyPlan{Next=IntentIcon.Attack};
+                Box(at.x-54,y-36,108,36,Red);
+                DrawPlan(warning,at.x,y-18,104,28);
             }
             if(Active && Click(new Rect(at.x-91,y,182,size+43))) Notify("桓齮 · 生命越低，突袭越强");
         }
@@ -1967,12 +1957,15 @@ namespace Shachang
             if(game.DodgeAll) Add("全部闪避");
             else if(game.Dodges>0) Add("闪避 "+game.Dodges);
             if(game.DodgeDraw>0) Add($"下轮抽牌 +{game.DodgeDraw}");
+            if(game.SwordTrainingActive)
+                Add(game.TrainingRewards==3 ? "养剑 已满" : $"养剑 {game.TrainingHits}/3");
             if(game.TenBladesActive) Add($"星沉 {game.BladeCount}/10");
             if(game.SwordChimeActive) Add($"剑鸣 {game.ChimeCount}/3");
             if(game.RelentlessStacks>0) Add(game.ComboPlayedThisTurn ? "连击已用" : $"连击 +{game.RelentlessStacks} 剑");
             if(game.NextMoraleBonus>0) Add($"下轮士气 +{game.NextMoraleBonus}");
             if(game.SwordUnityActive) Add("人剑合一");
             if(game.SwordControlActive) Add("以气御剑");
+            if(game.DodgeIntentActive) Add($"避实击虚 {game.DodgeRewards}/2");
             if(game.WanderingActive) Add("逍遥游");
             if(count==0) return portraitBottom;
             float bottom=y+(game.Stunned ? 84 : 129);
@@ -1988,6 +1981,7 @@ namespace Shachang
             if(card==Card.CartShield) { DrawCardIcon(Card.Guard,rect); return; }
             if(card==Card.FieldRations) { DrawCardIcon(Card.Supply,rect); return; }
             if(card==Card.Ferry) { FerryArt(rect,1); return; }
+            if(card==Card.ConquerorSpirit) { RiverArt(rect,3); return; }
             if(card==Card.Overlord) { RiverArt(rect,1); return; }
             if(card==Card.Straggler || card==Card.Nightmare || card==Card.United) {
                 // Combine the existing landscape strips with a distinct emblem for each road card.
@@ -2001,12 +1995,43 @@ namespace Shachang
                 } else Icon(card==Card.United ? Symbol.Flag : Symbol.Defeat,rect.center.x,rect.center.y,rect.width*.82f);
                 return;
             }
+            // The two new IDs sit outside the original 36-cell cavalry sheets.
+            if(card==Card.ChargeRecruit) {
+                GUI.DrawTextureWithTexCoords(rect,chibiCards,CellUV(5,3,2,.013f));
+                return;
+            }
+            if(card==Card.FlankingRide) { Tile(rect,cardsA,6,3); return; }
             if(IsCavalrySchool(card)) { DrawIllustration(rect,cavalryCards,card-Card.Whip); return; }
+            if(card==Card.DodgeIntent || card==Card.BloodRecruit || card==Card.HoldGround) {
+                var scene=card==Card.DodgeIntent ? SceneStrip.Rain :
+                    card==Card.BloodRecruit ? SceneStrip.Camp : SceneStrip.Fortress;
+                GUI.DrawTextureWithTexCoords(rect,landscapes,new Rect(.35f,.753f-.25f*(int)scene,.26f,.244f));
+                var unit=new Rect(rect.x,rect.y+rect.height*.13f,rect.width,rect.height*.87f);
+                if(card==Card.DodgeIntent) DrawSwordsman(unit,2);
+                else if(card==Card.BloodRecruit) DrawShieldBearer(unit,5);
+                else DrawShieldman(unit,4);
+                return;
+            }
+            if(card==Card.VolleyPower) {
+                GUI.DrawTextureWithTexCoords(rect,archerPower,CellUV(27,6,5,.015f));
+                DrawArcher(new Rect(rect.x,rect.y+rect.height*.17f,rect.width,rect.height*.83f),2);
+                return;
+            }
+            if(card==Card.SwordTraining) {
+                // Falling blades above the swordsman's backswing, using the existing pixel sheets.
+                var sky=CellUV(5,4,3,.025f);
+                sky.yMin=sky.yMax-sky.height*.45f;
+                GUI.DrawTextureWithTexCoords(rect,PixelSheet(swordCards[0]),sky);
+                DrawSwordsman(new Rect(rect.x,rect.y+rect.height*.22f,rect.width,rect.height*.78f),4);
+                return;
+            }
             if(card==Card.LeaveNoTrace || IsSwordSchool(card)) { DrawIllustration(rect,swordCards,card-Card.Swallow); return; }
             int fieldTile=FieldCardTile(card);
             if(fieldTile>=0) { DrawIllustration(rect,fieldCards,fieldTile); return; }
             // Keep the serialized card IDs independent of atlas boundaries.
-            if(card>=Card.DrawString && card<=Card.SunShot)
+            if(card==Card.StringWind)
+                GUI.DrawTextureWithTexCoords(rect,archerPower,CellUV(29,6,5,.015f));
+            else if(card>=Card.DrawString && card<=Card.SunShot)
                 GUI.DrawTextureWithTexCoords(rect,archerPower,CellUV(card-Card.DrawString,6,5,.015f));
             else if(card>=Card.Tumble && card<=Card.FillQuiver)
                 GUI.DrawTextureWithTexCoords(rect,archerFlow,CellUV(card-Card.Tumble,4,4,.012f));
@@ -2055,14 +2080,14 @@ namespace Shachang
         string DisplayVersion => campaign?.RulesVersion ?? game?.RulesVersion ?? Battle.Version;
         int DisplayScale => Battle.ExpandedStats(DisplayVersion) ? Battle.Unit : 1;
 
-        void InnateBadge(float x,float y)
+        void KeywordBadge(float x,float y,bool retained=false)
         {
             Box(x,y,56,29,Gold);
-            Box(x+1,y+1,54,27,Hex(0x075d52));
-            Text(x,y-1,56,29,Tactic.InnateLabel,20,Paper,true,true);
+            Box(x+1,y+1,54,27,retained?Hex(0x4e3872):Hex(0x075d52));
+            Text(x,y-1,56,29,retained?"保留":Tactic.InnateLabel,20,Paper,true,true);
         }
 
-        void PaintCardFace(Card card,Rect r,float exposed,bool focus,bool inHand,bool bonus=false,int handIndex=-1,bool innate=false)
+        void PaintCardFace(Card card,Rect r,float exposed,bool focus,bool inHand,bool bonus=false,int handIndex=-1,bool innate=false,bool retained=false,HandLabel? playedLabel=null)
         {
             var c=DisplayedCard(card);
             float x=r.x, y=r.y, w=r.width, h=r.height;
@@ -2072,7 +2097,7 @@ namespace Shachang
             float art=h-112-Mathf.Max(0,h*10/136-10);
             Fill(r,frame.Paper);
             DrawCardArt(card,new Rect(x+3,y+3,w-6,art-3),inHand && bonus);
-            DrawNameplate(card,new Rect(x,y+art,compact?exposed:w,compact?h-art:44),bonus);
+            DrawNameplate(card,new Rect(x,y+art,compact?exposed:w,compact?54:44),bonus);
             DrawRankBorder(card,r);
             float badge=Mathf.Max(48,w*.35f);
             Rect coin=new Rect(x+5,y+6,badge,badge);
@@ -2089,157 +2114,33 @@ namespace Shachang
                 Box(left+1,top+1,54,27,c.Temporary?Hex(0x802c20):Ink);
                 Text(left,top-1,56,29,c.Temporary?Tactic.TemporaryLabel:Tactic.ExhaustLabel,20,Paper,true,true);
             }
-            if(innate || (inHand && game.IsInnate(game.Hand,handIndex))) {
+            if(inHand) {
+                innate=game.IsInnate(game.Hand,handIndex);
+                retained=game.IsRetained(game.Hand,handIndex);
+            }
+            if(innate || retained) {
                 bool narrow=exposed<badge+68;
-                InnateBadge(narrow?x+4:x+exposed-60,(narrow?coin.yMax+2:y+5)+(c.Temporary || c.Exhaust?31:0));
+                float left=narrow?x+4:x+exposed-60, top=(narrow?coin.yMax+2:y+5)+(c.Temporary || c.Exhaust?31:0);
+                if(innate) KeywordBadge(left,top);
+                if(retained) KeywordBadge(left,top+(innate?31:0),true);
             }
             Color title=bonus?Hex(0xffe244):frame.Title;
             if(compact) {
-                float step=HandStep;
+                float width=exposed-10;
                 string name=c.Name;
                 if(card==Card.MassCharge) name="骑兵队\n冲锋！";
-                else if(name.Length==3 && step<75) name=name.Insert(2,"\n").Insert(1,"\n");
-                else if(name.Length>2 && (step<90 || name.Length*22>exposed-9)) name=name.Insert(2,"\n");
-                int size=step<75?19:22;
-                if(card==Card.MassCharge) size=Mathf.Min(size,(int)(exposed-9)/3);
-                Text(x+5,y+art+6,exposed-9,h-art-16,name,size,title,true,true);
+                else if(name.Length>2 && name.Length*20>width) name=name.Insert((name.Length+1)/2,"\n");
+                int size=FitLabel(name,width,name.Contains("\n")?19:23,true);
+                Text(x+5,y+art+1,width,52,name,size,title,true,true);
+                DrawCompactHandText(x+5,y+art+54,width,HandCardText(card,c,handIndex));
             } else {
                 Text(x+8,y+art+1,w-16,42,c.Name,Mathf.Min(30,(int)(w-20)/c.Name.Length),title,true,true);
-                string effect=c.Text;
-                if(inHand) {
-                    if(card==Card.Strike || card==Card.ShieldStrike) effect=$"造成 {game.Damage(card==Card.ShieldStrike ? game.ShieldPower : game.StrikePower+game.SoloBonus)} 点\n伤害";
-                    if(IsSwordAttack(card)) {
-                        game.SwordHits(card,null,out int first,out int second);
-                        int hits=game.SwordHitsFor(card);
-                        string damage=hits==2 && card!=Card.SwordWave ? $"{first}＋{second}" : first==second ? $"{first}×{hits}" : $"{first}＋{second}×{hits-1}";
-                        effect="伤害 "+damage+"\n"+(card==Card.SwordWave ? (game.ComboPlayedThisTurn ? "本回合免费" : "连击后免费") :
-                            card==Card.BambooBreak ? (game.ComboPlayedThisTurn ? $"已追加 {game.CombosThisTurn} 剑" : "每张连击＋1") :
-                            card==Card.ChaseMoon ? (game.ComboPlayedThisTurn ? "抽 1 张牌" : "连击后抽 1") :
-                            card==Card.LotusSong ? "击杀转移" :
-                            IsForestStrike(card) ? ForestEffect :
-                            card==Card.InsightStrike ? "再破绽 2 轮" : hits==2 ? "连续两剑" : $"连击 {hits} 次");
-                    }
-                    if(SingleSword(card)) {
-                        string hint=c.Text.Substring(c.Text.IndexOf('\n')+1);
-                        effect="伤害 "+game.SingleSwordDamage(card)+"\n"+hint;
-                    }
-                    if(card==Card.SwordStorm) effect=$"随机 {game.DiscardAttacks} 剑\n首剑伤害 {game.SingleSwordDamage(card)}";
-                    if(card==Card.SwordChime) effect="每 3 张连击\n抽 1 张";
-                    if(card==Card.SwordCourage) effect=game.BonusActive(card)?"本回合\n士气＋4":c.Text;
-                    if(card==Card.Breeze && game.NoAttacksInHand) effect="无攻击牌\n抽 2 张";
-                    if(card>=Card.DrawString && card<=Card.SunShot) {
-                        if(IsBowAttack(card)) {
-                            string note=card==Card.FeintShot?"保留弓力":card==Card.TwinEagles?"再中一敌":
-                                card==Card.OpportunityShot?"击杀返弓力":game.PiercesGuard(card)?"无视防御":"弓力加倍";
-                            effect=$"伤害 {game.ArrowDamage(card)}\n"+note;
-                        } else if(card==Card.AwaitOpening) effect=$"防御 +{game.PowerGuard}\n保留弓力";
-                        else if(card==Card.RelaxString) effect=$"消耗 {game.BowPower} 弓力\n抽 {game.BowPower/2} 张";
-                        else if(card==Card.SteadyBreath) effect=$"弓力 +{game.PowerAfterGain(2)-game.BowPower}\n防御 +{game.SkirmishGuard}";
-                        else if(card==Card.FallBackDraw) effect=$"距离 +{game.DistanceAfterGain(1)-game.Distance}\n弓力 +{game.PowerAfterGain(2)-game.BowPower}";
-                        else if(card==Card.DrawString || card==Card.MoonBow || card==Card.PullString || card==Card.Nock || card==Card.HoldBreath) {
-                            int gain=card==Card.MoonBow?6:card==Card.Nock?1:card==Card.HoldBreath?2:3;
-                            int next=game.PowerAfterGain(gain);
-                            string note=card==Card.PullString?"消耗 1 距离":card==Card.Nock?"抽 1 张":card==Card.HoldBreath?"未攻再加 2":
-                                next==game.BowLimit?"满弦":$"蓄至 {next}/{game.BowLimit}";
-                            effect=$"弓力 +{next-game.BowPower}\n"+note;
-                        }
-                    }
-                    string clearDistance=game.KeepAttackDistance ? "保留距离" : "距离清零";
-                    if(card==Card.HalberdShot) effect=$"直击 {game.ArrowDamage(card)}\n"+clearDistance;
-                    if(card==Card.SunShot) effect=game.AtFullTension?$"全敌 {game.VolleyDamage(card)}\n无视防御":"需要满弦\n消耗全弓力";
-                    else if(IsVolley(card)) {
-                        string extra=card==Card.HighVolley ? clearDistance : card==Card.Hunt ? "每杀距离 +2" : "敌军全体";
-                        effect=$"全敌伤害 {game.VolleyDamage(card)}\n"+(card==Card.ArrowRain ? "不消耗距离" : extra);
-                    }
-                    if(card==Card.RetreatingShot) effect=$"伤害 {game.ArrowDamage(card)}\n"+(game.Distance<3 ? $"距离 +{game.DistanceAfterGain(2)-game.Distance}" : "近身增距");
-                    if(card==Card.ShedGuard) effect=$"清空 {game.Guard} 防御\n距离 +{game.DistanceAfterGain(game.DistanceFromGuard)-game.Distance}";
-                    if(card==Card.Barrage) effect=game.Distance==0 ? "需要距离 1\n才可打出" : $"随机 {game.Distance} 箭\n首箭伤害 {game.ArrowDamage(card)}";
-                    if(card==Card.RangeGuard) effect=$"防御 +{game.RangeGuardValue}\n距离 −{Mathf.Min(2,game.Distance)}";
-                    if(card==Card.Roam && game.Roaming) effect=$"已生效\n还可抽 {game.RoamDrawsLeft} 张";
-                    if(card==Card.TrialShot) effect=$"伤害 {game.ArrowDamage(card)}\n抽 1 张";
-                    if(card==Card.Meteor && game.MeteorActive) effect=$"已生效\n还可抽 {game.MeteorDrawsLeft} 张";
-                    if(card==Card.DoubleBack && game.MovedBothWays) effect="已增减距离\n抽 3 张";
-                    if(card==Card.Bide && game.Distance==0) effect="距离为 0\n抽 2 张";
-                    if(card==Card.Tumble || card==Card.QuickStep || card==Card.Hare) {
-                        int gain=card==Card.Tumble?1:card==Card.QuickStep?2:3;
-                        effect=$"距离 +{game.DistanceAfterGain(gain)-game.Distance}\n"+(card==Card.Tumble?"抽 1 张":card==Card.Hare?"抽 2 张":"抽 1 弃 1");
-                    }
-                    if(card==Card.Stockpile) effect=$"按结束距离\n粮草 +{game.ReserveGrain}";
-                    if(card==Card.Skirmish) effect=$"防御 +{game.SkirmishGuard}\n距离 +{game.DistanceAfterGain(1)-game.Distance}";
-                    if(card==Card.CoverShot) effect=$"获得 {game.CoverGuard} 点\n防御";
-                    if(card==Card.DoubleShot) {
-                        game.DoubleShotHits(null,out int arrow1,out int arrow2);
-                        effect=(arrow1==arrow2 ? $"伤害 {arrow1} ×2" : $"伤害 {arrow1}＋{arrow2}")+(game.KeepAttackDistance ? "\n保留距离" : "\n每箭距离 −1");
-                    }
-                    if(card==Card.ArmorPiercer || card==Card.LastShot || card==Card.TurningShot) {
-                        string detail=card==Card.ArmorPiercer ? (game.Distance>=6 ? "无视防御" : "距离 6 穿甲") :
-                            card==Card.LastShot ? (game.Distance==0 ? "距离 +3" : "需距离为 0") : game.LostDistance ? "减距增强" : "减距后增强";
-                        effect=$"伤害 {game.ArrowDamage(card)}\n"+detail;
-                    }
-                    if(card==Card.Sidestep) effect=(game.Distance%2==1 ? "距离 +1" : game.Distance>0 ? "距离 −1" : "距离不变")+"\n抽 1 张牌";
-                    if(card==Card.PartingShot) effect=$"伤害 {game.ArrowDamage(card)}\n距离 +{game.DistanceAfterGain(1)-game.Distance}";
-                    if(card==Card.QuickRetreat) effect=$"距离 +{game.DistanceAfterGain(2)-game.Distance}\n"+(game.BonusActive(card) ? "抽 1 张牌" : "近身抽牌");
-                    if(card==Card.CloseShot) effect=$"伤害 {game.ArrowDamage(card)}\n"+(game.BonusActive(card) ? "近身增强" : "近身更强");
-                    if(card==Card.LongShot) effect=game.Distance<game.DistanceCost(card) ? "需要距离 3\n才可打出" : $"伤害 {game.ArrowDamage(card)}\n"+(game.KeepAttackDistance ? "保留距离" : "距离 −3");
-                    if(card==Card.ChaseWind && game.ChasingWind) effect=$"已生效\n还可抽 {game.WindDrawsLeft} 张";
-                    if(card==Card.Snipe) effect=$"直击 {game.ArrowDamage(card)}\n距离 +{game.DistanceAfterGain(1)-game.Distance}";
-                    if(card==Card.BowStrike) effect=$"伤害 {game.ArrowDamage(card)}\n"+(game.KeepAttackDistance ? "保留距离" : game.Distance>0 ? "距离 −1" : "距离 −0");
-                    if(card==Card.BowGuard || card==Card.Guard || card==Card.SwordGuard) effect=$"获得 {game.GuardValue} 点\n防御";
-                    if(card==Card.United) effect=$"防御 +{game.ShieldGuardValue}\n阵势 +2";
-                    if(card==Card.ShieldGuard) effect=$"获得 {game.ShieldGuardValue} 点\n防御";
-                    if(card==Card.HiddenBlade && game.Guard<2*game.Scale) effect=$"需要 {2*game.Scale} 防御\n抽 2 张牌";
-                    if(card==Card.CoveredStrike) effect=$"伤害 {game.Damage(game.CoveredStrikeBase)}\n"+(game.ShieldCount>0?"盾兵掩护":"有盾兵增强");
-                    if(card==Card.ReformShields && !game.BonusActive(card)) effect="抽 1 张牌\n无防御可取";
-                    if(card==Card.GuardAssault) effect=game.Guard==0 ? "需要防御\n保留防御" : $"伤害 {game.Guard}\n保留防御";
-                    if(card==Card.ShieldSummon && game.BulwarkActive) effect=$"召唤 {game.ShieldLife} 血\n回合初防 +{3*game.Scale}";
-                    if(card==Card.ShieldBash) effect=game.Guard==0 ? "需要防御\n防御转伤害" : $"伤害 {game.Guard}\n清空防御";
-                    if(card==Card.BloodShield) effect=$"失去 {game.Scale} 生命\n防御 +{game.BloodShieldGuard}";
-                    if(card==Card.BackToWater) effect=$"防御 +{game.BackToWaterGuard}\n"+(game.Health<=game.HealthLimit/2 ? "背水生效" : "半血时增强");
-                    if(card==Card.DesperateCounter) effect=$"全挡反击 {game.DesperatePower}\n"+(game.Health<=game.HealthLimit/4 ? "绝境生效" : $"{game.HealthLimit/4} 血时增强");
-                    if(card==Card.DefyDeath) effect=$"伤害 {game.MissingLife}\n已损生命";
-                    if(game.LifeCost(card)>0 && game.Health<=game.LifeCost(card)) effect=game.UnyieldingReady ?
-                        "触发不屈\n"+effect.Split('\n')[1] : "生命不足\n需要不屈";
-                    if(card==Card.ReadMoves) effect=$"防御 +{game.ShieldGuardValue}\n全挡下轮抽牌";
-                    if(card==Card.Intimidate && game.IntimidateActive) effect="本回合\n已生效";
-                    if(card==Card.ShieldReinforcements) effect=game.RiderCapacity==0 ? "三险占位\n暂无空位" :
-                        $"召唤 {Mathf.Min(2,game.RiderCapacity)} 队\n回合初防 +{(game.BulwarkActive?3:1)*game.Scale}";
-                    if(card==Card.ShieldCrash) effect=game.ShieldCount==0 ? "需要盾兵\n才可打出" :
-                        $"盾兵 {game.ShieldCount} 队\n全敌伤害 {game.ShieldCrashPower}×{game.ShieldCount}";
-                    if(card==Card.ShedArmor && game.Guard<3*game.Scale) effect=$"需要 {3*game.Scale} 防御\n粮草 +1";
-                    if(card==Card.BreakRanks) effect=game.Guard<2*game.Scale ? $"需要 {2*game.Scale} 防御\n才可打出" : $"全敌伤害 {game.Guard/2}\n清空防御";
-                    if(card==Card.Parry) effect=$"防御 +{game.ShieldGuardValue}\n全挡反击 {2*game.Scale}";
-                    if(card==Card.Redirect && game.RedirectActive) effect="本回合\n已生效";
-                    if(card==Card.ShieldSpikes) effect=$"防御 +{game.SpikeGuard}\n每击反伤 {game.Scale}";
-                    if(card==Card.SideBySide) effect=$"盾兵 {game.ShieldCount} 队\n防御 +{game.SideBySideGuard}";
-                    if(card==Card.Replenish) effect=game.CanReplenishBySummoning ? $"召唤一队\n{game.ShieldLife} 血盾兵" :
-                        game.ShieldCount==0 ? "三险占位\n暂无空位" : game.ReplenishLife>0 ? $"盾兵合计\n恢复 {game.ReplenishLife} 血" : "盾兵生命\n已满";
-                    if(card==Card.ShieldAdvance) effect=$"盾兵 {game.ShieldCount} 队\n各攻击一次";
-                    if(card==Card.CavalryCover) effect=$"防御 +{game.CoverGuard}\n距离不变";
-                    if(card==Card.GrainRaid) effect=$"粮草 +{game.RaidGrain}\n增距后增强";
-                    if(card==Card.Courier) effect=$"抽 {game.CourierDraw} 张牌\n有骑兵增强";
-                    if(card==Card.ReformRanks) effect=$"防御 +{game.ReformGuard}\n"+
-                        (game.ChargedThisTurn ? $"距离 +{game.ReformDistance}" : "冲锋后增距");
-                    if(card==Card.Plunder) effect=game.PlunderedThisTurn ? "本回合\n已夺粮" :
-                        game.SpentDistanceThisTurn ? "粮草 +2\n每回合一次" : "先冲锋耗距\n粮草 +2";
-                    if(card==Card.Regroup && !game.BonusActive(card)) effect="抽 2 张牌\n无后撤可取";
-                    if(card==Card.ReinIn) effect=$"距离 −{game.DistanceCost(card)}\n防御 +{game.ReinGuard}";
-                    if(card==Card.MountedGuard) effect=$"防御 +{game.MountedGuardValue}\n骑兵 {game.CavalryCount} 队";
-                    if(card==Card.Forage) effect=game.ForagedThisTurn ? "本回合\n已使用" :
-                        game.CavalryCount==0 ? "需要骑兵\n每队粮草 +1" : $"粮草 +{game.CavalryCount}\n每回合一次";
-                    if(card==Card.Recruit) effect=game.RiderCapacity==0?"抽 2 张牌\n三险占位":game.BonusActive(card) ? "抽 2 张牌\n招 1 队骑兵" : "抽 2 张牌\n已有骑兵";
-                    if(card==Card.Stronghold) effect=$"防御 +{game.StrongholdGuard}\n敌军力竭 1 轮";
-                    if(IsCharge(card) && card!=Card.MassCharge)
-                        effect=$"冲锋 {game.Damage(game.ChargePower(card))}"+(card==Card.SweepCharge ? "\n全体前排" : card==Card.Decapitate ? "\n孤骑越阵" : "\n距离清零");
-                    if(IsCharge(card) && !game.ChampionUsed && game.Treasures.Contains(Treasure.ChampionSeal))
-                        effect=(card==Card.MassCharge?"全军冲锋":$"冲锋 {game.Damage(game.ChargePower(card))}")+"\n留距抽一";
-                    if(card==Card.Cavalry && (game.RiderArmor>0 || game.ParasolLevel==3))
-                        effect=$"召唤 {game.NewRiderLife} 血\n回合初攻击";
-                    if(card==Card.LoneGuard) effect=$"防御 +{(game.CavalryDefense(game.Lone ? 5 : 2))}\n孤骑时增强";
-                    if(card==Card.LoneStrike) effect=$"伤害 {game.Damage((game.Lone?6:3)*game.Scale+game.SoloBonus)}\n孤骑时增强";
-                    if(card==Card.Counter) effect=$"伤害 {game.Damage(game.CounterBase+game.SoloBonus)}\n增距后增强";
-                    if(card==Card.DrawBow || card==Card.Conceal || card==Card.Retreat || card==Card.Whip || card==Card.Dust)
-                        effect="距离 +"+(game.DistanceAfterGain(card==Card.Dust?3:1)-game.Distance);
+                if(inHand || playedLabel.HasValue || c.Text.IndexOf('\n')!=c.Text.LastIndexOf('\n')) {
+                    var label=playedLabel ?? (inHand ? HandCardText(card,c,handIndex) : HandLabel.FromFace(c.Text));
+                    DrawHandText(x+5,y+art+43,w-10,label);
+                    return;
                 }
+                string effect=c.Text;
                 int effectSize=w>=180 ? 24 : IsForestStrike(card) ? 18 : 21;
                 Text(x+5,y+art+43,w-10,62,effect,FitLabel(effect,w-10,effectSize),Ink,true);
             }
@@ -2267,7 +2168,9 @@ namespace Shachang
 
         internal string TreasureDescription => game.Treasures.Count==0
             ? (game.LegacyLoot ? "第 2 轮结束时获得第一件宝物。" : "大型遭遇战胜利后有机会获得，也可向军需官兑换。")
-            : game.TreasureLabel(game.Treasures[selectedTreasure]);
+            : game.Treasures[selectedTreasure]>=Treasure.LegacyOfXiang
+                ? TreasureTitles[(int)game.Treasures[selectedTreasure]]+"  ·  点击查看详情"
+                : game.TreasureLabel(game.Treasures[selectedTreasure]);
 
         void TreasureGrid(float top)
         {
@@ -2344,12 +2247,11 @@ namespace Shachang
             }
             Box(0,0,720,height,new Color(.025f,.06f,.07f,.85f));
             if(Inspecting) { InspectionPanel(); return; }
-            if(rewardTools) { ReplayPanel(); return; }
+            if(dialog==GameDialog.Replay) { ReplayPanel(); return; }
             if(InReview && game.State!=Phase.Command) { ReviewResult(); return; }
             if(restart) { RestartPanel(); return; }
             if(!Replaying && campaign!=null && game?.State==Phase.Overrun) { DefeatReport(); return; }
-            if(details) HandDetails();
-            else if(help) {
+            if(dialog==GameDialog.Help) {
                 string[] tips={
                     game.Bitiguan && !game.LegacyBiti ? "奇数轮左翼开火，偶数轮右翼开火。缺阵不补射。\n三轮内破金甲救李有声。破阵下轮粮草 +2。\n小早川逢偶数轮进击，击败他即可过关。" :
                     game.LegacyBiti ? "距离 0～1 右翼射击，2 以上左翼射击。\n三轮内破金甲救李有声。破阵下轮距离 +2。\n小早川逢偶数轮进击，击败他即可过关。" :
@@ -2358,9 +2260,11 @@ namespace Shachang
                     game.Tumu ? (game.DefendingArmy?$"点旗驰援，每轮一次，花 1 粮草和 2 距离。\n下轮起每轮五军加防 {3*game.Scale}，三千增距 2，神机\n全敌伤害 {3*game.Scale}。张辅挡致命一击。击败也先。":$"击败也先。天子在场，每轮士气 +2。\n每逢偶数轮两翼各围捕 {2*game.Scale} 点，先击破敌翼\n或用狐疑、力竭掩护天子。") :
                     game.Mobei ? $"霍去病每轮增距 3，满 6 直击左贤王 {game.HuoStrike} 点。\n第六轮后先行。同行获胜可得冠军侯印。\n远遁每轮 +2，冲锋 −2。满 16 过关无奖励。" :
                     game.LiMu ? (game.DefendingCamp?"坚守八轮，击败李牧另得 50 军功":"击败李牧")+"。救桓齮得黑鸦哨。\n本战洗入一张舍身相护，仅围杀时可用。\n每三轮补一翼。桓齮越伤越勇，直击李牧。" :
-                    game.CutOff ? "断水绝道 · 每回合粮草 −2，整场士气 −5。\n坚守八轮可撤退，无奖励，随机失去一件宝物\n和一张非初始牌。击败张郃也能过关。" :
+                    game.CutOff ? "断水绝道 · 每回合粮草 −2，整场士气 −5。\n"+
+                        (campaign.SummitOffersUnyielding ? "守满八轮撤离可选「不屈」。" : "坚守八轮可撤退，无奖励。")+
+                        "击败张郃也可过关。\n撤离时随机失去一件宝物和一张非初始牌。" :
                     game.ScriptedEncounter ? game.Objective+"。\n"+game.EncounterRule :
-                    game.Routed ? RumorRule+"击败全部溃兵即可获胜。" :
+                    game.Routed ? game.RumorRule+"击败全部溃兵即可获胜。" :
                     game.ScoutPursuit ? game.ScoutRule+"\n拦下 1 队得 10 军功，2 队得 20。全歼两队得 25，三队得 30。拦下至少一队可选牌，两队起有机会获得锦囊。" :
                     game.ZhaoScouts ? ScoutWarning+"两轮内全歼可获 20 军功。" :
                     game.ZhaoVanguard ? game.VanguardRule+"击败所有先锋即可获胜。" :
@@ -2368,6 +2272,7 @@ namespace Shachang
                         "扑咬击伤我方主将时，抽牌堆加入两张受伤。\n利爪每击 10 点，连击两次，不加受伤。\n潜伏后闪避下一击，至下次敌方行动前。" :
                     game.Boss.HasOrders && game.Boss.IsBear ?
                         "熊掌击伤我方主将后，下回合无法出牌。\n蓄力后重击造成两倍基础伤害，不会击晕。\n重击后喘息一轮，再次使用熊掌。" :
+                    game.Rebels ? game.Objective+"。\n"+game.RebelRule :
                     game.TutorialWolf ? "击败野狼即可获胜。野狼每轮攻击一次，造成 10 点伤害。" :
                     game.Center.HasOrders && game.WolfPack ?
                         game.Objective+"。同伴阵亡后，小狼下一击翻倍。\n每只小狼只会扑击一次。"+(game.Leaderless?"":"狼王首轮召唤。\n每三轮群猎，存活小狼各多攻击一次。") :
@@ -2381,6 +2286,8 @@ namespace Shachang
                         "凶虎扑咬击伤我方主将时，抽牌堆随机加入两张受伤。\n受伤无法打出，每张在手时士气 −1，离手即恢复。\n击败凶虎即可获胜，战后移除所有受伤。" :
                     game.Boss.IsBear ?
                         "击败巨熊。熊掌击伤我方主将后，下回合无法出牌。\n击晕时仍可用锦囊，需手动结束回合。\n击晕期间再次受伤不会延长击晕。" :
+                    game.Marauders && game.MarauderReserves>=0 ?
+                        $"击败全部流寇。缺人时召唤一名同伴，新援本轮待命。\n满员或援军耗尽时攻击。剩余援军 {game.MarauderReserves} 人。" :
                     game.Marauders ?
                         "击败全部流寇。每人行动前清点人数，少于三人就\n召唤一名同伴，满三人则攻击。新援本轮待命。" :
                     game.ThiefEncounter ?
@@ -2397,26 +2304,29 @@ namespace Shachang
                     "\n敌军从左到右依次出击，主将最后进攻。",
                     (game.AllyCount==2 ? "友军占据两翼，只有中路可召唤。\n再次召唤只替换中路部队。" :
                         game.AllyPresent ? $"友军占左翼，可召唤 {game.RiderCapacity} 队。\n满员仅替换最早入场的部队。" :
-                        $"最多三队骑兵，先到先承伤，满员替换最早一队。\n回合开始各攻击一次，普通伤害为距离 ×{game.Scale}。")+
-                    (Campaign.CanCommandRecruits(game.RulesVersion) ? "\n主动出牌时，刚召唤的骑兵也可出击。" :
-                        Campaign.HasMarauders(game.RulesVersion) ? "\n刚召唤的单位本回合不行动，骑兵仍可承伤。" : ""),
-                    $"虎豹骑伤害为距离 ×{2*game.Scale}。后撤拉开距离，\n冲锋按距离 ×{3*game.Scale} 进攻，然后清空距离。",
+                        $"可召唤 {game.RiderCapacity} 队骑兵，回合初自动出击。\n先入场的骑兵先承伤，满员时优先被替换。")+
+                    (!Campaign.CanCommandRecruits(game.RulesVersion) && Campaign.HasMarauders(game.RulesVersion)
+                        ? "\n新召唤的单位本回合不行动，骑兵仍可承伤。" : ""),
+                    "距离越远，冲锋伤害越高。\n冲锋通常会清空距离，可以先指挥骑兵出击。",
                     "手牌最多 10 张，长按不动放大查看效果。\n拖至指定目标松开，无需目标时拖至战场即可。\n锦囊可拖至弃牌目标，宝物自动生效。"
                 };
                 if(game.Infantry) {
-                    tips[3]="士气先计入基础两剑。阵势影响防御。\n伤害和防御最低为 0。\n敌军从左到右依次出击，主将最后进攻。";
-                    tips[4]="连击每剑分别扣防和生命。青莲剑歌击杀转移。\n连绵不绝追加与第二剑等伤的攻击。\n剑意跨回合保留，下次攻击首剑用尽。";
-                    tips[5]="士气作用于基础两剑，奇数时第一剑多 1 点。\n怒发冲冠只强化第一剑。每层闪避避开一次\n来袭，连击逐段计算，敌方行动结束后清空。";
+                    tips[3]="士气影响伤害，阵势影响防御。\n伤害和防御最低为 0。\n敌军从左到右依次出击，主将最后进攻。";
+                    tips[4]="连击时，每剑分别扣除防御和生命。\n剑意可跨回合保留，强化下次攻击的第一剑。";
+                    tips[5]="每层闪避可避开一击。\n敌方连击时，每躲过一击消耗一层闪避。\n敌方行动结束后清空闪避。";
                 }
                 if(game.Shield) {
-                    tips[4]=$"盾阵使本回合阵势 +3。先打盾阵，\n再打防御，每张可从 {3*game.Scale} 防提升到 {6*game.Scale} 防。\n此前获得的防御不变。";
-                    tips[5]=game.LegacyShieldAttack ? $"每队 {game.ShieldLife} 血，防御耗尽后按入场顺序承伤。\n下回合起每回合初攻击，基础伤害 {2*game.Scale}，\n受士气影响。满员替换最早一队。" :
-                        $"每队 {game.ShieldLife} 血，防御耗尽后按入场顺序承伤。\n下回合起每队回合初防御 +{game.Scale}，不自动攻击。\n"+
-                        (campaign.HasShieldArts ? "首次击败精英获得「万夫莫开」。" : "可用「盾墙推进」出击。");
+                    tips[4]="先用盾阵提高阵势，再出防御牌。\n已经获得的防御不变。";
+                    tips[5]="防御耗尽后，盾兵按入场顺序承伤。\n"+
+                        (game.LegacyShieldAttack ? "下回合起，盾兵在回合初自动攻击。\n满员时替换最早一队。" :
+                        "盾兵在回合初提供防御，听令出击。\n"+
+                        (Campaign.HasChapterCards(game.RulesVersion) ? "街亭守城击败张郃可选「万夫莫开」。" :
+                            campaign.HasShieldArts && !Campaign.HasTianRewards(game.RulesVersion) ?
+                            "首次击败精英获得「万夫莫开」。" : "可用「盾墙推进」出击。"));
                 }
                 if(game.Archer) {
-                    tips[4]=$"每战开始距离 +3。攻击伤害 {game.Scale}，距离大于 2 时\n改为 {3*game.Scale}。攻击后距离 −1，最低为 0。\n打出骑射后，下回合起每回合初距离重置为 3。";
-                    tips[5]="隐蔽消耗 1 粮草，距离 +1。精准消耗 2 粮草，\n本回合下一张攻击牌造成 1.5 倍伤害，\n向下取整。防御和隐蔽保留精准。";
+                    tips[4]=$"每战开始时距离 +{ArcherDistance}。\n有的箭适合远射，有的近身更强。\n出牌前先看射程和距离变化。";
+                    tips[5]="隐蔽可以拉开距离。\n精准强化本回合的下一张攻击牌。\n打出隐蔽或防御会保留精准。";
                 }
                 if(game.FinalBoss) {
                     tips[0]="此敌不可击败。伤害计入终战伤害榜。\n首击 100，此后每轮翻倍。\n第八轮无视防御，免死仅一次。第九轮必死。";

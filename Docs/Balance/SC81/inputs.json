@@ -1,0 +1,13 @@
+{
+  "version": "SC81",
+  "roles": [
+    "Archer"
+  ],
+  "seeds": 1000,
+  "sources": {
+    "Assets/Scripts/Battle.cs": "25868ad4723d3445bf39d5857e91a85107254e5429547dc710a60e2d4a9e7800",
+    "Assets/Scripts/Campaign.cs": "5243603e4f0f946f8bc02d8277b13228554466a12d02019bf822f0f0a3c1b5dc",
+    "Tests/Balance.cs": "feb7a144a7222bc70bb90eacb5f3d12c190ce28d0b25c766880d31208f91c8da",
+    "Tests/BalanceOpening.cs": "7d01e9bd3b92cc42b007e2d430c6552f4d742f055c5088f33a532951b57634a7"
+  }
+}

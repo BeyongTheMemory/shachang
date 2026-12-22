@@ -1,5 +1,7 @@
 # 无限沙场 · Q 版像素图集与帧表
 
+**[SC82 叛军图录](../Morale/UnitBoard.png)**　[Rebels.png](../../../Assets/Resources/Jieting/Pixel/Rebels.png) 按行排列鼓手、锐卒、力士、盾卫，各四帧。鼓手和锐卒的第二帧为奔跑，力士和盾卫的第二帧分别为举锤和立盾。最后一列为倒地。[战场动作](../Morale/FieldBoard.png) · [生成记录](../Morale/Generation.md)
+
 [风格基准](ArtDirection.md) · [实机画面](Gallery.html) · [Unity 素材目录](../../../Assets/Resources/Jieting/Pixel/) · [生成记录](Chibi/Generation.md)
 
 ## 战场和动作
@@ -8,6 +10,10 @@
 
 | 图集 | 排布 | 每行内容 |
 | --- | --- | --- |
+| [Aftermath](../../../Assets/Resources/Jieting/Pixel/Aftermath.png) | 2 列 × 2 行，单格 64 × 64 | 第一行是刻「楚」的破损虎符、谪仙酒壶，第二行是龙胆亮银枪、不倒的军旗。用 [图集脚本](../../../Tools/export_aftermath.cjs) 生成 |
+| [YilingEscort](../../../Assets/Resources/Jieting/Pixel/YilingEscort.png) | 8 列 × 9 行 | 护驾突围 72 帧，每帧 256 × 156。图集上限 2048 |
+| [YilingZhao](../../../Assets/Resources/Jieting/Pixel/YilingZhao.png)、[YilingLiu](../../../Assets/Resources/Jieting/Pixel/YilingLiu.png) | 单图 | 赵云、刘备在主将两侧，马蹄对齐，身高按主将的 80% |
+| [YilingStory](../../../Assets/Resources/Jieting/Pixel/YilingStory.png)、[YilingCamp](../../../Assets/Resources/Jieting/Pixel/YilingCamp.png) | 四格、单图 | 火场、江边、退兵、归营与战场背景 |
 | [RiverDawn](../../../Assets/Resources/Jieting/Pixel/RiverDawn.png) | 2 × 2 | 江边坐石、上马、渡口战场、登船 |
 | [XiangYuRear](../../../Assets/Resources/Jieting/Pixel/XiangYuRear.png) | 单图 | 项羽背向并骑，白披风与乌骓，马蹄与玩家对齐 |
 | [LiBaiRear](../../../Assets/Resources/Jieting/Pixel/LiBaiRear.png) | 双帧 | 左侧待机、右侧出剑，脚底分别取 (449,832) 与 (1158,844)，按主将身高的 80% 缩放 |
@@ -31,7 +37,9 @@ QFields 为 3 × 3，第一行是旷野、赵营、松林，第二行是山道�
 
 ## [战役专属遭遇](../ChapterEncounters/README.md)
 
-九关共 28 种阵容，使用 12 张透明图集。每张图集四行，每行一个角色，四列分别是待机、行进、出击、战败。雁门骑兵和燕军铁骑第四列为背向驰离，归队和败退均使用该帧。由内置 ImageGen 参照 QArmy 绘制，原图为 1254 × 1254，Unity 按 512 像素上限导入。
+[夷陵图集](../../../Assets/Resources/Jieting/Pixel/YilingRanks.png) 使用 8 行 × 4 列，依次为追兵、火卒、盾兵、弓手、矛手、督军、校尉、陆逊。每格 64 × 64，脚底基准在第 61 像素。[导出脚本](../../../Tools/export_yiling.cjs) 和 [帧表](../../../Assets/Scripts/ChapterFrames.cs) 应保持一致。
+
+最初九关共 28 种阵容，使用 12 张透明图集。每张图集四行，每行一个角色，四列分别是待机、行进、出击、战败。雁门骑兵和燕军铁骑第四列为背向驰离，归队和败退均使用该帧。由内置 ImageGen 参照 QArmy 绘制，原图为 1254 × 1254，Unity 按 512 像素上限导入。
 
 | 图集 | 第一行 | 第二行 | 第三行 | 第四行 |
 | --- | --- | --- | --- | --- |

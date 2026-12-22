@@ -84,4 +84,31 @@ function pose(i,p){
 let a=''
 for(let i=0;i<8;i++)for(let p=0;p<4;p++)a+='<svg x="'+p*64+'" y="'+i*64+'" width="64" height="64" overflow="hidden">'+pose(i,p)+'</svg>'
 const svg='<svg xmlns="http://www.w3.org/2000/svg" width="256" height="512" shape-rendering="crispEdges">'+a+'</svg>'
-sharp(Buffer.from(svg)).png().toFile(dest+'Ranks.png')
+// The battle player samples eight columns by nine rows, left to right.
+const escortFrame=require('../Docs/Design/Yiling/Scenes/Escort.js')
+async function exportSheets(){
+ const pixels=new Uint32Array(256*156)
+ const sheet=Buffer.alloc(2048*1404*4)
+ for(let frame=0;frame<72;frame++){
+   escortFrame(frame/26,pixels)
+   const tile=Buffer.from(pixels.buffer)
+   for(let y=0;y<156;y++){
+     const offset=((Math.floor(frame/8)*156+y)*2048+frame%8*256)*4
+     tile.copy(sheet,offset,y*1024,(y+1)*1024)
+   }
+ }
+ const images={
+   Ranks:await sharp(Buffer.from(svg)).png().toBuffer(),
+   Escort:await sharp(sheet,{raw:{width:2048,height:1404,channels:4}})
+     .png({palette:true,colours:192,dither:0}).toBuffer(),
+   Story:fs.readFileSync('Docs/Design/Yiling/Scenes/story.png')
+ }
+ for(const [name,bytes] of Object.entries(images)){
+   const file=dest+name+'.png'
+   if(process.argv.includes('--check')){
+     if(!bytes.equals(fs.readFileSync(file))) throw Error('Outdated sheet '+file)
+   }else fs.writeFileSync(file,bytes)
+   console.log(file,bytes.length)
+ }
+}
+exportSheets().catch(error=>{console.error(error);process.exitCode=1})

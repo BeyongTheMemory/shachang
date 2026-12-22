@@ -12,6 +12,10 @@ namespace Shachang
         Font titleFont;
         enum SceneStrip { Victory, Rain, Camp, Fortress }
         const float Left=68, Span=584;
+        const string WorldReplayTitle="平行世界与回放";
+        const string RetryWorld="再战当前平行世界", NewRunLabel="新的轮回";
+        const string InvalidWorldCode="平行世界编号或回放码无效，请检查后重试";
+        static string WorldLabel(int number) => $"平行世界 {number}";
         static void Scrim(float h) => Box(0,0,Width,h,new Color(.012f,.035f,.09f,.73f));
 
         // The scroll and horse extend across the nominal cell boundaries.
@@ -91,6 +95,8 @@ namespace Shachang
 
         static void Diamond(float x,float y,float size,Color color)
         {
+            // Decorative rotations must not remap the pointer during button input.
+            if(Event.current.type!=EventType.Repaint) return;
             var saved=GUI.matrix;
             GUI.matrix=saved*Matrix4x4.TRS(new Vector2(x,y),Quaternion.Euler(0,0,45),Vector3.one);
             Box(-size/2,-size/2,size,size,color);
@@ -197,13 +203,21 @@ namespace Shachang
         {
             float y=Window(HasDrops?1198:1088);
             string caption=game.DeliveredLetter?"家书送达  ·  军功 +60":"战报  ·  "+RoomName(campaign.Current);
+            if(campaign.ChapterCard.HasValue) caption="战果  ·  可选「"+Cards[(int)campaign.ChapterCard.Value].Name+"」";
             if(game.ScoutPursuit) caption=game.ScoutResult;
             if(game.ScriptedEncounter && !game.DeliveredLetter) caption=game.EncounterResult;
             Banner(y,SceneStrip.Victory,caption,campaign.Current==Room.Elite?"大获全胜":headline);
-            if(game.Yiling) Text(Left,y+176,Span,84,YilingReport,23,Gold,true);
+            BookBanner(y);
+            if(game.Yiling) Text(Left,y+176,Span,84,YilingReport+
+                (campaign.SevenChargesReward?"\n「七进七出」本局选取后入库":""),
+                23,Gold,true);
             else if(campaign.CurrentRescue!=YilingTeam.None) Text(Left,y+176,Span,84,
                 Campaign.RescueNames[(int)campaign.CurrentRescue]+"已接应 · "+campaign.TeamSupply(campaign.CurrentRescue),24,Jade,true);
             else if(game.Wujiang) Text(Left,y+176,Span,84,RiverSummary,23,Gold,true);
+            else if(game.HeldSummit) Text(Left,y+176,Span,84,campaign.EventText,23,Gold,true);
+            else if(game.ZhangHe) Text(Left,y+176,Span,84,game.CutOff?"断水绝道，仍击退了张郃。":"张郃败退，街亭守住了。",25,Gold,true);
+            else if(game.Bitiguan) Text(Left,y+176,Span,84,"三轮内击破金甲武士，李有声归队。",24,Gold,true);
+            else if(game.Tumu) Text(Left,y+176,Span,84,TumuSummary,23,Gold,true);
             else if(game.Tongguan) PassReport(y+176,84,PassEnding);
             else if(game.Mobei) {
                 Text(Left,y+176,Span,84,game.SealedSummit?"霍去病赠你冠军侯印。每战首次冲锋时，\n保留距离并抽一张牌。":"你率部追上左贤王，击溃了王庭亲卫。",25,Gold,true);
@@ -266,8 +280,7 @@ namespace Shachang
             if(ActionButton(Left,y+880,198,"跳过",false)) { ContinueRoute(); return; }
             if(ActionButton(284,y+880,368,"加入牌库")) { ClaimReward(); return; }
             Box(Left,y+989,Span,2,Divider);
-            Text(Left,y+1000,392,64,$"第 {campaign.Act} 关 · {campaign.Step}/{RouteMap.Steps} 步    军功 {campaign.Merit}",22,Grey);
-            if(Link(469,y+1000,183,"种子与回放")) OpenRewardTools();
+            Text(Left,y+1000,Span,64,$"第 {campaign.Act} 关 · {campaign.Step}/{RouteMap.Steps} 步    军功 {campaign.Merit}",22,Grey,true);
         }
 
         int helpTab;
@@ -298,54 +311,12 @@ namespace Shachang
                     case 5: if(game.Archer) DrawArcher(icon,5); else if(game.Shield) DrawShieldBearer(icon,5); else Tile(icon,marks,13); break;
                     case 6: Icon(Symbol.Deck,109,top+53,56); break;
                 }
-                Text(155,top+15,480,49,game.Archer && (i==4 || i==5) ? (i==4?"距离与伤害":"隐蔽与精准") : game.Shield && (i==4 || i==5) ? (i==4?"盾阵":"盾兵召唤") : game.Infantry && i>=4 && i<=5 ? (i==4?"连击":"士气与伤害") : rules[i],28,Gold,false,true);
+                Text(155,top+15,480,49,game.Archer && (i==4 || i==5) ? (i==4?"距离与伤害":"隐蔽与精准") : game.Shield && (i==4 || i==5) ? (i==4?"盾阵":"盾兵召唤") : game.Infantry && i>=4 && i<=5 ? (i==4?"连击与剑意":"闪避") : rules[i],28,Gold,false,true);
                 Lines(155,top+60,480,h-74,tips[i].Replace("，\n","，"),i==0 && (game.Yongwang || game.Wujiang)?20:24,Paper);
                 top+=h;
                 Box(Left,top,Span,2,Divider);
             }
-            if(ActionButton(Left,y+944,Span,"返回战场")) help=false;
-        }
-
-        void HandDetails()
-        {
-            int count=game.Hand.Count;
-            float stride=Mathf.Min(131,(height-500)/Mathf.Max(count,1));
-            float y=Window(462+Mathf.Max(1,count)*stride);
-            SimpleHeading(y,"战场  ·  第 "+game.Round+" 轮","当前手牌",$"{count} / {HandLimit} 张");
-            Tile(new Rect(Left,y+185,34,34),items,15);
-            Text(114,y+173,220,55,$"粮草  {game.Grain} / {game.TurnGrain}",26,Gold,false,true);
-            Text(382,y+173,280,55,"本局种子  "+game.Seed,22,Grey,true);
-            float row=y+236;
-            if(count==0) {
-                Text(Left,row,Span,stride,"当前没有手牌",28,Grey,true);
-                row+=stride;
-            }
-            for(int i=0;i<count;i++,row+=stride) {
-                Card card=game.Hand[i];
-                var move=DisplayedCard(card);
-                float side=Mathf.Min(84,stride-14);
-                DrawCardIcon(card,new Rect(Left,row+(stride-side)/2,side,side));
-                float x=Left+side+18;
-                bool compact=stride<106;
-                float titleW=compact?132:366;
-                Text(x,row+(compact?0:7),titleW,compact?stride:46,move.Name,
-                    Mathf.Clamp((int)titleW/move.Name.Length,18,27),Paper,false,true);
-                if(!move.Unplayable) {
-                    Tile(new Rect(585,row+stride/2-16,32,32),items,15);
-                    Text(622,row,42,stride,game.CostAt(i).ToString(),27,Gold,false,true);
-                }
-                float left=compact?x+134:x;
-                Lines(left,row+(compact?0:48),580-left,compact?stride:stride-52,move.Detail.Replace("\n",""),22,Grey);
-                Box(Left,row+stride-1,Span,1,Divider);
-                if(Click(new Rect(Left,row,Span,stride))) {
-                    OpenCardDetail(card);
-                    detailHandIndex=i;
-                }
-            }
-            Box(Left,row+15,Span,66,Panel);
-            string scout=game.ScoutRounds>0 ? $"斥候 {game.ScoutRounds} 轮    " : "";
-            Text(Left,row+15,Span,66,scout+$"其疾如风 {game.Wind} 层    已消失 {game.Exhausted.Count} 张",23,Paper,true);
-            if(ActionButton(Left,row+111,Span,"返回战场")) details=false;
+            if(ActionButton(Left,y+944,Span,"返回战场")) CloseDialog();
         }
 
         void KitConfirmation()
@@ -372,19 +343,21 @@ namespace Shachang
             else if(ActionButton(312,buttons,340,"确认使用")) UseSelectedKit();
         }
 
-        void SeedFooter(float top,bool showMenu=false)
+        void WorldFooter(float top,bool showMenu=false)
         {
             Box(Left,top,Span,2,Divider);
             if(showMenu) {
                 if(Link(Left,top+12,183,"返回主菜单")) { OpenMenu(); return; }
-            } else Text(Left,top+12,372,64,"本局种子   "+(campaign?.Seed??game.Seed),23,Grey);
-            if(Link(469,top+12,183,"种子与回放")) OpenRewardTools();
+            } else Text(Left,top+12,372,64,WorldLabel(campaign?.Seed??game.Seed),23,Grey);
+            if(Link(436,top+12,216,WorldReplayTitle)) OpenReplayTools();
         }
+
+        string RunCaption => campaign==null?"街亭  ·  单场战斗":$"{campaign.ActName}  ·  第 {campaign.Act} 关";
 
         void RestartPanel()
         {
             float y=Window(928);
-            Banner(y,SceneStrip.Camp,campaign==null?"街亭  ·  单场战斗":$"{campaign.ActName}  ·  第 {campaign.Act} 关","重新出发？");
+            Banner(y,SceneStrip.Camp,RunCaption,"重新出发？");
             Text(Left,y+198,Span,59,"重开将舍弃当前进度",31,Paper,true,true);
             Text(Left,y+262,Span,45,campaign==null?"本场战斗将从头开始。":"本局获得的卡牌、宝物和军功都会清空。",23,Grey,true);
             if(campaign!=null) {
@@ -396,14 +369,14 @@ namespace Shachang
                 float top=y+456+i*121;
                 Box(Left,top,Span,2,Divider);
                 Icon(i==0?Symbol.Retry:Symbol.Flag,98,top+60,51);
-                Text(145,top+13,350,49,i==0?"同种子再战":"新的时间线",28,Paper,false,true);
-                Text(145,top+61,380,44,i==0?"沿用当前种子，从头开始":"随机生成一条新路线",23,Grey);
+                Text(145,top+13,350,49,i==0?RetryWorld:NewRunLabel,28,Paper,false,true);
+                Text(145,top+61,380,44,i==0?"从本局起点重新出发":"随机生成一条新路线",23,Grey);
                 if(Link(553,top+28,99,"重开")) { NewRun(i==0); return; }
             }
             Box(Left,y+698,Span,2,Divider);
             if(ActionButton(Left,y+732,268,"返回主菜单",false)) { OpenMenu(); return; }
-            if(ActionButton(356,y+732,296,"继续本局")) restart=false;
-            SeedFooter(y+835);
+            if(ActionButton(356,y+732,296,"继续本局")) CloseDialog();
+            WorldFooter(y+835);
         }
 
         void NewRun(bool retry)
@@ -411,7 +384,8 @@ namespace Shachang
             if(!retry) ChooseProfession(NextSeed());
             else if(campaign!=null && !journal.Unlocked(campaign.Profession)) ChooseProfession(campaign.Seed);
             // A fresh attempt keeps the seed and profession. Only playback uses recorded rules.
-            else if(campaign!=null) StartCampaign(campaign.Seed,starters:campaign.Profession);
+            else if(campaign!=null && playbackRun && HasCheckpoint) ChooseProfession(campaign.Seed);
+            else if(campaign!=null) StartOfficialCampaign(campaign.Seed,campaign.Profession);
             else StartBattle(game.Seed);
         }
 
@@ -431,6 +405,7 @@ namespace Shachang
             if(game?.EscortingLetter==true)
                 caption=game.DeliveredLetter?"家书送达  ·  军功 +60":"道路未通  ·  木匣已交还驿站";
             Banner(y,won?SceneStrip.Victory:SceneStrip.Rain,caption,headline);
+            BookBanner(y);
             if(game?.Bitiguan==true) BitiReport(y+181,reason);
             else if(game?.Tongguan==true) PassReport(y+181,127,reason);
             else Lines(Left,y+181,Span,127,reason,27,Paper,true);
@@ -455,10 +430,10 @@ namespace Shachang
                 string action=campaign.FightingXuHuang?"迎战吕蒙":campaign.Current==Room.Boss?"进入下一关":"继续行军";
                 if(ActionButton(Left,y+564,Span,action)) { ContinueRoute(); return; }
             } else {
-                if(ActionButton(Left,y+564,260,"新的时间线",false)) { NewRun(false); return; }
-                if(ActionButton(346,y+564,306,"同种子再战")) { NewRun(true); return; }
+                if(ActionButton(Left,y+564,260,NewRunLabel,false)) { NewRun(false); return; }
+                if(ActionButton(346,y+564,306,RetryWorld)) { NewRun(true); return; }
             }
-            SeedFooter(y+662,!next);
+            WorldFooter(y+662,!next);
         }
 
         void CodeField(float top,float width)
@@ -475,20 +450,17 @@ namespace Shachang
             GUI.SetNextControlName("replayCode");
             code=GUI.TextField(new Rect(Left+2,top+2,width-4,76),code,RunAction.MaxCodeLength,inputStyle);
             if(code.Length==0 && GUI.GetNameOfFocusedControl()!="replayCode")
-                Text(86,top+2,width-34,76,"输入种子或粘贴回放码",23,Grey);
+                Text(86,top+2,width-34,76,"输入平行世界编号或粘贴回放码",23,Grey);
         }
 
         void ReplayPanel()
         {
             float y=Window(837);
             int seed=campaign?.Seed??game.Seed;
-            Banner(y,SceneStrip.Camp,campaign==null?"街亭  ·  单场战斗":ProgressLabel,"种子与回放");
-            Text(Left,y+202,358,42,"本局种子",23,Grey);
+            Banner(y,SceneStrip.Camp,campaign==null?"街亭  ·  单场战斗":ProgressLabel,WorldReplayTitle);
+            Text(Left,y+202,358,42,"平行世界编号",23,Grey);
             Text(Left,y+241,358,65,seed.ToString(),39,Gold,false,true);
-            if(Link(508,y+222,144,"复制种子")) {
-                GUIUtility.systemCopyBuffer=seed.ToString();
-                codeHint="已复制种子";
-            }
+            if(Link(508,y+222,144,"复制编号")) codeHint=CopyWorldNumber(seed);
             Box(Left,y+331,Span,2,Divider);
             Icon(Symbol.Replay,101,y+399,66);
             Text(157,y+349,290,50,"本局回放",28,Paper,false,true);
@@ -502,10 +474,11 @@ namespace Shachang
             CodeField(y+563,434);
             if(ActionButton(520,y+563,132,"载入",false)) {
                 if(LoadCode(code)) return;
-                codeHint="种子或回放码无效，请检查版本和内容";
+                codeHint=InvalidWorldCode;
             }
             Text(Left,y+652,Span,49,codeHint.Length>0?codeHint:"载入后会替换当前进度。",23,codeHint.Length>0?Jade:Grey);
-            string back=restart?"返回重开":campaign?.CardRewards.Count>0?"返回选牌":"返回战报";
+            string back=campaign?.OnMap==true?"返回行军图":
+                game?.State==Phase.Command?"返回战场":game==null && campaign?.Recalled!=true?"继续本局":"返回战报";
             if(ActionButton(Left,y+723,Span,back)) CloseDialog();
         }
     }

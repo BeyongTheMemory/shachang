@@ -1,0 +1,39 @@
+{
+  "version": "SC88",
+  "sources": {
+    "Assets/Scripts/Battle.cs": "d7716270553bcf4bcde087af1d07665ebafb7011ea271e4ea5e183cbb57216d7",
+    "Assets/Scripts/Campaign.cs": "05499be5e3343440bc6169532ef0bc3fba4e996f6131708b11179004f38602b7",
+    "Tests/Balance.cs": "699edc88838f468bb86d5a519fc6cd3818e37b2c46151e9495c4890b459538e5",
+    "Tests/BalanceOpening.cs": "7d01e9bd3b92cc42b007e2d430c6552f4d742f055c5088f33a532951b57634a7"
+  },
+  "seeds": 500,
+  "quota": 1,
+  "checks": [
+    "--elite-treasure",
+    "--balance85",
+    "--balance84",
+    "--rebels",
+    "--skirmish-balance",
+    "--skirmish-pools",
+    "--aftermath",
+    "--yiling",
+    "--tian",
+    "--openings",
+    "--orders",
+    "--card-labels",
+    "--shield",
+    "--infantry",
+    "--archer",
+    "--cavalry"
+  ],
+  "roles": [
+    "Cavalry",
+    "Archer",
+    "Infantry",
+    "Shield"
+  ],
+  "trialBattle": "3518ba161b9bb516ecc45773b4b3f3ea923196c98e04067459fd23c2c1b8bf0e",
+  "trialPatch": "../../Balance/SC85/Trials/Focused.patch",
+  "trialVictorySeed": 336,
+  "cardTable": "9851927c22cd288173ce44cc1adfbfd87cf830cdcdf2702f74ca3cbb0f6f8bff"
+}

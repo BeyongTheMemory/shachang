@@ -37,6 +37,34 @@ namespace Shachang
             Pose(Sheet.QWild,317,939,585,1254,463,1244,154),
             Pose(Sheet.QWild,624,938,937,1254,783,1248,154),
             Pose(Sheet.QWild,938,1044,1246,1253,1095,1226,98));
+        // Captured equipment, red headbands. Feet are independent of the
+        // drum, hammer and tower shield. Final column holds the fallen poses.
+        static readonly RankArt rebelDrum=new RankArt("Rebels",
+            Pose(Sheet.QOutlaws,25,14,277,314,158,305,110),
+            Pose(Sheet.QOutlaws,335,13,596,317,473,311,110),
+            Pose(Sheet.QOutlaws,642,15,905,318,774,308,110),
+            Pose(Sheet.QOutlaws,939,115,1250,325,1091,311,73));
+        static readonly RankArt rebelMace=new RankArt("Rebels",
+            Pose(Sheet.QOutlaws,12,328,270,621,158,613,110),
+            Pose(Sheet.QOutlaws,334,328,584,623,472,615,110),
+            Pose(Sheet.QOutlaws,627,335,945,621,743,612,107),
+            Pose(Sheet.QOutlaws,947,414,1250,627,1095,611,71));
+        static readonly RankArt rebelHammer=new RankArt("Rebels",
+            Pose(Sheet.QOutlaws,10,636,310,936,151,926,154),
+            Pose(Sheet.QOutlaws,344,625,615,936,446,926,154),
+            Pose(Sheet.QOutlaws,620,646,931,936,740,921,146),
+            Pose(Sheet.QOutlaws,931,708,1250,934,1095,913,106));
+        static readonly RankArt rebelGuard=new RankArt("Rebels",
+            Pose(Sheet.QOutlaws,9,953,294,1241,147,1231,154),
+            Pose(Sheet.QOutlaws,321,951,582,1241,449,1231,154),
+            Pose(Sheet.QOutlaws,608,954,890,1242,734,1233,154),
+            Pose(Sheet.QOutlaws,942,1051,1254,1253,1065,1236,104));
+
+        // The tip of the blade sits above the next pose's loose headband
+        // in the same column. Draw the two strips with their own pose pivots.
+        static readonly Frame rebelBladeTip=new Frame(Sheet.QOutlaws,890,1048,938,1119,734,1233,154f/(1233-954),1254,1254);
+        static readonly Frame rebelCloth=new Frame(Sheet.QOutlaws,893,1131,942,1234,1065,1236,104f/(1236-1051),1254,1254);
+
         static readonly RankArt zhaoScout=new RankArt("ZhaoRanks",
             Pose(Sheet.QWild,45,22,263,291,163,286,84),
             Pose(Sheet.QWild,350,22,579,300,471,295,84),
