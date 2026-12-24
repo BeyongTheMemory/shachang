@@ -21,7 +21,7 @@ namespace Shachang
         Vector2? resolvingHandCenter;
         HandLabel? resolvingLabel;
         int discardFlightIndex=-1;
-        internal bool CardsInFlight => flights.Exists(f=>f.Age<LandAt);
+        internal bool CardsInFlight => HandInMotion || flights.Exists(f=>f.Age<LandAt);
         internal bool FlyingToDrawPile => flights.Exists(f=>f.Destination==CardDestination.Draw && f.Age<LandAt);
         internal bool FlyingToExhaust => flights.Exists(f=>f.Destination==CardDestination.Exhausted && f.Age<LandAt);
         int PendingPileCount(CardDestination destination)
@@ -56,6 +56,16 @@ namespace Shachang
 
         void TickCardFlight(float dt)
         {
+            if(departureSlots.Count>0) {
+                slideAge+=dt;
+                if(slideAge>=DiscardTime) departureSlots.Clear();
+            }
+            for(int i=handFlights.Count-1;i>=0;i--) {
+                var f=handFlights[i];
+                f.Age+=dt;
+                if(f.Age>=f.Duration+(f.Incoming ? 0 : PulseTime)) handFlights.RemoveAt(i);
+                else handFlights[i]=f;
+            }
             for(int i=flights.Count-1;i>=0;i--) {
                 var f=flights[i];
                 f.Age+=dt;
@@ -75,6 +85,7 @@ namespace Shachang
 
         void DrawCardFlight()
         {
+            if(CurrentTab==Tab.Action && !Targeting) DrawHandFlights();
             if(flights.Count==0) return;
             Vector2 draw=PileIconRect(PileRect(Inspection.Draw)).center;
             Vector2 discard=PileIconRect(PileRect(Inspection.Discard)).center;
@@ -105,6 +116,166 @@ namespace Shachang
                 Box(-75,-114,158,263,new Color(0,0,0,.36f));
                 Box(-74,-126,148,252,f.FromHand?Gold:Coral);
                 PaintCardFace(f.Card,new Rect(-70,-122,140,244),140,false,false,playedLabel:f.Label);
+                GUI.matrix=matrix;
+            }
+        }
+
+        const float DealTime=.26f, DiscardTime=.20f, HandStagger=.05f;
+        struct HandFlight
+        {
+            public Card Card;
+            public int Slot;
+            public Vector2 Origin;
+            public float Age;
+            public bool FromDiscard, Shuffled;
+            public HandLabel? Label;
+            public bool Incoming => Slot>=0;
+            public Inspection Pile => Incoming && !FromDiscard ? Inspection.Draw : Inspection.Discard;
+            public float Duration => Incoming ? DealTime : DiscardTime;
+        }
+
+        readonly List<HandFlight> handFlights=new List<HandFlight>(HandLimit*2);
+        // Preserve the old layout across a synchronous batch, even with duplicates or retained cards.
+        readonly List<float> departureSlots=new List<float>(HandLimit);
+        float slideAge;
+        float SlidingX(int index,float x)
+        {
+            if(index<0 || index>=departureSlots.Count) return x;
+            return Mathf.SmoothStep(departureSlots[index]-70,x,(slideAge-.055f)/(DiscardTime-.055f));
+        }
+        internal bool HandInMotion => handFlights.Exists(f=>f.Age<f.Duration);
+        internal bool Arriving(int slot)
+        {
+            if(slot<0 || slot>=game.Hand.Count) return false;
+            foreach(var f in handFlights) if(f.Slot==slot && game.Hand[slot]==f.Card) return true;
+            return false;
+        }
+
+        void OnHandMove(HandMove move,int index,Card card)
+        {
+            if(move==HandMove.Shuffle) {
+                // The old discard count no longer belongs to the visible pile.
+                for(int i=0;i<handFlights.Count;i++) {
+                    var pending=handFlights[i];
+                    pending.Shuffled=true;
+                    handFlights[i]=pending;
+                }
+                return;
+            }
+            var flight=new HandFlight { Card=card, Slot=-1 };
+            if(move==HandMove.Remove || move==HandMove.Discard) {
+                if(slideAge>0 || departureSlots.Count!=game.Hand.Count) {
+                    // Capture a moving card at its current position when another order follows quickly.
+                    for(int i=0;i<game.Hand.Count;i++) {
+                        float center=HandRect(i,HandTop).center.x;
+                        if(i<departureSlots.Count) departureSlots[i]=center;
+                        else departureSlots.Add(center);
+                    }
+                    slideAge=0;
+                }
+                flight.Origin=Discarding ? DiscardSlot(index).center-Vector2.up*10 :
+                    new Vector2(departureSlots[index],HandTop+127);
+                departureSlots.RemoveAt(index);
+                // A fast play or a discard choice can remove a card still being dealt.
+                for(int i=handFlights.Count-1;i>=0;i--) {
+                    var pending=handFlights[i];
+                    if(pending.Slot==index) handFlights.RemoveAt(i);
+                    else if(pending.Slot>index) {
+                        pending.Slot--;
+                        handFlights[i]=pending;
+                    }
+                }
+                if(move==HandMove.Remove) return;
+                flight.Label=HandCardText(card,DisplayedCard(card),index);
+            } else if(move==HandMove.PlayedDiscard) {
+                if(!resolvingHandCenter.HasValue) return;
+                flight.Origin=resolvingHandCenter.Value;
+                flight.Label=resolvingLabel;
+            } else {
+                flight.Slot=index;
+                flight.FromDiscard=move==HandMove.Retrieve;
+            }
+            float delay=0;
+            foreach(var other in handFlights) {
+                if(other.Incoming==flight.Incoming) delay=Mathf.Max(delay,HandStagger-other.Age);
+                else if(flight.Incoming) delay=Mathf.Max(delay,DiscardTime-other.Age);
+            }
+            flight.Age=-delay;
+            handFlights.Add(flight);
+        }
+
+        static readonly Color DealGlow=Hex(0x43ffdb), DiscardGlow=Hex(0xff9b36);
+        void HandPileFeedback(Inspection pile,ref int count,out float pulse)
+        {
+            pulse=0;
+            foreach(var f in handFlights) {
+                if(f.Pile!=pile) continue;
+                if(!f.Shuffled) {
+                    if(f.Incoming && f.Age<0) count++;
+                    if(!f.Incoming && f.Age<DiscardTime) count--;
+                }
+                float since=f.Incoming ? f.Age : f.Age-DiscardTime;
+                if(since>=0) pulse=Mathf.Max(pulse,1-since/PulseTime);
+            }
+        }
+
+        static Vector2 FlightPoint(Vector2 pile,Vector2 hand,float t)
+        {
+            float arc=4*t*(1-t);
+            float bend=Mathf.Clamp((hand.x-pile.x)*.13f,-42,42);
+            return Vector2.Lerp(pile,hand,t)+new Vector2(bend,-44)*arc;
+        }
+
+        static void HandTrail(Vector2 from,Vector2 to,float strength,Color glow)
+        {
+            if(strength<=0 || (to-from).sqrMagnitude<24*24) return;
+            Vector2 previous=from;
+            float bow=Mathf.Min(30,Mathf.Abs(from.x-to.x)*.22f);
+            for(int i=1;i<=8;i++) {
+                float u=i/8f;
+                Vector2 next=Vector2.Lerp(from,to,u)+Vector2.up*(4*u*(1-u)*bow);
+                float fade=strength*(1-u*.72f);
+                var color=glow;
+                color.a=.3f*fade;
+                FinalLine(previous,next,26*fade,color);
+                color.a=Mathf.Min(1,fade*1.6f);
+                FinalLine(previous,next,12*fade,color);
+                FinalLine(previous,next,5*fade,Color.Lerp(color,Paper,.5f)*new Color(1,1,1,fade));
+                if(i%2==0) {
+                    var spark=next+new Vector2(4-i,i%4==0 ? -14 : 12);
+                    Box(spark.x,spark.y,6*fade+2,6*fade+2,color);
+                }
+                previous=next;
+            }
+        }
+
+        void DrawHandFlights()
+        {
+            if(handFlights.Count==0) return;
+            var matrix=GUI.matrix;
+            foreach(var f in handFlights) {
+                if(f.Age>=f.Duration || (f.Incoming && f.Age<=0)) continue;
+                if(f.Incoming && (f.Slot>=game.Hand.Count || game.Hand[f.Slot]!=f.Card)) continue;
+                Vector2 pile=PileIconRect(PileRect(f.Pile)).center;
+                Vector2 hand=f.Incoming ? HandRect(f.Slot,HandTop).center : f.Origin;
+                float t=Mathf.SmoothStep(0,1,f.Age/f.Duration);
+                if(!f.Incoming) t=1-t;
+                var pos=FlightPoint(pile,hand,t);
+                float arc=4*t*(1-t);
+                float tilt=(hand.x<pile.x ? -15 : 15)*arc;
+                float scale=Mathf.Lerp(.14f,1,t);
+                var glow=f.Pile==Inspection.Draw ? DealGlow : DiscardGlow;
+                float light=Mathf.Clamp01(arc*1.6f);
+                HandTrail(pos+Vector2.up*(scale*84),pile,light,glow);
+                if(!f.Incoming) HandTrail(pos,hand,light*.85f,glow);
+                GUI.matrix=matrix*Matrix4x4.TRS(pos,Quaternion.Euler(0,0,tilt),Vector3.one*scale);
+                Box(-65,-115,144,250,new Color(0,0,0,.32f));
+                glow.a=.25f*arc;
+                Box(-81,-133,162,266,glow);
+                glow.a=arc;
+                Box(-75,-127,150,254,glow);
+                PaintCardFace(f.Card,new Rect(-70,-122,140,244),140,false,f.Incoming,
+                    handIndex:f.Slot,playedLabel:f.Label);
                 GUI.matrix=matrix;
             }
         }

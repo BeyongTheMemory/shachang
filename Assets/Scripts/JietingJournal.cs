@@ -14,7 +14,7 @@ namespace Shachang
         [System.Serializable]
         sealed class LocalRun
         {
-            public int seed, act, step, earned, clearedActs;
+            public int seed, act, step, earned, clearedActs, bossWins;
             public int finalRound;
             public long finalDamage;
             public string chapter, replayCode;
@@ -30,14 +30,14 @@ namespace Shachang
             public Chronicle book=new Chronicle{version=1};
             public int resumeNumber;
             public bool hideAim, hideShake, hideMagnifier, introduced;
-            // Old journals default to false, including players with no recorded wins.
-            public bool tutorialBattlePending;
+            public string playerName;
             public string lastDefeat;
             public int lastDefeatRetries;
             // A live campaign owns the newest score row only after its first reward.
             public string resumeCode, resumeChapter;
+            public int resumeGuide;
             public int resumeStep, resumeRetries;
-            public bool resumeHasRow;
+            public bool resumeHasRow, resumeStoryRead;
             public int speed, bestAct, bestMerit;
             public bool cleared, sealedSummit, knightErrant;
             public bool northernVictory, checkedNorthernRecords;
@@ -52,6 +52,19 @@ namespace Shachang
             public int[] professionProgress;
             public bool sharedProfessionProgress;
             public int professionActs;
+            // Stored in the stable cavalry, archer, sword, shield order.
+            public int[] cardWins;
+            public int Wins(StarterSet role) => cardWins?.Length==ProfessionOrder.Length ?
+                cardWins[System.Array.IndexOf(ProfessionOrder,role)] : 0;
+
+            public void CreditCards(LocalRun row,int wins)
+            {
+                if(wins<=row.bossWins) return;
+                if(cardWins?.Length!=ProfessionOrder.Length) cardWins=new int[ProfessionOrder.Length];
+                int i=System.Array.IndexOf(ProfessionOrder,row.Profession);
+                cardWins[i]=Mathf.Min(CardGroup.Limit,cardWins[i]+wins-row.bossWins);
+                row.bossWins=wins;
+            }
 
             public bool Unlocked(StarterSet choice)
             {
@@ -99,7 +112,10 @@ namespace Shachang
                 int restoreMask=!checkedTianRecords ? Campaign.TianMask :
                     !checkedSevenCharges ? Campaign.TianBit(Card.SevenCharges) : 0;
                 if(!checkedChapterCards) restoreMask|=Campaign.TianMaskFor("SC79") & ~Campaign.TianMaskFor("SC78");
-                if(!restoreNorthern && restoreMask==0) return;
+                bool restoreCards=cardWins?.Length!=ProfessionOrder.Length;
+                if(restoreCards) cardWins=new int[ProfessionOrder.Length];
+                else for(int i=0;i<cardWins.Length;i++) cardWins[i]=Mathf.Clamp(cardWins[i],0,CardGroup.Limit);
+                if(!restoreCards && !restoreNorthern && restoreMask==0) return;
                 checkedNorthernRecords=true;
                 checkedTianRecords=checkedSevenCharges=checkedChapterCards=true;
                 // Credit verified outcomes only. Possession and replay header flags prove no victories.
@@ -107,6 +123,7 @@ namespace Shachang
                     if(row.clearedActs==0 && !row.won) continue;
                     if(RunAction.TryRead(row.replayCode,out int seed,out _,out _,out _,out var restored) &&
                        restored!=null && seed==row.seed && restored.Profession==row.Profession) {
+                        if(restoreCards) CreditCards(row,restored.BossWins);
                         if(restoreNorthern) northernVictory|=restored.NorthernVictory;
                         tianUnlocks|=restored.VerifiedTian&restoreMask;
                     }
@@ -130,7 +147,7 @@ namespace Shachang
             }
             public List<LocalRun> runs=new List<LocalRun>();
         }
-        Journal journal=new Journal{sharedProfessionProgress=true,checkedNorthernRecords=true,checkedTianRecords=true,checkedSevenCharges=true,checkedChapterCards=true};
+        Journal journal=new Journal{cardWins=new int[ProfessionOrder.Length],sharedProfessionProgress=true,checkedNorthernRecords=true,checkedTianRecords=true,checkedSevenCharges=true,checkedChapterCards=true};
         LocalRun currentRun;
         bool noStorage, playbackRun;
         enum Board { Progress, Merit, Damage }
@@ -172,12 +189,14 @@ namespace Shachang
                 var saved=JsonUtility.FromJson<Journal>(json);
                 if(saved==null || saved.runs==null || saved.runs.Count>MaxRuns) return;
                 saved.runs.RemoveAll(r=>r==null || string.IsNullOrEmpty(r.chapter));
+                if(!ValidName(saved.playerName)) saved.playerName=DefaultName;
                 saved.speed=Mathf.Clamp(saved.speed,0,2);
                 saved.RestoreProfessionProgress();
                 saved.tianUnlocks&=Campaign.TianMask;
                 saved.RestoreBossRewards();
                 if(!TumuLoot.Valid(saved.shopUnlocks)) saved.shopUnlocks=0;
                 journal=saved;
+                journal.book?.UpgradeLetters();
                 if(journal.book==null || !journal.book.Valid || !json.Contains("\"book\":")) RestoreChronicle();
             } catch(System.Exception) { noStorage=true; }
         }
@@ -199,6 +218,7 @@ namespace Shachang
         {
             if(!checkpointEnabled || !LiveCampaign) return;
             bool ended=game?.State==Phase.Overrun || (campaign.Complete && !Campaign.HasFinalBoss(campaign.RulesVersion));
+            journal.resumeGuide=ended ? 0 : (int)guide;
             if(ended) {
                 journal.resumeCode=journal.resumeChapter=null;
                 journal.resumeHasRow=false;
@@ -212,6 +232,7 @@ namespace Shachang
                 journal.resumeStep=campaign.Step;
                 journal.resumeRetries=retriesUsed;
                 journal.resumeHasRow=currentRun!=null;
+                journal.resumeStoryRead=campaign.OnMap && readStoryRow==campaign.Row;
             }
             savedHistoryLength=campaign.HistoryLength;
         }
@@ -298,7 +319,7 @@ namespace Shachang
             }
             if(!leaving && currentRun.act==campaign.Act && currentRun.step==campaign.Step &&
                currentRun.earned==campaign.TotalEarned && currentRun.won==campaign.Complete &&
-               currentRun.clearedActs==campaign.ClearedActs && (!FinalEnded || currentRun.finalRound>0)) return;
+               currentRun.clearedActs==campaign.ClearedActs && currentRun.bossWins==campaign.BossWins && (!FinalEnded || currentRun.finalRound>0)) return;
             if(FinalEnded) { currentRun.finalRound=game.Round; currentRun.finalDamage=game.FinalDamage; }
             currentRun.act=campaign.Act;
             currentRun.step=campaign.Step;
@@ -306,6 +327,13 @@ namespace Shachang
             currentRun.earned=campaign.TotalEarned;
             currentRun.won=campaign.Complete;
             journal.Credit(currentRun,campaign.ClearedActs);
+            int before=journal.Wins(campaign.Profession);
+            journal.CreditCards(currentRun,campaign.BossWins);
+            int stage=CardGroup.Stage(journal.Wins(campaign.Profession));
+            if(stage>CardGroup.Stage(before)) {
+                var group=CardGroup.For(campaign.Profession)[stage];
+                Notify($"解锁「{group.Name}」及宝物、锦囊");
+            }
             var transcript=campaign.ReplayCode;
             currentRun.replayCode=transcript.Length<=RunAction.MaxCodeLength ? transcript : null;
             SaveJournal();
@@ -413,6 +441,9 @@ namespace Shachang
         }
         void CloseJournal()
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if(journalPage==JournalPage.Settings) ShachangCloseName();
+#endif
             if(journalPage==JournalPage.Chronicle) ReleaseChronicle();
             if(journalPage==JournalPage.Guide) PixelSheets.Release("QGuide");
             journalPage=JournalPage.Closed;
@@ -442,8 +473,9 @@ namespace Shachang
             return enabled && Click(r);
         }
 
-        bool actionGuide;
-        int actionPage;
+        enum GuideTab { Campaign, Actions, Status, Benefits }
+        GuideTab guideTab;
+        int actionPage,benefitPage;
         static readonly string[] actionNames={"攻击","防守","治疗","增援","强化","削弱","准备","撤离"};
         static readonly string[] actionExamples={
             "爪击、枪击、挥斧、射击、冲锋、火攻",
@@ -483,24 +515,83 @@ namespace Shachang
                 Row(6,new EnemyPlan{Now=IntentIcon.Wait},"待命、试探、观望","本轮没有行动。");
                 Row(7,new EnemyPlan{Now=IntentIcon.Attack},"终战 · 绝命与终卷","剑下一条线可免死，两条线无法免死。",1);
             }
-            Text(24,top+8*step+4,672,53,page==0?"敌军受到保护时，行动栏只显示自身行动。":"双箭头左侧是本轮，右侧是已知的后续行动。",23,Jade,true);
+            Text(24,top+8*step+4,672,53,page==0?"战斗中长按敌人或血条，查看状态和行动说明。":"双箭头左侧是本轮，右侧是已知的后续行动。",23,Jade,true);
             if(Button(24,height-100,160,75,"上一页")) actionPage=1-page;
             if(DialogButton(198,height-100,324,78,Symbol.Back,JournalBack,true)) CloseJournal();
             if(Button(536,height-100,160,75,"下一页")) actionPage=1-page;
         }
 
+        void DrawStatusGuide()
+        {
+            float step=Mathf.Min(182,(height-430)/5), top=(height-5*step-216)/2;
+            Text(24,top-4,672,56,"负面状态",36,Gold,true,true);
+            Text(24,top+54,672,46,"剩 1 轮只显示图标，× 后的数字是剩余轮数。",24,Jade,true);
+            DrawStatusRow(new Rect(238,top+111,244,52),Ink,3,2,true);
+            top+=190;
+            void Row(StatusIcon icon,string name,string description)
+            {
+                float y=top+(int)icon*step;
+                Box(24,y,672,step-10,Panel);
+                Box(36,y+12,146,step-34,Ink);
+                StatusGlyph(icon,new Rect(69,Mathf.Round(y+step/2-45),80,80));
+                Text(208,y+step/2-51,464,42,name,30,Gold,false,true);
+                Text(208,y+step/2-4,464,40,description,25,Paper);
+            }
+            Row(StatusIcon.Exposed,"破绽","受到的伤害增加 50%");
+            Row(StatusIcon.Weakened,"力竭","造成的伤害减半");
+            Row(StatusIcon.Doubt,"狐疑","跳过一次行动");
+            Row(StatusIcon.Stun,"击晕","本回合无法出牌，仍可用锦囊");
+            Row(StatusIcon.Rumor,"流言","我方士气 −1，持续两轮");
+            if(DialogButton(198,height-100,324,78,Symbol.Back,JournalBack,true)) CloseJournal();
+        }
+
+        void DrawBenefitGuide()
+        {
+            Text(24,87,672,60,"正面状态",36,Gold,true,true);
+            BenefitArt(new Benefit(Card.LoneStand,BuffIcon.None,BuffState.Active,null,0,0),new Rect(68,149,46,46));
+            Text(128,149,108,46,"已生效",24,Jade);
+            BenefitArt(new Benefit(Card.UnityRide,BuffIcon.None,BuffState.Waiting,null,0,0),new Rect(252,149,46,46));
+            Text(312,149,133,46,"等待触发",24,Gold);
+            BenefitArt(new Benefit(Card.LoneStand,BuffIcon.None,BuffState.Inactive,null,0,0),new Rect(460,149,46,46));
+            Text(520,149,146,46,"暂未生效",24,Grey);
+            Text(24,196,672,40,"战斗中点击状态图标查看详情",22,Paper,true);
+            float step=Mathf.Min(158,(height-360)/8);
+            int row=0;
+            for(int i=benefitPage==0?0:9;i<(benefitPage==0?9:buffNames.Length);i++) {
+                if(i==(int)BuffIcon.Hourglass) continue;
+                float y=240+row++*step;
+                Box(24,y,672,step-8,Panel);
+                BuffGlyph((BuffIcon)i,new Rect(44,y+step/2-40,72,72));
+                Text(143,y+step/2-52,498,41,buffNames[i],27,Gold,false,true);
+                Lines(143,y+step/2-14,531,54,buffRules[i],23,Paper);
+            }
+            if(Button(24,height-100,160,75,"上一页")) benefitPage=1-benefitPage;
+            if(DialogButton(198,height-100,324,78,Symbol.Back,JournalBack,true)) CloseJournal();
+            if(Button(536,height-100,160,75,"下一页")) benefitPage=1-benefitPage;
+        }
+
         void DrawGuide()
         {
             Box(0,0,720,74,Panel);
-            Icon(Symbol.Book,48,37,47);
-            if(Button(88,8,186,58,"战役图鉴",!actionGuide)) actionGuide=false;
-            if(Button(286,8,186,58,"敌军行动",actionGuide)) actionGuide=true;
-            if(actionGuide) {
-                Text(550,0,146,74,$"第 {actionPage+1} / 2 页",23,Jade,true);
+            if(guideTab==GuideTab.Status) Icon(Symbol.Book,40,37,47);
+            else {
+                string page=guideTab==GuideTab.Campaign?$"{guideIndex+1}/{guideText.Length}":
+                    $"{(guideTab==GuideTab.Actions?actionPage:benefitPage)+1}/2";
+                Text(1,0,74,74,page,23,Jade,true,true);
+            }
+            if(Button(76,8,148,58,"战役图鉴",guideTab==GuideTab.Campaign)) guideTab=GuideTab.Campaign;
+            if(Button(234,8,148,58,"敌军行动",guideTab==GuideTab.Actions)) guideTab=GuideTab.Actions;
+            if(Button(392,8,148,58,"负面状态",guideTab==GuideTab.Status)) guideTab=GuideTab.Status;
+            if(Button(550,8,148,58,"正面状态",guideTab==GuideTab.Benefits)) guideTab=GuideTab.Benefits;
+            if(guideTab==GuideTab.Benefits) { DrawBenefitGuide(); return; }
+            if(guideTab==GuideTab.Status) {
+                DrawStatusGuide();
+                return;
+            }
+            if(guideTab==GuideTab.Actions) {
                 DrawActionGuide();
                 return;
             }
-            Text(550,0,146,74,$"第 {guideIndex+1} / {guideText.Length} 页",23,Jade,true);
             float space=height-300;
             if(guideIndex==guideText.Length-1) {
                 float y=88+(space-460)/2;
@@ -545,19 +636,20 @@ namespace Shachang
         void SettingsPanel(float y)
         {
             SimpleHeading(y,noStorage?"仅本次生效":"本机偏好","游戏设置");
-            OptionLine(y+210,Symbol.Deck,"长按放大手牌","按住手牌查看完整效果",ref journal.hideMagnifier);
-            OptionLine(y+348,Symbol.Flag,"瞄准轨迹","拖牌时显示目标引导线",ref journal.hideAim);
-            OptionLine(y+486,Symbol.Horse,"血条震动","受击时轻微晃动血条",ref journal.hideShake);
-            Icon(Symbol.Skip,89,y+701,56);
-            Text(152,y+669,384,65,"战斗速度",30,Paper,false,true);
+            NameSetting(y+162);
+            OptionLine(y+278,Symbol.Deck,"长按放大手牌","按住手牌查看完整效果",ref journal.hideMagnifier);
+            OptionLine(y+416,Symbol.Flag,"瞄准轨迹","拖牌时显示目标引导线",ref journal.hideAim);
+            OptionLine(y+554,Symbol.Horse,"血条震动","受击时轻微晃动血条",ref journal.hideShake);
+            Icon(Symbol.Skip,89,y+741,56);
+            Text(152,y+709,384,65,"战斗速度",30,Paper,false,true);
             for(int i=0;i<3;i++) {
                 float x=48+i*212;
                 if(i==journal.speed) {
-                    Box(x,y+772,200,75,Gold);
-                    Text(x,y+772,200,75,speeds[i],27,Ink,true,true);
-                } else if(Button(x,y+772,200,75,speeds[i])) { journal.speed=i; SaveJournal(); }
+                    Box(x,y+795,200,75,Gold);
+                    Text(x,y+795,200,75,speeds[i],27,Ink,true,true);
+                } else if(Button(x,y+795,200,75,speeds[i])) { journal.speed=i; SaveJournal(); }
             }
-            Paragraph(36,y+864,648,96,"调整动画速度不改变回合顺序和伤害。",24,Jade);
+            Paragraph(36,y+877,648,96,"调整动画速度不改变回合顺序和伤害。",24,Jade);
             Box(48,y+977,624,2,Rule);
             if(DialogButton(48,y+1033,244,90,Symbol.Retry,"恢复默认")) {
                 journal.hideAim=journal.hideMagnifier=journal.hideShake=false;

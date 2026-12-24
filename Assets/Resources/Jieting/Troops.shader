@@ -9,7 +9,7 @@ Shader "Jieting/Troops" {
         _Infantry ("Infantry", 2D) = "white" {}
         _Chibi ("Chibi", 2D) = "white" {}
         _BitiEnemy ("BitiEnemy", 2D) = "white" {}
-        _Kobayakawa ("Kobayakawa", 2D) = "white" {}
+        _EnemyHits ("EnemyHits", 2D) = "white" {}
         _Tongguan ("Tongguan", 2D) = "white" {}
         _Squad ("Squad", 2D) = "white" {}
         _Tumu ("Tumu", 2D) = "white" {}
@@ -27,7 +27,7 @@ Shader "Jieting/Troops" {
             #pragma fragment frag
             #pragma target 3.0
             #include "UnityCG.cginc"
-            sampler2D _QArmy, _QGenerals, _QCommand, _QWild, _QOutlaws, _QMotion, _Chibi, _BattleFx, _Yian, _Mobei, _Tumu, _Squad, _Tongguan, _BitiEnemy, _Kobayakawa, _Infantry;
+            sampler2D _QArmy, _QGenerals, _QCommand, _QWild, _QOutlaws, _QMotion, _Chibi, _BattleFx, _Yian, _Mobei, _Tumu, _Squad, _Tongguan, _BitiEnemy, _EnemyHits, _Infantry;
             struct Varyings {
                 float4 position : SV_POSITION;
                 float3 uv : TEXCOORD0;
@@ -112,7 +112,7 @@ Shader "Jieting/Troops" {
                 else if(i.uv.z<5.5) pixel=tex2D(_QMotion,uv);
                 else if(i.uv.z<6.5) pixel=tex2D(_Chibi,uv);
                 else if(i.uv.z>14.5) pixel=tex2D(_Infantry,uv);
-                else if(i.uv.z>13.5) pixel=tex2D(_Kobayakawa,uv);
+                else if(i.uv.z>13.5) pixel=tex2D(_EnemyHits,uv);
                 else if(i.uv.z>12.5) pixel=tex2D(_BitiEnemy,uv);
                 else if(i.uv.z>11.5) pixel=tex2D(_Tongguan,uv);
                 else if(i.uv.z>10.5) pixel=tex2D(_Squad,uv);

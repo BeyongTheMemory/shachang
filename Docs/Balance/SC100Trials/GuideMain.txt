@@ -1,0 +1,44 @@
+    static void Main(string[] args) {
+        int seed=int.Parse(args[0]);
+        Console.WriteLine("sample\tpolicy\tboss\tmap\tsecondcamp\treached\tstart\twin\tlimit\ttrace");
+        for(int i=0;i<500;i++) foreach(bool careful in new[]{false,true}) foreach(int b in new[]{1,2}) {
+            var rng=new Random(i);
+            var c=new Campaign(seed,Version,0,StarterSet.Cavalry);
+            string path="",trace=""; int mid=-1,start=-1,win=0,limit=0;
+            for(int s=0;s<45;s++) {
+                if(c.OnMap) {
+                    var cols=Enumerable.Range(0,c.Map.Width(c.Row+1)).Where(c.CanEnter).ToArray();
+                    int col=c.Row<4 ? cols.Last():cols.OrderByDescending(j=>{
+                        var r=c.Map.At(c.Row+1,j);
+                        return (r==Room.Training?4:r==Room.Quartermaster?3:r==Room.Skirmish?2:r==Room.Mystery?1:0)+rng.NextDouble();}).First();
+                    Require(c.Enter(col),"enter");
+                    path+=col;
+                }
+                if(c.AwaitingDecision) Require(c.Decide(b),"strat");
+                if(c.AwaitingCamp && c.Row==7) mid=c.Health;
+                if(c.Fight==null) Travel(c);
+                if(c.Fight!=null) {
+                    var g=c.Fight;
+                    int old=g.Health;
+                    if(c.Row==1) Require(g.Play(g.Hand.IndexOf(Retreat)) && g.Play(g.Hand.IndexOf(Charge),g.Center),"opening");
+                    if(c.Row==2){
+                        foreach(var k in new[]{Guard,Retreat,Cavalry}) if(g.Hand.Contains(k)&&g.Grain>0) Require(g.Play(g.Hand.IndexOf(k)),"guide");
+                        g.EndRound();
+                    }
+                    string foe=EnemyKey(g);
+                    string outcome=Fight(g,careful,null,out int gains);
+                    trace+=" "+c.Row+foe+":"+old+">"+g.Health;
+                    if(outcome=="Limit") limit=1;
+                    if(c.Current==Room.Boss){start=old;win=outcome=="Held"?1:0;break;}
+                    if(outcome=="Overrun" || outcome=="Limit" || c.Complete) break;
+                }
+                while(c.PendingTreasure.HasValue) Require(c.ResolveTreasure(Campaign.TreasureLimit),"decline overflow");
+                int pick=c.CardRewards.Count>0 ? 1+rng.Next(c.CardRewards.Count):0;
+                Require(c.Continue(pick),"continue");
+            }
+            var check=Replay(c.ReplayCode);
+            Require(check.Health==c.Health && check.Fight?.State==c.Fight?.State && c.BossWins==check.BossWins,"opening replay");
+            Console.WriteLine(Row(i,careful?"guard":"rush",b,path,mid,start>=0?1:0,start,win,limit,trace));
+        }
+    }
+}

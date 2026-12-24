@@ -126,8 +126,27 @@ namespace Shachang
             GUI.DrawTexture(new Rect(r.x,r.y-cap,r.width,r.height+2*cap),frame.Border);
         }
 
+        // A short teal pennant sits on the artwork, clear of the cost and top-right traits.
+        void AbilityBadge(Rect nameplate)
+        {
+            if(Event.current.type!=EventType.Repaint) return;
+            bool large=nameplate.height>60;
+            float step=large?4:2, h=large?46:30;
+            float w=large?100:Mathf.Min(65,nameplate.width-8);
+            float x=nameplate.x+4, y=nameplate.y-h-(large?8:3);
+            void Ribbon(float inset,Color color) {
+                Box(x+inset,y+inset,w-4*step-2*inset,h-2*inset,color);
+                for(int i=0;i<4;i++)
+                    Box(x+w-(4-i)*step-inset,y+inset+(i+1)*step,step,h-2*(inset+(i+1)*step),color);
+            }
+            Ribbon(0,Hex(0xffda81));
+            Ribbon(step,Hex(0x006066));
+            Text(x+step,y-1,w-5*step,h,Tactic.AbilityLabel,large?30:Mathf.Min(20,(int)(w-11)/2),Hex(0xffffdd),true,true);
+        }
+
         void DrawNameplate(Card card,Rect r,bool bonus=false)
         {
+            if(Battle.IsAbility(card)) AbilityBadge(r);
             var frame=FrameFor(card);
             Fill(r,frame.Mid);
             Box(r.x+3,r.y+3,r.width-6,r.height-6,bonus?Night:frame.Dark);

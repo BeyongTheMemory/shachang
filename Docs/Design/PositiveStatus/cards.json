@@ -1,0 +1,457 @@
+[
+ {
+  "name": "其疾如风",
+  "key": "Wind",
+  "face": "距离额外 +1 每次增加距离时",
+  "g": 0,
+  "ability": 1
+ },
+ {
+  "name": "宝马良驹",
+  "key": "FineSteed",
+  "face": "距离 +1 每回合开始时",
+  "g": 0,
+  "ability": 1
+ },
+ {
+  "name": "精兵强将",
+  "key": "Veterans",
+  "face": "我方全体骑兵 每次攻击伤害 +10",
+  "g": 0,
+  "ability": 1
+ },
+ {
+  "name": "卷土重来",
+  "key": "Comeback",
+  "face": "距离 +2 牌名含「冲锋」的牌 每回合首次消耗距离",
+  "g": 0,
+  "ability": 1
+ },
+ {
+  "name": "袭扰",
+  "key": "Harass",
+  "face": "随机固定伤害 20 每次增加距离时",
+  "g": 0,
+  "ability": 1
+ },
+ {
+  "name": "迂回穿插",
+  "key": "Outflank",
+  "face": "随机固定伤害 30 每次消耗距离时 牌名含「冲锋」的牌 不触发",
+  "g": 0,
+  "ability": 1
+ },
+ {
+  "name": "摧锋陷阵",
+  "key": "Breakthrough",
+  "face": "距离 +2 粮草 +1 每回合首次击杀时",
+  "g": 0,
+  "ability": 1
+ },
+ {
+  "name": "单骑当关",
+  "key": "LoneStand",
+  "face": "我方主将 首击伤害 +30 孤骑时",
+  "g": 0,
+  "ability": 1
+ },
+ {
+  "name": "人马合一",
+  "key": "UnityRide",
+  "face": "多抽1张牌 距离 +1 回合开始时为孤骑",
+  "g": 0,
+  "ability": 1
+ },
+ {
+  "name": "七进七出",
+  "key": "SevenCharges",
+  "face": "抽1张牌，防御 +20 每次打出 牌名含「冲锋」的牌 每回合第 2 张粮草 +2",
+  "g": 0,
+  "ability": 1
+ },
+ {
+  "name": "来去如风",
+  "key": "WindRider",
+  "face": "抽1张牌 粮草 +1 距离每变化 3 次",
+  "g": 0,
+  "ability": 1
+ },
+ {
+  "name": "长驱直入",
+  "key": "Overrun",
+  "face": "转移剩余伤害 主将用 牌名含「冲锋」的牌 击杀敌人时",
+  "g": 0,
+  "ability": 1
+ },
+ {
+  "name": "侵略如火",
+  "key": "FieryAssault",
+  "face": "自身 攻击伤害 +10 每消耗 1 点距离 加成限本回合",
+  "g": 1,
+  "ability": 1
+ },
+ {
+  "name": "其疾如风",
+  "key": "SwiftWind",
+  "face": "距离额外 +2 增加距离时 每回合限 1 次",
+  "g": 1,
+  "ability": 1
+ },
+ {
+  "name": "行云流水",
+  "key": "Flow",
+  "face": "抽2张牌 距离有增有减时 每回合限 1 次",
+  "g": 1,
+  "ability": 1
+ },
+ {
+  "name": "百发百中",
+  "key": "PerfectAim",
+  "face": "抽2张牌 粮草 +1 每回合首次击杀时",
+  "g": 1,
+  "ability": 1
+ },
+ {
+  "name": "蓄而待发",
+  "key": "SustainedDraw",
+  "face": "弓力 +2 每回合开始时",
+  "g": 1,
+  "ability": 1
+ },
+ {
+  "name": "百石强弓",
+  "key": "HeavyBow",
+  "face": "自身 弓力上限 +5 本场战斗",
+  "g": 1,
+  "ability": 1
+ },
+ {
+  "name": "弦动如风",
+  "key": "StringWind",
+  "face": "距离 +1 单次消耗至少 3 点弓力",
+  "g": 1,
+  "ability": 1
+ },
+ {
+  "name": "连珠蓄势",
+  "key": "VolleyPower",
+  "face": "弓力 +1 每多射 1 箭 每张牌最多 +3",
+  "g": 1,
+  "ability": 1
+ },
+ {
+  "name": "骑射",
+  "key": "MountedArchery",
+  "face": "距离重置为 3 每回合开始时",
+  "g": 1,
+  "ability": 1
+ },
+ {
+  "name": "飞将",
+  "key": "FlyingGeneral",
+  "face": "自身 保留距离 每回合首张攻击牌",
+  "g": 1,
+  "ability": 1
+ },
+ {
+  "name": "神射",
+  "key": "MasterArcher",
+  "face": "自身 最佳射程 扩至 2 至 6",
+  "g": 1,
+  "ability": 1
+ },
+ {
+  "name": "风驰电掣",
+  "key": "LightningRide",
+  "face": "粮草 +1 增加距离时 每回合限 1 次",
+  "g": 1,
+  "ability": 1
+ },
+ {
+  "name": "箭无虚发",
+  "key": "Unerring",
+  "face": "抽2张牌 每回合首次 进入最佳射程时",
+  "g": 1,
+  "ability": 1
+ },
+ {
+  "name": "力挽雕弓",
+  "key": "CarvedBow",
+  "face": "自身 获得弓力翻倍 本场战斗",
+  "g": 1,
+  "ability": 1
+ },
+ {
+  "name": "箭在弦上",
+  "key": "NockedArrow",
+  "face": "自身 弓力消耗减半 每回合首张攻击牌",
+  "g": 1,
+  "ability": 1
+ },
+ {
+  "name": "连绵不绝",
+  "key": "Relentless",
+  "face": "多攻击 1 次 每回合首张连击牌",
+  "g": 2,
+  "ability": 1
+ },
+ {
+  "name": "剑鸣",
+  "key": "SwordChime",
+  "face": "抽1张牌 每打出 3 张连击牌",
+  "g": 2,
+  "ability": 1
+ },
+ {
+  "name": "逍遥游",
+  "key": "Wandering",
+  "face": "下回合多抽1张牌 每次闪避时",
+  "g": 2,
+  "ability": 1
+ },
+ {
+  "name": "以气御剑",
+  "key": "SwordControl",
+  "face": "本回合少花 1 粮草 从弃牌堆直接 回到手中的牌",
+  "g": 2,
+  "ability": 1
+ },
+ {
+  "name": "人剑合一",
+  "key": "SwordUnity",
+  "face": "少花 1 粮草 每回合首张攻击牌",
+  "g": 2,
+  "ability": 1
+ },
+ {
+  "name": "以战养剑",
+  "key": "SwordTraining",
+  "face": "自身 剑意 +1 每命中 3 剑",
+  "g": 2,
+  "ability": 1
+ },
+ {
+  "name": "避实击虚",
+  "key": "DodgeIntent",
+  "face": "自身 闪避 +1 每次闪避时剑意 +1 每回合最多两次",
+  "g": 2,
+  "ability": 1
+ },
+ {
+  "name": "剑落星沉",
+  "key": "TenBlades",
+  "face": "追加固定伤害 100 每命中 10 剑",
+  "g": 2,
+  "ability": 1
+ },
+ {
+  "name": "铜墙铁壁",
+  "key": "IronWall",
+  "face": "我方 本场战斗阵势 +1",
+  "g": 3,
+  "ability": 1
+ },
+ {
+  "name": "不动如山",
+  "key": "Immovable",
+  "face": "自身 保留至多 100 防御 每回合结束时",
+  "g": 3,
+  "ability": 1
+ },
+ {
+  "name": "同袍之义",
+  "key": "Brotherhood",
+  "face": "我方全体 士气 +2 每阵亡 1 队盾兵",
+  "g": 3,
+  "ability": 1
+ },
+ {
+  "name": "后发制人",
+  "key": "PatientDefense",
+  "face": "我方全体 士气 +1 每次完全格挡时",
+  "g": 3,
+  "ability": 1
+ },
+ {
+  "name": "浴血奋战",
+  "key": "BloodValor",
+  "face": "我方全体 士气 +1 自身每次失去生命时",
+  "g": 3,
+  "ability": 1
+ },
+ {
+  "name": "血肉长城",
+  "key": "LivingWall",
+  "face": "自身 防御 +2 每失去 1 点生命",
+  "g": 3,
+  "ability": 1
+ },
+ {
+  "name": "坚守阵地",
+  "key": "HoldGround",
+  "face": "召唤盾兵 1 队 每回合首次完全格挡 需有空位",
+  "g": 3,
+  "ability": 1
+ },
+ {
+  "name": "万夫莫开",
+  "key": "Bulwark",
+  "face": "我方全体盾兵 每队额外提供 20 防御 每回合开始时",
+  "g": 3,
+  "ability": 1
+ },
+ {
+  "name": "死战不退",
+  "key": "StandFirm",
+  "face": "自身 获得多项增益 生命越低越多",
+  "g": 3,
+  "ability": 1
+ },
+ {
+  "name": "众志成城",
+  "key": "United",
+  "face": "防御 30 我方 本场战斗阵势 +2",
+  "g": 5,
+  "ability": 1
+ },
+ {
+  "name": "养精蓄锐",
+  "key": "RestHorse",
+  "face": "防御 30 下回合距离 +2 若本回合没打出 牌名含「冲锋」的牌",
+  "g": 0,
+  "ability": 0
+ },
+ {
+  "name": "埋伏",
+  "key": "LayAmbush",
+  "face": "距离 +3 下回合开始时",
+  "g": 1,
+  "ability": 0
+ },
+ {
+  "name": "屏息",
+  "key": "HoldBreath",
+  "face": "弓力 +2 若本回合未打出攻击牌 则在回合结束时 再获得 2 点弓力",
+  "g": 1,
+  "ability": 0
+ },
+ {
+  "name": "追风",
+  "key": "ChaseWind",
+  "face": "抽1张牌 每次增加距离时 本回合最多3张牌",
+  "g": 1,
+  "ability": 0
+ },
+ {
+  "name": "以退为进",
+  "key": "RetreatGuard",
+  "face": "自身 防御 +10 每增加 1 点距离 仅本回合",
+  "g": 1,
+  "ability": 0
+ },
+ {
+  "name": "乘胜追击",
+  "key": "Pursuit",
+  "face": "随机固定伤害 10 每减少 1 点距离 仅本回合",
+  "g": 1,
+  "ability": 0
+ },
+ {
+  "name": "游弋",
+  "key": "Roam",
+  "face": "抽1张牌 每次减少距离时 本回合最多3张牌",
+  "g": 1,
+  "ability": 0
+ },
+ {
+  "name": "箭势如虹",
+  "key": "ArrowMomentum",
+  "face": "自身 后续攻击伤害 +10 每打出 1 张攻击牌 仅本回合",
+  "g": 1,
+  "ability": 0
+ },
+ {
+  "name": "蓄势待发",
+  "key": "Stockpile",
+  "face": "粮草 +1 下回合",
+  "g": 1,
+  "ability": 0
+ },
+ {
+  "name": "箭如流星",
+  "key": "Meteor",
+  "face": "抽1张牌 每打出 1 张攻击牌 本回合最多3张牌",
+  "g": 1,
+  "ability": 0
+ },
+ {
+  "name": "养精蓄锐",
+  "key": "RestDraw",
+  "face": "弓力 +3 回合结束时 每剩余 1 粮草",
+  "g": 1,
+  "ability": 0
+ },
+ {
+  "name": "静若处子",
+  "key": "StandStill",
+  "face": "若本回合未打出攻击牌 则在回合结束时 获得 5 点弓力 下回合多抽2张牌",
+  "g": 1,
+  "ability": 0
+ },
+ {
+  "name": "激昂",
+  "key": "Fervor",
+  "face": "我方全体 下回合士气 +2",
+  "g": 2,
+  "ability": 0
+ },
+ {
+  "name": "格挡反击",
+  "key": "Parry",
+  "face": "防御 30 全挡反击 20",
+  "g": 3,
+  "ability": 0
+ },
+ {
+  "name": "见招拆招",
+  "key": "ReadMoves",
+  "face": "防御 30 本回合每完全格挡一次 下回合多抽1张牌 最多2张牌",
+  "g": 3,
+  "ability": 0
+ },
+ {
+  "name": "借力打力",
+  "key": "Redirect",
+  "face": "攻击者 受到反弹伤害 等于格挡伤害的一半 本回合完全格挡时",
+  "g": 3,
+  "ability": 0
+ },
+ {
+  "name": "震慑",
+  "key": "Intimidate",
+  "face": "攻击者 下轮力竭 本回合完全格挡时",
+  "g": 3,
+  "ability": 0
+ },
+ {
+  "name": "绝境反击",
+  "key": "DesperateCounter",
+  "face": "反击 20 若生命不高于 25 则反击伤害 +30 本回合每次完全格挡时",
+  "g": 3,
+  "ability": 0
+ },
+ {
+  "name": "千里不留行",
+  "key": "LeaveNoTrace",
+  "face": "自身 本回合闪避所有攻击 下回合粮草 +1",
+  "g": 4,
+  "ability": 0
+ },
+ {
+  "name": "燃血",
+  "key": "BurnBlood",
+  "face": "下张牌免费 失去 20 生命",
+  "g": 3,
+  "ability": 0
+ }
+]

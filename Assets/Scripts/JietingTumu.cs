@@ -37,7 +37,7 @@ namespace Shachang
 
         void DrawTumuOrder(float top,float space)
         {
-            Text(10,top+102,700,104,"张辅「陛下困在西北，东南还有三营将士。\n最后一支骑兵在你手里。将军，往哪走？」",27,Paper,true);
+            Text(10,top+102,700,104,"张辅「{玩家}，陛下困在西北，东南还有三营将士。\n最后一支骑兵在你手里。往哪走？」",27,Paper,true);
             float step=(space-216)/3;
             for(int i=0;i<3;i++) {
                 float y=top+216+i*step;
@@ -104,16 +104,18 @@ namespace Shachang
             game.SavedCount==3?"三军归营":game.SavedCount>0?"留得青山":"救援来迟";
         string TumuSummary => (game.EmperorSaved?"天子脱围":"天子被俘")+"  ·  救回 "+game.SavedCount+" 营"+
             (game.DefendingArmy?(game.ZhangLife>0?"  ·  张辅生还":"  ·  张辅战死"):"");
-        string TumuNote => playbackRun || PreviewClock?"回放及试玩不写入成就与军需官货架":campaign.TumuRewards==0?"本战未解锁宝物":
-            campaign.Complete?"末关只解锁，后续轮回中军需官有机会售卖":"宝物带入下关，后续轮回中军需官有机会售卖";
+        string TumuNote => playbackRun || PreviewClock?"回放及试玩不写入成就与军需官货架":campaign.TumuRewards==0?"本场战斗未解锁宝物":
+            campaign.Complete?"末关只解锁，后续轮回中军需官有机会售卖":"已装备宝物带入下关，后续轮回中军需官有机会售卖";
 
         void DrawTumuResult()
         {
             float y=Window(1140);
             SimpleHeading(y,"正统十四年  ·  土木堡",TumuHeadline,"也先败退");
             Text(26,y+158,668,56,TumuSummary,26,Jade,true,true);
-            string line=game.SavedCount>0?"老卒「将军，俺闺女才三岁。\n谢谢你，让俺还能回去见她。」":
-                game.EmperorSaved?"朱祁镇「朕记得你的名字。」\n远处，最后一面军旗缓缓倒下。":"敌骑退去，四野只剩风声。";
+            string line=game.DefendingArmy && game.ZhangLife<=0?"你把旧旗扛回营中。\n问遍了三营，也找不到能接旗的人。":
+                (campaign.Honors&TumuHonor.Perfect)!=0?"你双手奉还旧旗。张辅却退后一步。\n「老夫今日，倒要向你行一回军礼。」":
+                game.SavedCount>0?"老卒「{玩家}，俺闺女才三岁。\n谢谢你，让俺还能回去见她。」":
+                game.EmperorSaved?"朱祁镇「{玩家}，朕记得你的名字。」\n远处，最后一面军旗缓缓倒下。":"敌骑退去，四野只剩风声。";
             Text(36,y+221,648,108,line,27,Paper,true);
             for(int i=0;i<3;i++) {
                 var item=TumuLoot.Items[i];
@@ -121,9 +123,10 @@ namespace Shachang
                 bool earned=TumuLoot.Grants(campaign.TumuRewards,item);
                 Box(60,top,600,2,Rule);
                 GUI.color=earned?Color.white:Color.gray;
+                HoldItem(new Rect(60,top,600,163),new Offer(item,0));
                 TumuIcon(new Rect(68,top+20,120,120),i+3);
                 GUI.color=Color.white;
-                string status=!earned?"本战未获":playbackRun || PreviewClock?"试玩战果":campaign.Complete?"已解锁":"已装备";
+                string status=!earned?"未获得":!campaign.Complete && !campaign.Owns(item)?"未带走":playbackRun || PreviewClock?"试玩战果":campaign.Complete?"已解锁":"已装备";
                 Text(204,top+11,434,54,TreasureTitles[(int)item]+"  ·  地级  ·  "+status,26,earned?Gold:Grey,false,true);
                 Text(204,top+65,442,82,earned?TumuEffect(item,campaign.ParasolLevel):i==0?"救出天子":i==1?"至少救回一营":"同时救出天子与三营",22,earned?Paper:Grey);
             }
@@ -132,7 +135,7 @@ namespace Shachang
             if(Button(82,y+985,556,90,"查看战报",true)) tumuDismissed=true;
         }
 
-        string TumuEffect(Treasure item,int level) => item==Treasure.ImperialToken?"开战粮草 +2，多抽 2 张。\n每战首张牌免粮草。":
+        string TumuEffect(Treasure item,int level) => item==Treasure.ImperialToken?"开战粮草 +2，多抽2张牌。\n每战首张牌免粮草。":
             item==Treasure.Artillery?$"第三轮开始齐射三次，每次全敌\n固定伤害 {4*DisplayScale}，存活敌军力竭一轮。":
             level>=3?$"开战召一队骑兵，每轮防御 +{2*DisplayScale}。\n所有骑兵入场生命 +{3*DisplayScale}。":level==2?$"开战召一队骑兵，每轮防御 +{2*DisplayScale}。":"开战召一队骑兵。";
     }

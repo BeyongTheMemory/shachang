@@ -146,10 +146,10 @@ namespace Shachang
         void Lines(float x,float y,float w,float h,string label,int size,Color color,bool center=false)
         {
             style.wordWrap=true;
-            style.font=body;
+            style.font=LabelFont(label);
             style.fontStyle=FontStyle.Normal;
             style.fontSize=size;
-            var content=new GUIContent(label);
+            var content=new GUIContent(Dialogue(label));
             while(style.fontSize>17 && style.CalcHeight(content,w)>h) style.fontSize--;
             Text(x,y,w,h,label,style.fontSize,color,center);
             style.wordWrap=false;
@@ -166,15 +166,22 @@ namespace Shachang
         void OnDestroy()
         {
             ReleaseFinalArt();
+            if(routeDisc) Destroy(routeDisc);
+            if(greyMarks) Destroy(greyMarks);
+            if(greySymbols) Destroy(greySymbols);
+            if(mapGrey) Destroy(mapGrey);
             PixelSheets.Clear();
             SetProfileButton(default);
-            if(playerName) Destroy(playerName);
+            ReleaseNameResources();
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if(journalPage==JournalPage.Settings) ShachangCloseName();
+#endif
             if(playerAvatar) Destroy(playerAvatar);
             if(bannerShade) Destroy(bannerShade);
             foreach(var frame in cardFrames) if(frame.Border) Destroy(frame.Border);
         }
 
-        void SmallCard(Card card,Rect art,bool chosen=false)
+        void SmallCard(Card card,Rect art,bool chosen=false,bool innate=false,bool retained=false)
         {
             var frame=FrameFor(card);
             var move=DisplayedCard(card);
@@ -194,7 +201,10 @@ namespace Shachang
                 Box(art.xMax-39,y+3,36,36,Gold);
                 Icon(Symbol.Check,art.xMax-21,y+21,31);
             }
-            string name=move.Name.Length>5 ? "骑兵队\n冲锋！" : move.Name;
+            float traitY=art.yMax-(IsAbility(card)?71:39);
+            if(innate) KeywordBadge(x+5,traitY);
+            if(retained) KeywordBadge(art.xMax-61,traitY,true);
+            string name=card==Card.MassCharge ? "骑兵队\n冲锋！" : move.Name;
             int size=move.Name.Length>5 ? 20 : Mathf.Min(26,(int)(w-17)/move.Name.Length);
             Text(x+6,art.yMax-2,w-12,52,name,size,frame.Title,true,true);
         }
@@ -204,6 +214,7 @@ namespace Shachang
             float y=Window(HasDrops?1198:1088);
             string caption=game.DeliveredLetter?"家书送达  ·  军功 +60":"战报  ·  "+RoomName(campaign.Current);
             if(campaign.ChapterCard.HasValue) caption="战果  ·  可选「"+Cards[(int)campaign.ChapterCard.Value].Name+"」";
+            if(game.HeldSummit && campaign.SummitOffersUnyielding) caption="撤离山顶  ·  可选「不屈」";
             if(game.ScoutPursuit) caption=game.ScoutResult;
             if(game.ScriptedEncounter && !game.DeliveredLetter) caption=game.EncounterResult;
             Banner(y,SceneStrip.Victory,caption,campaign.Current==Room.Elite?"大获全胜":headline);
@@ -212,21 +223,21 @@ namespace Shachang
                 (campaign.SevenChargesReward?"\n「七进七出」本局选取后入库":""),
                 23,Gold,true);
             else if(campaign.CurrentRescue!=YilingTeam.None) Text(Left,y+176,Span,84,
+                campaign.PairedRescues ? campaign.RescueLabel(campaign.CurrentRescue)+"归队 · 已接应 "+campaign.RescueCount+"/6" :
                 Campaign.RescueNames[(int)campaign.CurrentRescue]+"已接应 · "+campaign.TeamSupply(campaign.CurrentRescue),24,Jade,true);
             else if(game.Wujiang) Text(Left,y+176,Span,84,RiverSummary,23,Gold,true);
-            else if(game.HeldSummit) Text(Left,y+176,Span,84,campaign.EventText,23,Gold,true);
-            else if(game.ZhangHe) Text(Left,y+176,Span,84,game.CutOff?"断水绝道，仍击退了张郃。":"张郃败退，街亭守住了。",25,Gold,true);
-            else if(game.Bitiguan) Text(Left,y+176,Span,84,"三轮内击破金甲武士，李有声归队。",24,Gold,true);
+            else if(ChangpingVictory is string reportText) Lines(Left,y+176,Span,84,reportText,25,Gold,true);
+            else if(game.JinGeneral) Lines(Left,y+176,Span,84,NorthReport,24,Gold,true);
+            else if(game.ZhangHe && campaign.Jieting) Lines(Left,y+176,Span,84,StreetReport,23,Gold,true);
+            else if(game.Bitiguan) Lines(Left,y+176,Span,84,BitiRollCall,24,Gold,true);
             else if(game.Tumu) Text(Left,y+176,Span,84,TumuSummary,23,Gold,true);
             else if(game.Tongguan) PassReport(y+176,84,PassEnding);
             else if(game.Mobei) {
-                Text(Left,y+176,Span,84,game.SealedSummit?"霍去病赠你冠军侯印。每战首次冲锋时，\n保留距离并抽一张牌。":"你率部追上左贤王，击溃了王庭亲卫。",25,Gold,true);
+                if(game.SealedSummit) HoldItem(new Rect(Left,y+176,Span,84),new Offer(Treasure.ChampionSeal,0));
+                Lines(Left,y+176,Span,84,game.SealedSummit && !campaign.Owns(Treasure.ChampionSeal)?"封狼居胥 · 未带走冠军侯印":game.SealedSummit?$"霍去病赠你冠军侯印。每战首次打出\n{ChargeCardLabel}时，保留距离并抽1张牌。":BeyondSummit,25,Gold,true);
             } else if(game.LiMu) {
-                string report=game.HuanSurvived ? "桓齮扯下鸦哨抛给你。「老子不欠人情。\n哪天撑不住了，吹响它。」" : "赵骑合围，桓齮战死。秦军仍守住了退路。";
-                if(campaign.EarnsMountedArchery)
-                    report="击败李牧，「骑射」已加入牌库。\n"+(game.HuanSurvived?"桓齮生还，获得黑鸦哨。":"桓齮战死，秦军守住了退路。");
-                if(campaign.Reward>0) report="军功 +50  ·  "+report;
-                Text(Left,y+176,Span,84,report,23,game.HuanSurvived || campaign.EarnsMountedArchery?Gold:Paper,true);
+                if(game.HuanSurvived) HoldItem(new Rect(Left,y+176,Span,84),new Offer(Treasure.RavenWhistle,0));
+                Lines(Left,y+176,Span,84,YianReport(),23,game.HuanSurvived || campaign.EarnsMountedArchery?Gold:Paper,true);
             } else {
                 Coin(Left,y+197,40);
                 Text(121,y+180,282,72,"军功 +"+campaign.Reward,31,Gold,false,true);
@@ -251,18 +262,27 @@ namespace Shachang
                 y+=110;
             }
             Box(Left,y+263,Span,2,Divider);
-            Text(Left,y+280,364,74,"选一张加入牌库",30,Paper,false,true);
+            var group=campaign.NewGroup;
+            if(group!=null) {
+                string unlocked=Campaign.HasItemProgress(campaign.RulesVersion) ?
+                    $"解锁「{group.Name}」及宝物、锦囊" : $"解锁「{group.Name}」· {group.Cards.Length} 张";
+                Text(Left,y+269,380,42,unlocked,FitLabel(unlocked,376,25,true),Jade,false,true);
+                Text(Left,y+311,364,42,"选一张加入牌库",24,Paper);
+            } else Text(Left,y+280,364,74,"选一张加入牌库",30,Paper,false,true);
             if(!Replaying && Link(458,y+285,194,$"牌库 · {campaign.Deck.Count} 张")) OpenRunDeck();
             for(int i=0;i<campaign.CardRewards.Count;i++) {
                 Card card=campaign.CardRewards[i];
                 bool chosen=selectedReward==i;
-                float x=Left+149*i;
-                var art=new Rect(x,y+(chosen?378:388),137,137);
+                bool five=campaign.CardRewards.Count==5;
+                float w=five?108:137;
+                float x=Left+(five?(Span-w)/4:149)*i;
+                var art=new Rect(x,y+(chosen?378:388),w,w);
                 SmallCard(card,art,chosen);
                 int owned=0;
                 foreach(var copy in campaign.Deck) if(copy==card) owned++;
-                Text(x,y+588,137,46,owned==0?"未拥有":$"已有 {owned} 张",21,chosen?Gold:Grey,true);
-                if(!Replaying && CardClick(new Rect(x,art.y,137,250),card)) PreviewReward(i);
+                bool fresh=group!=null && CardGroup.WinsFor(card)==campaign.CardWins;
+                Text(x,y+588,w,46,fresh?"新解锁":owned==0?"未拥有":$"已有 {owned} 张",21,fresh?Jade:chosen?Gold:Grey,true);
+                if(!Replaying && CardClick(new Rect(x,art.y,w,250),card)) PreviewReward(i);
             }
             Card current=campaign.CardRewards[selectedReward];
             var pick=DisplayedCard(current);
@@ -277,7 +297,7 @@ namespace Shachang
                 if(ActionButton(Left,y+880,Span,WatchOnly?"返回主菜单":"接管回放")) StopReplay();
                 return;
             }
-            if(ActionButton(Left,y+880,198,"跳过",false)) { ContinueRoute(); return; }
+            if(ActionButton(Left,y+880,198,campaign.SkipBonus?"跳过 +10":"跳过",false)) { ContinueRoute(); return; }
             if(ActionButton(284,y+880,368,"加入牌库")) { ClaimReward(); return; }
             Box(Left,y+989,Span,2,Divider);
             Text(Left,y+1000,Span,64,$"第 {campaign.Act} 关 · {campaign.Step}/{RouteMap.Steps} 步    军功 {campaign.Merit}",22,Grey,true);
@@ -312,7 +332,10 @@ namespace Shachang
                     case 6: Icon(Symbol.Deck,109,top+53,56); break;
                 }
                 Text(155,top+15,480,49,game.Archer && (i==4 || i==5) ? (i==4?"距离与伤害":"隐蔽与精准") : game.Shield && (i==4 || i==5) ? (i==4?"盾阵":"盾兵召唤") : game.Infantry && i>=4 && i<=5 ? (i==4?"连击与剑意":"闪避") : rules[i],28,Gold,false,true);
-                Lines(155,top+60,480,h-74,tips[i].Replace("，\n","，"),i==0 && (game.Yongwang || game.Wujiang)?20:24,Paper);
+                string tip=tips[i];
+                if(i==0 && game.BreakCampOrder) tip=game.Round<=3?"第三轮敌军行动前击破三营可过关，无击杀奖励。也可击败廉颇。":"粮车进寨，须击败廉颇。";
+                if(i==0 && game.LimitedMarch) tip="第四轮敌军行动结束前击败金兀术。逾期班师，随机失去一件可失宝物，无选牌。";
+                Lines(155,top+60,480,h-74,tip.Replace("，\n","，"),i==0 && (game.Yongwang || game.Wujiang)?20:24,Paper);
                 top+=h;
                 Box(Left,top,Span,2,Divider);
             }
@@ -322,25 +345,83 @@ namespace Shachang
         void KitConfirmation()
         {
             var kit=game.Bag[selectedKit];
-            bool last=kit==Kit.LastStand;
-            float y=Window(last?616:482);
-            SimpleHeading(y,"锦囊  ·  使用确认",KitNames[(int)kit]);
-            DrawKit(kit,new Rect(534,y+17,118,118));
-            if(last) {
-                Text(Left,y+180,Span,55,"本回合收益",26,Gold,true,true);
-                Stat(0,y+259,"抽牌","3 张");
-                Stat(1,y+259,"粮草","+3");
-                Stat(2,y+259,"本回合士气","+3");
-                Box(Left,y+383,Span,78,Hex(0x39282d));
-                Text(Left,y+383,Span,78,"下回合粮草 −1",27,Coral,true,true);
-            } else {
-                bool full=kit==Kit.Windfall && game.Bag.Count==BagCapacity;
-                Lines(Left,y+172,Span,full?83:158,KitEffect(kit,DisplayVersion),30,Paper,true);
-                if(full) Text(Left,y+255,Span,70,"袋满只能收下 1 个",25,Coral,true);
+            float y=PanelTop-76;
+            Box(0,y,Width,76,Panel);
+            Box(0,y,Width,3,Gold);
+            DrawKit(kit,new Rect(14,y+5,66,66));
+            Text(84,y,155,76,KitNames[(int)kit],30,Gold,true,true);
+            Box(247,y+14,2,48,Rule);
+            string effect=kit==Kit.LastStand ? KitPrompt(kit) : KitEffect(kit,DisplayVersion);
+            if(kit==Kit.Windfall && game.Bag.Count==BagCapacity) effect="袋满只能收下 1 个锦囊";
+            Paragraph(260,y,448,76,effect,kit==Kit.LastStand?23:26,Paper);
+        }
+
+        void KitReceipt(float bottom)
+        {
+            float y=bottom-100;
+            PixelPanel(new Rect(56,y,608,90),Jade,Night,8);
+            DrawKit(usedKit.Value,new Rect(68,y+5,80,80));
+            Text(158,y+3,490,38,"已使用 · "+KitNames[(int)usedKit.Value],23,Jade,false,true);
+            string result=usedKit==Kit.LastStand ? KitPrompt(usedKit.Value) : notice;
+            Text(158,y+38,490,46,result,usedKit==Kit.LastStand?19:FitLabel(result,490,27,true),Paper,false,true);
+        }
+
+        // Keep the bottom row in the usual hand position. No two choices share a hit area.
+        const float KitRowHeight=270;
+        internal Rect DiscardSlot(int index)
+        {
+            int count=game.Hand.Count;
+            int first=count>HandSize ? (count+1)/2 : 0;
+            bool upper=index<first;
+            int column=upper ? index : index-first;
+            int columns=upper ? first : count-first;
+            return new Rect(290+(column-(columns-1)*.5f)*144,HandTop+5-(upper?KitRowHeight:0),140,244);
+        }
+
+        int DiscardHit(Vector2 point)
+        {
+            for(int i=0;i<game.Hand.Count;i++) {
+                Rect r=DiscardSlot(i);
+                // Include the raised edge without making a stationary drag lose its target.
+                if(i==(dragging?hoverCard:KitDiscard)) r.yMin-=10;
+                if(r.Contains(point)) return i;
             }
-            float buttons=y+(last?500:366);
-            if(ActionButton(Left,buttons,225,"取消",false)) CancelSelection();
-            else if(ActionButton(312,buttons,340,"确认使用")) UseSelectedKit();
+            return -1;
+        }
+
+        void DiscardPicker()
+        {
+            float y=PanelTop-208-(game.Hand.Count>HandSize?KitRowHeight:0);
+            Box(0,0,Width,y,new Color(.025f,.045f,.10f,.56f));
+            Box(0,y,Width,height-y,Night);
+            Box(0,y,Width,144,Panel);
+            Box(0,y,Width,4,Gold);
+            var kit=game.Bag[selectedKit];
+            DrawKit(kit,new Rect(44,y+10,124,124));
+            CutBox(new Rect(192,y+27,86,42),Gold);
+            Text(192,y+27,86,42,"锦囊",25,Ink,true,true);
+            Text(296,y+13,400,66,KitNames[(int)kit],39,Linen,false,true);
+            int draw=Mathf.Min(3,HandLimit-game.Hand.Count+1);
+            string effect=draw<3 ? $"弃 1 张手牌，最多抽 {draw} 张牌" : "弃 1 张手牌，抽 3 张牌";
+            Text(192,y+73,515,54,effect,28,Paper,false,true);
+
+            int pick=dragging ? hoverCard : KitDiscard;
+            string hint=dragging ? "拖到要弃掉的手牌上" : "请选择要弃掉的手牌";
+            if(pick>=0) hint=(dragging?"松开弃掉":"将弃掉")+"「"+DisplayedCard(game.Hand[pick]).Name+"」";
+            Color accent=pick>=0 ? Jade : Gold;
+            Box(46,y+174,100,2,Rule);
+            Box(574,y+174,100,2,Rule);
+            Text(148,y+144,424,62,hint,FitLabel(hint,418,28,true),accent,true,true);
+            for(int i=0;i<game.Hand.Count;i++) {
+                Rect r=DiscardSlot(i);
+                bool chosen=i==pick;
+                if(chosen) r.y-=10;
+                PaintCardFace(game.Hand[i],r,r.width,chosen,true,handIndex:i);
+                if(chosen) {
+                    HandFrame(r,5,Jade);
+                    CheckMark(new Vector2(r.center.x,r.y+8),19);
+                } else if(pick>=0) Fill(r,new Color(.04f,.08f,.16f,.38f));
+            }
         }
 
         void WorldFooter(float top,bool showMenu=false)
@@ -417,13 +498,17 @@ namespace Shachang
             } else BattleStats(y+328);
             Box(Left,y+449,Span,88,Hex(0x203247));
             Box(Left,y+449,4,88,Hex(0x668094));
-            string note=campaign?.Complete==true?"三关行军结束，可复制回放码重温本局。":
+            string note=FinalRoomReport?"三关告捷，整军后进入终战。":campaign?.Complete==true?"三关行军结束，可复制回放码重温本局。":
                 game?.Report??"";
             if(game?.ScoutPursuit==true && game.State==Phase.Escaped)
                 note=$"军机泄露 · 后续 {campaign.ScoutPenaltyBattles} 战开局阵势 −1";
             Lines(88,y+452,544,82,note,23,Paper,true);
             if(Replaying) {
                 if(ActionButton(Left,y+542,Span,WatchOnly?"返回主菜单":"接管回放")) StopReplay();
+                return;
+            }
+            if(FinalRoomReport) {
+                if(ActionButton(Left,y+564,Span,"进入终战")) BeginFinal();
                 return;
             }
             if(next) {
@@ -477,7 +562,7 @@ namespace Shachang
                 codeHint=InvalidWorldCode;
             }
             Text(Left,y+652,Span,49,codeHint.Length>0?codeHint:"载入后会替换当前进度。",23,codeHint.Length>0?Jade:Grey);
-            string back=campaign?.OnMap==true?"返回行军图":
+            string back=ShowingMap?"返回行军图":
                 game?.State==Phase.Command?"返回战场":game==null && campaign?.Recalled!=true?"继续本局":"返回战报";
             if(ActionButton(Left,y+723,Span,back)) CloseDialog();
         }

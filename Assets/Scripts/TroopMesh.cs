@@ -9,7 +9,7 @@ namespace Shachang
     internal sealed partial class TroopMesh
     {
         // Keep this order in sync with the sampler selection in Troops.shader.
-        public enum Sheet { QArmy, QGenerals, QCommand, QWild, QOutlaws, QMotion, Chibi, BattleFx, Yian, Mobei, Tumu, Squad, Tongguan, BitiEnemy, Kobayakawa, Infantry }
+        public enum Sheet { QArmy, QGenerals, QCommand, QWild, QOutlaws, QMotion, Chibi, BattleFx, Yian, Mobei, Tumu, Squad, Tongguan, BitiEnemy, EnemyHits, Infantry }
         public readonly struct Frame
         {
             public readonly Sheet Sheet;
@@ -78,6 +78,11 @@ namespace Shachang
         public void SetBattleSheets(Battle game)
         {
             SetChapterRanks(game);
+            // Yesen and Kobayakawa never fight together. Sharing their sampler
+            // leaves one slot for the current formation's damage poses.
+            atlas[(int)Sheet.Tumu]=game.Bitiguan ? "Kobayakawa" : "Tumu";
+            atlas[(int)Sheet.EnemyHits]=ranks[(int)Slot.Center]==null ? "EnemyHits" : "ChapterHits";
+            if(!game.FinalBoss) PixelSheets.Get(atlas[(int)Sheet.EnemyHits]);
             atlas[(int)Sheet.Infantry]=game.Archer ? "Archer" : game.Shield ? "Shield" : "Infantry";
         }
 

@@ -51,9 +51,13 @@ namespace Shachang
                 return true;
             }
             if(chargeTime<=0) return false;
+            field.StepReactions(dt);
             float before=chargeTime;
             chargeTime=Mathf.Max(0,chargeTime-dt);
-            if(before>LastCharge*.5f && chargeTime<=LastCharge*.5f) field.ShowImpact();
+            if(before>LastCharge*.5f && chargeTime<=LastCharge*.5f) {
+                field.LandHit(game.Boss,game.ChargeBefore-game.ChargeRemainder,0);
+                field.ShowImpact();
+            }
             if(chargeTime==0 && game.ChargeRemainder>game.Boss.Health)
                 enemyHits[(int)Slot.Boss]=new HitBar(game.ChargeRemainder,game.Boss.Health,false,Battlefield.RideContact);
             return true;
@@ -99,16 +103,16 @@ namespace Shachang
         void DrawRiverBeat()
         {
             Box(0,MapTop,Width,height-MapTop,Ink);
-            string title=riverBeat==1?"垓下 · 出营":riverBeat==4?"淮水南岸":riverBeat==10?"东城坡顶":"东城 · 反追击";
-            string lines=riverBeat==1?"项羽　都跟上了？\n亲骑　八百余骑，都跟上了！":
-                riverBeat==4?"项羽　后头呢？\n亲骑　……过来的，百余骑。":
-                riverBeat==10?"小卒　二十八骑。\n项羽　再数一遍。\n小卒　大王，数过三遍了。":
-                "斥候　灌婴还在后头！有一队汉骑抄近道，\n　　　直奔乌江渡口去了！\n小将　大王，他们要夺船，断咱们的退路！\n项羽　追！抢在他们前头！";
+            string title=riverBeat==1?"垓下突围":riverBeat==4?"淮水南岸":riverBeat==10?"东城坡顶":"东城急报";
+            string lines=riverBeat==1?"你是项羽的亲骑统领，从江东起兵那日，\n就一直跟在他身后。\n项羽：“{玩家}，都跟上了？”\n你：“八百余骑，都跟上了！”":
+                riverBeat==4?"项羽：“后头呢？”\n亲骑：“……过来的，百余骑。”":
+                riverBeat==10?"小卒：“二十八骑。”\n项羽：“再数一遍。”\n小卒：“大王，数过三遍了。”":
+                "斥候：“灌婴还在后头！有一队汉骑抄近道，\n　　　　直奔乌江渡口去了！”\n{玩家}：“大王，他们要夺船，断咱们的退路！”\n项羽：“追！抢在他们前头！”";
             float y=(MapTop+MapBottom-900)*.5f;
             Text(0,y,Width,86,title,38,Gold,true,true);
             RiverArt(new Rect(30,y+100,660,508),1);
-            Text(55,y+634,620,230,lines,28,Paper);
-            if(Button(48,MapBottom+35,624,94,"继续行军",true)) riverBeat=0;
+            Lines(55,y+634,620,230,lines,28,Paper);
+            if(Button(48,MapBottom+35,624,94,riverBeat==1?"突围出营":"继续行军",true)) FinishRouteStory();
         }
 
         void DrawRiverOrder()
@@ -122,15 +126,15 @@ namespace Shachang
             if(!decide) {
                 Text(44,y+32,632,108,campaign.RiverOrder==WujiangOrder.Challenge?
                     "项羽撑着戟站起来。第一口气没接上，\n他停了一停。":"项羽望了望渡船，\n把缰绳从亭长手里接了回来。",28,Paper,true);
-                Text(25,y+156,670,150,"项羽　"+campaign.EventText.Replace("你去夺船","\n你去夺船"),32,Gold,true,true);
+                Text(25,y+156,670,150,"项羽：“{玩家}，"+campaign.EventText.Replace("你去夺船","\n你去夺船").Replace("！我们","！\n我们")+"”",32,Gold,true,true);
                 bool rescue=campaign.RiverOrder==WujiangOrder.Return && campaign.Profession==StarterSet.Cavalry &&
                     Campaign.HasChapterCards(campaign.RulesVersion);
                 Text(25,y+325,670,128,"三轮内全歼夺舟军，追兵首轮狐疑、破绽。\n超时则三队卫骑各有 80 血，再均分敌军剩余生命。\n"+
-                    (rescue?"项羽战死前击退灌婴，可选「万军取首」。":"击退灌婴，方可渡江。"),24,Paper,true);
+                    (rescue?"项羽战死前击退灌婴，可选「斩将冲锋」。":"击退灌婴，方可渡江。"),24,Paper,true);
                 if(Button(48,MapBottom+35,624,94,"随霸王夺船",true,!Replaying)) ContinueRoute();
                 return;
             }
-            Text(46,y+5,632,126,"亭长　大王，船还等着呢。\n项羽　八千子弟随我过江。\n　　　见了他们的爹娘，我拿什么还？",26,Paper);
+            Text(46,y+5,632,126,"亭长：“大王，船还等着呢。”\n项羽：“八千子弟随我过江。\n　　　　见了他们的爹娘，我拿什么还？”",26,Paper);
             for(int i=0;i<2;i++) {
                 bool first=i==0;
                 var r=new Rect(26,y+142+i*211,668,201);
@@ -163,8 +167,8 @@ namespace Shachang
             RiverArt(new Rect(40,y+110,640,640),won && !empty && game.XiangPresent?3:2);
             string action=!won?"渡船被急流冲走，汉骑踏上江滩。":empty?"船离岸了，船头还空着一个位子。":
                 game.XiangPresent?"项羽最后一个登船，亲手斩断缆绳。":"亲骑扶着项羽登船。";
-            string words=!won?(game.XiangPresent?"项羽　把旗给我！":""):empty?"亭长　将军，往前坐坐吧。\n小将　那儿有人了。":
-                game.ReturnOrder?"小将　大王，位子给您留着呢。\n项羽　好。往里挪挪。":"小将　大王，船晃，您坐。\n项羽　这会儿，倒许我坐了？";
+            string words=!won?(game.XiangPresent?"项羽：“{玩家}，把旗给我！”":""):empty?"亭长：“{玩家}，往前坐坐吧。”\n{玩家}：“那儿有人了。”":
+                game.ReturnOrder?"{玩家}：“大王，位子给您留着呢。”\n项羽：“{玩家}，好。往里挪挪。”":"{玩家}：“大王，船晃，您坐。”\n项羽：“{玩家}，这会儿，倒许我坐了？”";
             Text(30,y+775,660,72,action,26,Paper,true);
             Text(30,y+855,660,120,words,31,Gold,true,true);
             if(Button(48,y+1034,624,94,"查看战果",true)) riverDismissed=true;

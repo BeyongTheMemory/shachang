@@ -123,6 +123,9 @@ namespace Shachang
                 int i=(int)enemy.Slot;
                 bool volley=!game.BetweenAttacks && (game.State==Phase.Command || game.State==Phase.Held)
                     && game.RiderImpacts[i].Hits>0;
+                // The simulation has already resolved the next turn's attacks.
+                // Play them at the ally's contact, after the enemy returns.
+                if(volley || huoTime>0 && enemy==game.Boss) field.DeferHit(enemy.Slot);
                 bool lostGuard=enemy.Guard==0 && (beforeGuard[i]>0 || (volley && game.RiderImpacts[i].Blocked>0));
                 enemyHits[i]=new HitBar(beforeEnemy[i],enemy.Health,lostGuard,huoTime>0 && enemy==game.Boss ? .5f : volley?Battlefield.RideContact:0);
             }

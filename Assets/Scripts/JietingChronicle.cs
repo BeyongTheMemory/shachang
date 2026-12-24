@@ -104,6 +104,11 @@ namespace Shachang
             else BookWords(y+506,160,EndOf(r).Story,27,true);
             BookHeading(y+695,"个人战史新增一篇",Completeness(r.page.chapter));
             string note=r.page.prize!=0?"解锁天阶牌 · "+Campaign.TianNames(r.page.prize):OrderLine(r);
+            if(campaign.NewGroup is CardGroup group) {
+                string unlock=Campaign.HasItemProgress(campaign.RulesVersion) ?
+                    $"解锁「{group.Name}」及宝物、锦囊" : $"解锁「{group.Name}」{group.Cards.Length} 张";
+                note=r.page.prize==0 ? unlock : unlock+"  ·  "+note;
+            }
             Text(BX,y+750,BW,60,note,FitLabel(note,618,26),Gold,true);
             if(Button(BX,y+829,292,78,"翻阅战史")) OpenChronicle(r.page.chapter,r);
             else if(Button(350,y+829,328,78,"继续",true)) pendingSeal=false;
@@ -273,9 +278,9 @@ namespace Shachang
             if(quote) { Box(BX,y,BW,h,Panel); Box(BX,y,5,h,Gold); }
             int pad=quote?22:3;
             style.wordWrap=true;
-            style.font=body;
+            style.font=LabelFont(words);
             style.fontStyle=quote?FontStyle.Bold:FontStyle.Normal;
-            measureLabel.text=words;
+            measureLabel.text=Dialogue(words);
             style.fontSize=size;
             while(style.fontSize>18 && style.CalcHeight(measureLabel,BW-2*pad)>h-6) style.fontSize--;
             Text(BX+pad,y,BW-2*pad,h,words,style.fontSize,quote?Linen:Paper,false,quote);
@@ -526,7 +531,7 @@ namespace Shachang
         }
 
         // Hidden letters identify the chapter, never the outcome that unlocks them.
-        static readonly int[] LetterChapters={-1,0,0,6,3,4,7,2,2,8,8,5,5,9};
+        static readonly int[] LetterChapters={-1,0,0,6,3,4,7,2,2,8,8,5,5,9,1};
         Entry EchoSource(int id)
         {
             if(id==13) return Book.pages.FindLast(e=>e.Key==91 && e.run<Book.memorialRun)??Book.Latest(91);
@@ -535,10 +540,10 @@ namespace Shachang
         void BookEchoes(float y)
         {
             var ids=new List<int>();
-            for(int i=1;i<=13;i++) ids.Add(i);
+            for(int i=1;i<EchoNames.Length;i++) ids.Add(i);
             int Rank(int i) => Book.echoCounts[i]>0?10000000+(i==13?Book.memorialRun*4:EchoSource(i)?.Stamp??0):EchoSource(i)!=null?1:0;
             ids.Sort((a,b)=>Rank(a)==Rank(b)?a.CompareTo(b):Rank(b).CompareTo(Rank(a)));
-            BookHeading(y,"后世来信","亲历 "+ids.FindAll(i=>Book.echoCounts[i]>0).Count+" / 13");
+            BookHeading(y,"后世来信","亲历 "+ids.FindAll(i=>Book.echoCounts[i]>0).Count+" / "+ids.Count);
             for(int j=0;j<5 && view.number*5+j<ids.Count;j++) {
                 int i=ids[view.number*5+j];
                 var r=EchoSource(i);
@@ -556,7 +561,7 @@ namespace Shachang
         }
         void BookBiography(float y)
         {
-            BookHero(y,257,25,"无名小将列传","本机战史  ·  已记 "+Book.serial+" 次轮回");
+            BookHero(y,257,25,"{玩家}列传","本机战史  ·  已记 "+Book.serial+" 次轮回");
             var rows=Book.pages.FindAll(r=>r.Won);
             if(rows.Count==0) { BookWords(y+319,168,"小将初入沙场，来历不详。\n待你完成第一场战役，再续此篇。",30,true); return; }
             rows.Reverse();
@@ -580,7 +585,7 @@ namespace Shachang
             if(!r.Won && a.step<15) return "行军至第 "+a.step+" 步";
             if(r.run==0) return "旧成就未记军议";
             switch(a.chapter) {
-                case 0:return a.orders==1?"采纳离间计":"迎战廉颇";
+                case 0:return a.orders==3?"绝其粮道":a.orders==1?"采纳离间计":"迎战廉颇";
                 case 1:return a.orders==1?"领命守营":a.orders==2?"合兵迎敌":"请命随征";
                 case 2:return a.orders==1?"激将":"劝归";
                 case 3:return MobeiOrders[Mathf.Clamp(a.orders-1,0,2)];
@@ -589,7 +594,7 @@ namespace Shachang
                 case 6:return a.orders==1?"据守山顶":"当道扎营";
                 case 7:return a.orders==1?"留关坚守":"奉命出关";
                 case 8:return "护送 "+a.boats+" 船百姓渡江";
-                case 9:return a.orders==1?"奉旨班师":"抗旨北上";
+                case 9:return a.orders==3?"限日进兵":a.orders==1?"奉旨班师":"抗旨北上";
                 case 10:return TumuOrders[Mathf.Clamp(a.orders-1,0,2)];
                 default:return BitiOrders[Mathf.Clamp(a.orders-1,0,2)];
             }
@@ -643,7 +648,7 @@ namespace Shachang
             else {
                 string words=r.Won?EndOf(r).Story:r.page.chapter==5 && r.page.step==15?"吴军冲破防线，赵云横枪挡在刘备身前。\n火光吞没了最后一条山道。":"此役行军受挫。\n败战另册记下，不占结局收集进度。";
                 if(r.page.chapter==5 && r.Won && r.page.ending==1 && r.run>0 && CountFlags(r)==4 &&
-                   (r.page.flags&96)==0) words="刘备　还有两面旗呢？\n赵云　张南失联。傅肜……还没回来。";
+                   (r.page.flags&96)==0) words="刘备：“还有两面旗呢？”\n赵云：“张南失联。傅肜……还没回来。”";
                 BookWords(bodyTop,193,words,28,true);
                 if(r.page.chapter==5 && r.run>0 && r.Won) {
                     BookFlags(r,bodyTop+202);

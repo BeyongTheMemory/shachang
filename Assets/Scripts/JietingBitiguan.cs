@@ -30,7 +30,7 @@ namespace Shachang
 
         void DrawBitiOrder(float top,float space)
         {
-            Text(12,top+105,696,110,"军吏「李有声！」   李有声「到！」\n李如松「报称王京已空，前锋却在后退。\n步军还在岭后，炮车陷在泥里。如何进兵？」",25,Paper,true);
+            Text(12,top+105,696,110,"军吏「李有声！」   李有声「到！」\n李如松「{玩家}，报称王京已空，前锋却在后退。\n步军还在岭后，炮车陷在泥里。如何进兵？」",25,Paper,true);
             float step=(space-226)/3;
             bool legacy=Campaign.LegacyEnemyDistance(campaign.RulesVersion);
             var tips=legacy?LegacyBitiTips:DisplayScale==1?OldTips:BitiTips;
@@ -63,7 +63,7 @@ namespace Shachang
         void BitiReport(float y,string line)
         {
             string copy=bitiHistory?"据《明史》，李有声护卫李如松时战死。\n明军在碧蹄馆受挫，退驻开城。":line;
-            Text(Left,y,Span-88,127,copy,24,Paper,true);
+            Lines(Left,y,Span-88,127,copy,24,Paper,true);
             if(Button(Left+Span-84,y+34,84,58,bitiHistory?"战报":"史实",false,!Replaying)) bitiHistory=!bitiHistory;
         }
     }

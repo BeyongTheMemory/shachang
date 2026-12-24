@@ -21,7 +21,7 @@ namespace Shachang
 
         void DrawMobeiOrder(float top,float space)
         {
-            Text(20,top+109,680,104,"霍去病勒马回头：「左贤王尚在数百里外。\n我要轻骑北上，直取王庭。你跟得上吗？」",28,Paper,true);
+            Lines(20,top+109,680,104,"霍去病勒马回头：「{玩家}，左贤王尚在数百里外。\n我要轻骑北上，直取王庭。你跟得上吗？」",28,Paper,true);
             float step=(space-220)/3;
             for(int i=0;i<3;i++) {
                 float y=top+219+i*step;
@@ -87,10 +87,11 @@ namespace Shachang
             Text(0,y+57,Width,119,"封狼居胥",75,Gold,true,true);
             Box(0,y+206,Width,366,Gold);
             GUI.DrawTextureWithTexCoords(new Rect(0,y+209,Width,360),mobeiStory,new Rect(0,0,1,.499f));
-            Text(0,y+602,Width,70,"霍去病「走。再往北看看。」",32,Paper,true,true);
+            Lines(26,y+582,668,98,"霍去病伸手拉你上山。「慢了半个马身。\n……罢了，这回算咱们一起赢。」",28,Paper,true);
             Text(0,y+680,Width,64,"封狼居胥，禅于姑衍，登临瀚海。",27,Gold,true,true);
+            if(elapsed>.9f) HoldItem(new Rect(96,y+764,528,170),new Offer(Treasure.ChampionSeal,0));
             MobeiIcon(new Rect(316,y+773,88,88),12);
-            Text(0,y+873,Width,58,"获得宝物 · 冠军侯印",27,Gold,true,true);
+            Text(0,y+873,Width,58,campaign.Owns(Treasure.ChampionSeal)?"获得宝物 · 冠军侯印":"未带走冠军侯印",27,Gold,true,true);
             if(Button(96,y+975,528,94,"查看战果",true)) summitDismissed=true;
             if(elapsed<1.45f) {
                 // The scene, inscription and gift appear in turn. The button remains skippable.

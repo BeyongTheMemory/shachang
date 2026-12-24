@@ -5,7 +5,7 @@ namespace Shachang
     public sealed partial class Jieting
     {
         const float PortalDuration=2.9f, ScoreHold=1.25f;
-        enum Passage { None, Enter, Leave }
+        enum Passage { None, Enter, Leave, Invitation }
         Passage passage;
         float passageTime, realmTime;
         int castRound;
@@ -48,6 +48,7 @@ namespace Shachang
             ShowBattle(campaign.Fight);
             passage=Passage.Enter;
             PixelSheet("FinalBoss");
+            PixelSheet("FinalHit");
             PixelSheet("QFields");
             FinalCue("Portal");
         }
@@ -65,10 +66,10 @@ namespace Shachang
         {
             float previous=passageTime;
             passageTime+=dt;
-            if(passage==Passage.Enter) {
+            if(passage!=Passage.Leave) {
                 if(passageTime>=PortalDuration) {
+                    if(passage==Passage.Enter) Notify("此敌不可击败 · 伤害计入终战榜");
                     passage=Passage.None;
-                    Notify("此敌不可击败 · 伤害计入终战榜");
                 }
             } else {
                 if(previous<ScoreHold && passageTime>=ScoreHold) FinalCue("Return");
@@ -227,7 +228,7 @@ namespace Shachang
                     campaign.Archer?archerSheet:campaign.Shield?shieldSheet:campaign.Infantry?infantrySheet:riderSheet,rider.UV);
                 GUI.matrix=before;
             }
-            if(!leaving) {
+            if(passage==Passage.Enter) {
                 Text(0,height*.81f,720,74,"三 关 告 捷",48,Gold,true,true);
                 Text(0,height*.81f+80,720,52,"此敌不可击败  ·  尽力造成伤害",29,Paper,true);
             }
@@ -268,7 +269,9 @@ namespace Shachang
             if(Casting) Box(0,0,720,h,new Color(.04f,.01f,.09f,.43f*(1-Mathf.InverseLerp(.08f,.65f,age))));
             var target=FinalTarget;
             target.y+=4*Mathf.Sin(t*3)+(pose==1?-6:pose==2?7:0);
-            GUI.DrawTextureWithTexCoords(target,PixelSheet("FinalBoss"),CellUV(pose,2,2,.002f));
+            if(field.InHitPose(Slot.Boss))
+                GUI.DrawTexture(target,PixelSheet("FinalHit"),ScaleMode.ScaleToFit);
+            else GUI.DrawTextureWithTexCoords(target,PixelSheet("FinalBoss"),CellUV(pose,2,2,.002f));
             if(Casting) Flare(new Vector2(360,d*.36f),93,Gold);
             GUI.matrix=screen;
         }
@@ -290,11 +293,7 @@ namespace Shachang
                 Box(526,63,176,36,Night);
                 Text(526,63,176,36,FinalRound>=9?"无法免死":game.FinalSaveUsed?"免死已用":game.UnyieldingReady || game.WineReady?"免死可用":"没有免死",22,Gold,true);
             }
-            string state=StatusLabel(game.Boss.Status);
-            if(state.Length>0) {
-                Box(10,60,185,36,Night);
-                Text(10,60,185,36,state,FitLabel(state,180,21),Jade,true);
-            }
+            DrawEnemyStatus(game.Boss,new Rect(10,60,185,36),Night);
             if(Casting) DrawFinalImpact(d,arena.height);
             GUI.matrix=screen;
         }

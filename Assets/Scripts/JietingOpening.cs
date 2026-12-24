@@ -25,10 +25,28 @@ namespace Shachang
                    arg=="-paperStrategy" || arg=="-stronghold" || arg=="-history" || arg=="-pixelFort" || arg=="-chibiFort")
                     return;
             if(journal.introduced || journal.runs.Count>0 || HasCheckpoint) { OpenMenu(); return; }
-            journal.tutorialBattlePending=true;
             openingDusk=PixelSheet("OpeningDusk");
             openingWindow=PixelSheet("OpeningWindow");
-            if(!openingWindow || !openingDusk) EndOpening();
+            if(!openingWindow || !openingDusk) FinishOpening();
+        }
+
+        // Only the first invitation reads this seed. Shuffling and encounters stay unchanged.
+        internal static int FirstWorld()
+        {
+            var asset=Resources.Load<TextAsset>("Jieting/OpeningWorlds");
+            return asset && int.TryParse(asset.text,out int seed) && seed>=0 ? seed : NextSeed();
+        }
+
+        void FinishOpening(bool portal=false)
+        {
+            journal.introduced=true;
+            EndOpening();
+            StartOfficialCampaign(FirstWorld(),StarterSet.Cavalry,firstMarch:true);
+            if(portal) {
+                passage=Passage.Invitation;
+                PixelSheet("QFields");
+                FinalCue("Portal");
+            }
         }
 
         void EndOpening()
@@ -83,13 +101,8 @@ namespace Shachang
                         Fill(pressed==close ? new Rect(x+548,top+15,42,40) : pressed,new Color(0,0,0,.2f));
                 }
                 if(Click(close)) questionHidden=true;
-                // The question is narrative only. Both answers lead to the same choice of profession.
-                else if(Click(yes) || Click(no)) {
-                    journal.introduced=true;
-                    SaveJournal();
-                    EndOpening();
-                    ChooseProfession(NextSeed());
-                }
+                else if(Click(yes)) FinishOpening(true);
+                else if(Click(no)) FinishOpening();
             }
             if(e.rawType==EventType.MouseUp) pressed=default;
         }

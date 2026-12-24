@@ -1,8 +1,7 @@
 mergeInto(LibraryManager.library, {
     ShachangStartProfile: function () {
-        if (typeof wx === 'undefined') return;
         var profile = Module.shachangProfile = {};
-        // Rasterize with the system font. The game's subset lacks most nicknames.
+        if (typeof wx === 'undefined') return;
         function pixels(w, h, paint) {
             var canvas = wx.createCanvas();
             canvas.width = w;
@@ -14,25 +13,6 @@ mergeInto(LibraryManager.library, {
         profile.receive = function (res) {
             var info = res && res.userInfo;
             if (!info || Module.shachangProfile !== profile) return;
-            var name = typeof info.nickName === 'string' ? info.nickName.replace(/[\r\n\t]/g, ' ').trim() : '';
-            if (name === '微信用户' || name === 'WeChat User') return;
-            if (name) {
-                try {
-                    profile.name = pixels(384, 72, function (ctx) {
-                        ctx.font = 'bold 48px sans-serif';
-                        ctx.textAlign = 'center';
-                        ctx.textBaseline = 'middle';
-                        ctx.fillStyle = '#ffe4ac';
-                        var chars = Array.from(name).slice(0, 64);
-                        var label = chars.join('');
-                        while (chars.length && ctx.measureText(label).width > 376) {
-                            chars.pop();
-                            label = chars.join('') + '…';
-                        }
-                        ctx.fillText(label, 192, 36);
-                    });
-                } catch (e) { /* Keep the local name. */ }
-            }
             if (!info.avatarUrl || !/^https:\/\//i.test(info.avatarUrl)) return;
             try {
                 var image = wx.createImage();
@@ -79,12 +59,12 @@ mergeInto(LibraryManager.library, {
                 p.button.destroy();
                 p.button = null;
             }
-            if (!w || !wx.createUserInfoButton) return 0;
+            if (!w || typeof wx === 'undefined' || !wx.createUserInfoButton) return 0;
             var screen = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
             var width = Math.round(w * screen.windowWidth);
             var height = Math.round(h * screen.windowHeight);
             p.button = wx.createUserInfoButton({
-                type: 'text', text: '使用微信头像昵称', withCredentials: false,
+                type: 'text', text: '使用微信头像', withCredentials: false,
                 style: {
                     left: Math.round(x * screen.windowWidth), top: Math.round(y * screen.windowHeight),
                     width: width, height: height, lineHeight: height,
@@ -102,16 +82,111 @@ mergeInto(LibraryManager.library, {
 
     ShachangProfileReady: function () {
         var p = Module.shachangProfile;
-        return p ? (p.name ? 1 : 0) | (p.avatar ? 2 : 0) : 0;
+        return p && p.avatar ? 1 : 0;
     },
 
-    ShachangReadProfile: function (part, ptr, size) {
+    ShachangReadProfile: function (ptr, size) {
         var p = Module.shachangProfile;
-        var key = part === 1 ? 'name' : 'avatar';
-        var data = p[key];
-        if (!data || data.length !== size) return 0;
-        HEAPU8.set(data, ptr);
-        p[key] = null;
+        if (!p || !p.avatar || p.avatar.length !== size) return 0;
+        HEAPU8.set(p.avatar, ptr);
+        p.avatar = null;
         return 1;
+    },
+
+    // Draw the entire line with the host's font fallback, so name widths,
+    // punctuation, mixed scripts and line breaks use the same metrics.
+    ShachangPaintLabel: function (ptr, width, height, size, center, bold, wrap, out) {
+        try {
+            var p = Module.shachangProfile;
+            var canvas = p.labelCanvas || (p.labelCanvas = typeof wx !== 'undefined'
+                ? wx.createCanvas() : document.createElement('canvas'));
+            canvas.width = width;
+            canvas.height = height;
+            var ctx = canvas.getContext('2d');
+            var paragraphs = UTF8ToString(ptr).split('\n');
+            var lines, step, widest;
+            do {
+                ctx.font = (bold ? 'bold ' : '') + size + 'px sans-serif';
+                lines = [];
+                paragraphs.forEach(function (paragraph) {
+                    var line = '';
+                    if (wrap && ctx.measureText(paragraph).width > width - 2) {
+                        Array.from(paragraph).forEach(function (ch) {
+                            if (line && ctx.measureText(line + ch).width > width - 2) {
+                                lines.push(line);
+                                line = '';
+                            }
+                            line += ch;
+                        });
+                    } else line = paragraph;
+                    lines.push(line);
+                });
+                widest = 0;
+                lines.forEach(function (line) { widest = Math.max(widest, ctx.measureText(line).width); });
+                step = size * 1.28;
+                if (widest <= width - 2 && step * lines.length <= height) break;
+            } while (--size > 10);
+            ctx.textAlign = center ? 'center' : 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = '#ffffff';
+            var top = (height - step * (lines.length - 1)) / 2;
+            lines.forEach(function (line, index) {
+                ctx.fillText(line, center ? width / 2 : 1, top + index * step);
+            });
+            HEAPU8.set(ctx.getImageData(0, 0, width, height).data, out);
+            return 1;
+        } catch (e) { return 0; }
+    },
+
+    ShachangEditName: function (ptr, limit) {
+        var p = Module.shachangProfile;
+        if (!p || p.closeKeyboard) return;
+        if (typeof wx === 'undefined') {
+            p.draft = window.prompt('玩家名字（最多 ' + limit + ' 个字）', UTF8ToString(ptr));
+            return;
+        }
+        if (!wx.showKeyboard) return;
+        function input(res) {
+            if (p.closeKeyboard === close && res && typeof res.value === 'string')
+                p.draft = res.value;
+        }
+        function complete(res) {
+            input(res);
+            close();
+        }
+        function close() {
+            if (p.closeKeyboard !== close) return;
+            p.closeKeyboard = null;
+            wx.offKeyboardInput(input);
+            wx.offKeyboardComplete(complete);
+        }
+        p.closeKeyboard = close;
+        wx.onKeyboardInput(input);
+        wx.onKeyboardComplete(complete);
+        // Allow IME composition and surrogate pairs. Unity enforces the four
+        // text-element limit after decoding, not on UTF-16 keyboard positions.
+        wx.showKeyboard({defaultValue: UTF8ToString(ptr), maxLength: 100,
+            multiple: false, confirmHold: false, confirmType: 'done', fail: close});
+    },
+
+    ShachangReadName: function (ptr, size) {
+        var p = Module.shachangProfile;
+        if (!p || typeof p.draft !== 'string') return -1;
+        var value = p.draft;
+        p.draft = null;
+        var bytes = lengthBytesUTF8(value);
+        if (bytes >= size) return -1;
+        stringToUTF8(value, ptr, size);
+        return bytes;
+    },
+
+    ShachangCloseName: function () {
+        var p = Module.shachangProfile;
+        if (!p) return;
+        p.draft = null;
+        if (p.closeKeyboard) {
+            p.closeKeyboard();
+            wx.hideKeyboard({});
+        }
     }
 });

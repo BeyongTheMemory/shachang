@@ -10,7 +10,8 @@ namespace Shachang
         {
             public readonly string Atlas;
             public readonly Frame[] Poses;
-            public RankArt(string atlas,params Frame[] poses) { Atlas=atlas; Poses=poses; }
+            public readonly Frame Hit;
+            public RankArt(string atlas,Frame hit,params Frame[] poses) { Atlas=atlas; Hit=hit; Poses=poses; }
         }
 
         readonly RankArt[] ranks=new RankArt[4];
@@ -90,9 +91,11 @@ namespace Shachang
 
         public Frame ChapterFrame(Slot slot,int pose) => ranks[(int)slot].Poses[pose];
 
-        internal bool HasChapterFrame(Slot slot,Frame frame)
+        internal bool HasChapterFrame(Battle game,Slot slot,Frame frame)
         {
             var rank=ranks[(int)slot];
+            if(rank!=null && frame.Sheet==Sheet.EnemyHits)
+                return HasHitFrame(game,slot,frame);
             if(rank==null || material.GetTexture("_"+frame.Sheet)?.name!=rank.Atlas) return false;
             foreach(var pose in rank.Poses)
                 if(pose.Sheet==frame.Sheet && pose.UV==frame.UV) return true;

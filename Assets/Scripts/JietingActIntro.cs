@@ -25,9 +25,6 @@ namespace Shachang
         {
             ShowingActIntro=false;
             pressed=default;
-            if(campaign.Yiling && !Replaying && !PreviewClock) yilingIntro=true;
-            if(campaign.Yongwang && !Replaying && !PreviewClock) ferryBeat=1;
-            if(campaign.Wujiang && !Replaying && !PreviewClock) riverBeat=1;
             FocusRoute();
         }
 
@@ -52,7 +49,7 @@ namespace Shachang
             float full=height+titleHeight;
             float bossY=full*.26f-titleHeight;
             float campY=MapBottom-CampInset;
-            scroll=(bossY+campaign.Map.BossRow*Stride-campY)*(1-pan);
+            scroll=(bossY+LastLevel*Stride-campY)*(1-pan);
 
             // Let the landscape travel more slowly than the route. Ease back to
             // the exact interactive crop, including the WeChat header and legend.

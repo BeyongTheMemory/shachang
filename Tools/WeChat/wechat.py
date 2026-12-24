@@ -5,6 +5,7 @@ import fcntl
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -24,6 +25,8 @@ SDK = BUILDS / 'WeChatSDK/minigame.202612170907.unitypackage'
 SHA256 = '96264ec040a20196888a4545d5c3d9a9e26b63ebf619efab2f2b4275835d0c5a'
 LOG = ROOT / 'Logs/WeChatBuild.log'
 SHEETS = WORK / 'Sheets'
+SHARE_IMAGES = ('share-friend.jpg', 'share-moments.jpg')
+SHARE_DIR = ROOT / 'Tools/WeChat/share'
 MAX_BOOT = 6 * 1024 * 1024
 MAX_ENTRY = 8 * 1024 * 1024
 
@@ -96,12 +99,16 @@ def build():
         export()
 
 
-def export():
+def unity_editor():
     version = (ROOT / 'ProjectSettings/ProjectVersion.txt').read_text().splitlines()[0].split()[1]
-    editor = Path('/Applications/Unity/Hub/Editor') / version
+    return Path('/Applications/Unity/Hub/Editor') / version
+
+
+def export():
+    editor = unity_editor()
     unity = editor / 'Unity.app/Contents/MacOS/Unity'
     if not unity.exists() or not (editor / 'PlaybackEngines/WebGLSupport').exists():
-        raise SystemExit(f'请安装 Unity {version} 和 WebGL Build Support')
+        raise SystemExit(f'请安装 Unity {editor.name} 和 WebGL Build Support')
     if (WORK / 'Temp/UnityLockfile').exists():
         raise SystemExit(f'构建副本仍在使用中，请检查 {WORK}')
     LOG.parent.mkdir(exist_ok=True)
@@ -180,14 +187,101 @@ function doRun() {
         path.write_text(js, encoding='utf-8')
 
 
+def unity_node_modules():
+    return unity_editor() / 'PlaybackEngines/WebGLSupport/BuildTools/Emscripten/emscripten/node_modules'
+
+
+def transpile_framework(path):
+    # This file bypasses DevTools Babel. Its upload parser rejects Unity's
+    # optional chaining even when the same code runs in the simulator.
+    tool = unity_node_modules() / 'esbuild/bin/esbuild'
+    code = subprocess.check_output(
+        [tool, '--target=es2015', '--minify-whitespace', '--tree-shaking=false', '--legal-comments=inline'],
+        input=path.read_bytes())
+    path.write_bytes(code)
+
+
+def check_framework_syntax(path):
+    node = shutil.which('node') or '/Applications/ChatGPT.app/Contents/Resources/node'
+    check = "require(process.argv[1]).parse(require('fs').readFileSync(process.argv[2],'utf8'),{ecmaVersion:2015})"
+    subprocess.run([node, '-e', check, unity_node_modules() / 'acorn', path], check=True)
+
+
+def framework_path(game):
+    script = (game / 'game.js').read_text()
+    names = re.findall(r'import commFrameWork from "\./(framework(?:-[0-9a-f]{16})?)";', script)
+    if len(names) != 1:
+        raise ValueError('无法定位微信 Unity 启动模块')
+    return game / (names[0] + '.js')
+
+
+def framework_name(launch, source):
+    key = hashlib.sha256(launch['code']['fileMD5'].encode() + source).hexdigest()[:16]
+    return f'framework-{key}.js'
+
+
+def version_framework(game):
+    # DevTools may reuse a compiled framework.js after replacing the export
+    # directory. Change the import path when either WASM or its JS glue changes.
+    path = framework_path(game)
+    launch = read(game / 'wx-game-kit/config.json')['launch']
+    target = game / framework_name(launch, path.read_bytes())
+    if target == path:
+        return
+    entry = game / 'game.js'
+    script = entry.read_text()
+    project = read(game / 'project.config.json')
+    ignored = project['setting']['babelSetting']['ignore']
+    ignored[ignored.index(path.name)] = target.name
+    path.rename(target)
+    write(game / 'project.config.json', project)
+    entry.write_text(script.replace(f'"./{path.stem}"', f'"./{target.stem}"'))
+
+
+def decompress_startup(blob):
+    node = shutil.which('node') or '/Applications/ChatGPT.app/Contents/Resources/node'
+    decode = "process.stdout.write(require('zlib').brotliDecompressSync(require('fs').readFileSync(process.argv[1])))"
+    return subprocess.check_output([node, '-e', decode, blob])
+
+
 def check_resources(game, remote):
-    data = read(game / 'wx-game-kit/config.json')['launch']['data']
-    blob = remote / (data['fileMD5'] + '.data.bin')
+    launch = read(game / 'wx-game-kit/config.json')['launch']
+    wasm = game / 'wasmcode' / (launch['code']['fileMD5'] + '.wasm.br')
+    if not wasm.is_file() or not wasm.stat().st_size:
+        raise ValueError(f'微信代码分包缺少有效文件 {wasm.name}')
+    extra = sorted(p.name for p in wasm.parent.glob('*.wasm.br') if p != wasm)
+    if extra:
+        raise ValueError(f'微信代码分包存在清单外的 WASM 文件 {extra}')
+    data = launch['data']
+    blob = game / 'data-package' / (data['fileMD5'] + '.data.bin')
+    manifest = read(game / 'game.json')
+    preload = [p['name'] for p in manifest['parallelPreloadSubpackages']]
+    for name in ('wasmcode', 'data-package'):
+        roots = [p['root'] for p in manifest['subpackages'] if p['name'] == name]
+        if roots != [name + '/'] or preload.count(name) != 1:
+            raise ValueError(f'微信分包声明或并行预加载配置错误 {name}')
+    if (not data['loadFromSubpackage'] or data['subPrefix'] or not data['isCompressed']
+            or list(game.rglob('*.data.bin')) != [blob] or any(remote.rglob('*.data.bin'))):
+        raise ValueError('启动数据必须仅存在于微信 data-package 分包中')
     if blob.stat().st_size != data['optFileSize'] or data['optFileSize'] > MAX_BOOT or data['fileSize'] > MAX_ENTRY:
         raise ValueError('微信启动资源不匹配，或超过压缩 6 MiB / 解压 8 MiB 预算')
+    # WXConvertCore names the bundle with the middle 16 digits of the uncompressed MD5.
+    raw = decompress_startup(blob)
+    if len(raw) != data['fileSize'] or hashlib.md5(raw).hexdigest()[8:24] != data['fileMD5']:
+        raise ValueError('启动分包解压后长度或哈希与 Unity 导出不一致')
     index = read(game / 'sheets.json')
-    if not index or 'ShachangFetchSheet' not in (game / 'framework.js').read_text():
+    framework = framework_path(game)
+    source = framework.read_bytes()
+    if framework.name != 'framework.js' and framework.name != framework_name(launch, source):
+        raise ValueError('微信启动模块与 WASM 版本不一致')
+    check_framework_syntax(framework)
+    if not index or b'ShachangFetchSheet' not in source:
         raise ValueError('微信按需图集未接入')
+    for name in SHARE_IMAGES:
+        path = game / 'images' / name
+        if (f'images/{name}'.encode() not in source or not path.is_file()
+                or path.read_bytes() != (SHARE_DIR / name).read_bytes()):
+            raise ValueError(f'微信分享图缺失或与源文件不一致 {name}')
     total = 0
     for name, entry in index.items():
         raw = (remote / 'StreamingAssets/Pixel' / entry['file']).read_bytes()
@@ -195,7 +289,24 @@ def check_resources(game, remote):
         if len(raw) != entry['size'] or entry['file'] != f'{name}-{digest}.png':
             raise ValueError(f'图集文件与清单不一致 {name}')
         total += len(raw)
-    print(f"启动资源 {data['optFileSize']} 字节，解压后 {data['fileSize']} 字节，按需图集 {len(index)} 张共 {total} 字节")
+    print(f"启动分包 {data['optFileSize']} 字节，解压后 {data['fileSize']} 字节，按需图集 {len(index)} 张共 {total} 字节")
+
+
+def pack_startup(blob, data, destination):
+    # SDK versions bundle different Brotli encoders. Keep the smaller stream
+    # only after verifying it decodes to exactly the same Unity resource bundle.
+    target = destination / blob.name
+    node = shutil.which('node') or '/Applications/ChatGPT.app/Contents/Resources/node'
+    script = """
+        const fs = require('fs'), z = require('zlib')
+        const original = fs.readFileSync(process.argv[1])
+        const raw = z.brotliDecompressSync(original)
+        const packed = z.brotliCompressSync(raw, {params: {[z.constants.BROTLI_PARAM_QUALITY]: 11}})
+        if (!z.brotliDecompressSync(packed).equals(raw)) throw Error('Brotli round trip failed')
+        fs.writeFileSync(process.argv[2], packed.length < original.length ? packed : original)
+    """
+    subprocess.run([node, '-e', script, blob, target], check=True)
+    data['optFileSize'] = target.stat().st_size
 
 
 def package():
@@ -204,48 +315,42 @@ def package():
     source = export / 'minigame'
     config = read(source / 'wx-game-kit/config.json')
     data = config['launch']['data']
-    blob = web / (data['fileMD5'] + '.data.bin')
-    if data['loadFromSubpackage'] or data['subPrefix'] or blob.stat().st_size != data['optFileSize']:
+    blob = source / 'data-package' / (data['fileMD5'] + '.data.bin')
+    if (not data['loadFromSubpackage'] or not data['isCompressed'] or data['subPrefix']
+            or not blob.is_file() or blob.stat().st_size != data['optFileSize']):
         raise ValueError('微信首包资源配置与导出文件不一致')
-    wasm = source / 'wasmcode' / (config['launch']['code']['fileMD5'] + '.wasm.br')
     if 'callMain(' not in (source / 'framework.js').read_text():
         raise ValueError('WebAssembly 缺少 Unity 启动入口')
-    if not wasm.is_file() or not wasm.stat().st_size:
-        raise ValueError('缺少 WASM 代码分包')
-    if list(source.rglob('*.data.bin')):
-        raise ValueError('小游戏代码目录仍包含首包资源')
     project = read(source / 'project.config.json')
     if project['appid'] != config['project']['app']['appID']:
         raise ValueError('小游戏 AppID 不一致')
     with tempfile.TemporaryDirectory(dir=BUILDS) as temp:
         stage = Path(temp)
-        # The SDK leaves an empty subpackage even when all data is remote.
         shutil.copytree(source, stage / 'minigame',
-                        ignore=shutil.ignore_patterns('*.symbols.unityweb*', 'data-package'))
+                        ignore=shutil.ignore_patterns('*.symbols.unityweb*'))
         adapt_wasm_loader(stage / 'minigame/framework.js')
+        transpile_framework(stage / 'minigame/framework.js')
         entry = stage / 'minigame/game.js'
         launch = 'WXGameKit.loader.start()'
         script = entry.read_text()
         if script.count(launch) != 1:
             raise ValueError('无法确定微信启动计时位置')
         entry.write_text(script.replace(launch, 'GameGlobal.shachangLaunchTime = Date.now();\n    ' + launch))
-        game_json = stage / 'minigame/game.json'
-        game = read(game_json)
-        for key in ('subpackages', 'parallelPreloadSubpackages'):
-            game[key] = [item for item in game[key] if item['name'] != 'data-package']
-        write(game_json, game)
         config['project']['app']['name'] = project['projectname']
         config['develop']['monitor'].update(showSuggestModal=False, enable=False, showResultAfterLaunch=False)
         if config['runtime']['bootConfig'].startswith('player-connection-ip='):
             config['runtime']['bootConfig'] = ''
-        write(stage / 'minigame/wx-game-kit/config.json', config)
         remote = stage / 'remote'
         remote.mkdir()
-        shutil.copy2(blob, remote)
+        pack_startup(blob, data, stage / 'minigame/data-package')
+        write(stage / 'minigame/wx-game-kit/config.json', config)
+        version_framework(stage / 'minigame')
         for folder in ('StreamingAssets', 'Assets'):
             if (web / folder).is_dir():
                 shutil.copytree(web / folder, remote / folder)
         shutil.copyfile(SHEETS / 'sheets.json', stage / 'minigame/sheets.json')
+        for name in SHARE_IMAGES:
+            shutil.copyfile(SHARE_DIR / name, stage / 'minigame/images' / name)
         shutil.copytree(SHEETS / 'Pixel', remote / 'StreamingAssets/Pixel')
         check_resources(stage / 'minigame', remote)
         if OUTPUT.exists():

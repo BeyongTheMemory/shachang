@@ -2,6 +2,25 @@ mergeInto(LibraryManager.library, {
     ShachangListenReview: function () {
         if (typeof wx === 'undefined' || Module.reviewInbox) return;
         var inbox = Module.reviewInbox = {};
+        // WXGameKit enables both menu entries. Never forward an incoming review
+        // via the menu (an omitted timeline query can inherit launch parameters).
+        function shareCard() {
+            return {
+                title:'读史时总笑古人。轮到自己，才知无能为力。',
+                imageUrl:'images/share-friend.jpg',
+                query:'from=menu'
+            };
+        }
+        try {
+            if (wx.onShareAppMessage) wx.onShareAppMessage(shareCard);
+        } catch (e) { console.warn('Friend share menu unavailable', e); }
+        try {
+            if (wx.onShareTimeline) wx.onShareTimeline(function () {
+                var card = shareCard();
+                card.imagePreviewUrl = 'images/share-moments.jpg';
+                return card;
+            });
+        } catch (e) { console.warn('Timeline share menu unavailable', e); }
         function receive(options) {
             var token = options && options.query && options.query.review;
             if (typeof token !== 'string' || !token || token === inbox.pending) return;
@@ -36,7 +55,7 @@ mergeInto(LibraryManager.library, {
     ShachangShareReview: function (title, code) {
         if (typeof wx === 'undefined' || !wx.shareAppMessage) return 0;
         try {
-            var invitation = {title:UTF8ToString(title)};
+            var invitation = {title:UTF8ToString(title), imageUrl:'images/share-friend.jpg'};
             var token = UTF8ToString(code);
             if (token) invitation.query = 'review=' + token;
             wx.shareAppMessage(invitation);

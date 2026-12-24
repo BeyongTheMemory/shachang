@@ -106,11 +106,11 @@ namespace Shachang
             Text(0,y,Width,74,title,38,Gold,true,true);
             if(ferryBeat==1) FerryArt(new Rect(66,y+83,588,588),0);
             else GUI.DrawTexture(new Rect(66,y+83,588,588),PixelSheet("MoonRiver"));
-            string words=ferryBeat==1?"杜甫　昨夜又梦见太白了。\n隔着江水，我喊了三声，他也没听见。\n小将军，替我去看看他，好么？":
+            string words=ferryBeat==1?"你曾与杜甫、李白、高适同游梁宋。\n多年后，杜甫在秦州认出了你。\n杜甫：“{玩家}，昨夜又梦见太白了。\n隔着江水，我喊了三声，他也没听见。\n替我去看看他，好么？”":
                 ferryBeat==4?"高适望着案上的三只酒碗。\n「当年在梁宋，他一人便要占两只。」\n「如今，还能不能再喝上一回？」":
-                "船夫　那位白衣先生送来了两趟人，\n自己却一次也没上船。\n高适望着江面，没有回答。";
-            Text(30,y+697,660,190,words,29,Paper,true);
-            if(Button(48,MapBottom+35,624,94,ferryBeat==1?"入梦 · 回到两年前":"继续行军",true)) ferryBeat=0;
+                "船夫：“那位白衣先生送来了两趟人，\n自己却一次也没上船。”\n高适望着江面，没有回答。";
+            Lines(30,y+685,660,236,words,28,Paper,true);
+            if(Button(48,MapBottom+35,624,94,ferryBeat==1?"入梦 · 回到两年前":"继续行军",true)) FinishRouteStory();
         }
 
         void DrawFerryCouncil()
@@ -118,7 +118,7 @@ namespace Shachang
             float y=(MapTop+MapBottom-990)*.5f;
             Text(0,y,Width,70,"江口军议 · 至德二载",38,Gold,true,true);
             FerryArt(new Rect(135,y+80,450,450),1);
-            Text(25,y+544,670,118,campaign.EventText+"\n李白　最后一个位子，让这孩子先走。",25,Paper,true);
+            Text(25,y+544,670,118,campaign.EventText+"\n李白：“最后一个位子，让这孩子先走。”",25,Paper,true);
             Text(25,y+681,670,56,"击退永王即可过关，渡船数决定结局",30,Gold,true,true);
             Text(27,y+751,666,165,"李白占左翼。三张渡船随机入手，每张两粮。\n第一船李白出剑，每击 80，击破追斩。\n第三船掩护全军，本回合闪避所有攻击。",25,Paper,true);
             Text(12,y+917,696,65,(campaign.Infantry?"首船得十步杀一人。":"")+"渡满三船得千里不留行。",24,Gold,true);
@@ -138,9 +138,9 @@ namespace Shachang
             FerryArt(new Rect(60,y+98,600,600),awake?0:saved?3:2);
             string words=lost?"江风吹灭了灯。\n杜甫醒来，屋里只有他一个人。":
                 awake?"杜甫伸手去接那只酒杯，却只摸到冰凉的桌面。\n「……原来是梦啊。」\n故人入我梦，明我长相忆。":
-                saved?"「人都走了，你还回来做什么？」\n「还有一个人。」\n树下，三只杯子都有人接了过去。":
-                game.Boats==0?"李白　小将军，你先走吧。\n岸上还有这么多人，我得再送他们一程。\n江雾合拢，白衣渐远。":
-                "船夫　白衣先生让我们先走，\n他陪剩下的人等下一趟船。\n高适望向江面。远处，一袭白衣正向他挥手。";
+                saved?"「{玩家}，人都走了，你还回来做什么？」\n「还有一个人。」\n树下，三只杯子都有人接了过去。":
+                game.Boats==0?"李白：“{玩家}，你先走吧。\n岸上还有这么多人，我得再送他们一程。”\n江雾合拢，白衣渐远。":
+                "船夫：“白衣先生让我们先走，\n他陪剩下的人等下一趟船。”\n高适望向江面。远处，一袭白衣正向他挥手。";
             Text(20,y+717,680,163,words,26,Paper,true);
             Text(15,y+890,690,108,FerryReport,23,Gold,true,true);
             if(Button(48,y+1028,624,94,saved && !awake?"举杯":"查看战果",true)) ferryPage++;

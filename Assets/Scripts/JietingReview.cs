@@ -72,7 +72,7 @@ namespace Shachang
             if(WatchOnly || Replaying || game?.State!=Phase.Overrun || campaign==null || retriesUsed>=RetryLimit)
                 return false;
             if(!BattleReview.TryRestart(campaign,out var start,out _)) {
-                codeHint="无法还原本战，请检查回放版本";
+                codeHint="无法还原本场战斗，请检查回放版本";
                 return false;
             }
             string token=BattleReview.Pack(campaign.ReplayCode);
@@ -148,9 +148,14 @@ namespace Shachang
 
         void DefeatReport()
         {
-            float y=Window(948);
+            string farewell=ChapterDefeat;
+            float y=Window(farewell==null?948:1044);
             Banner(y,SceneStrip.Rain,$"第 {campaign.Act} 关  ·  {campaign.ActName}  ·  第 {campaign.Step} 步",
                 friendReport?"好友战报":"战败复盘");
+            if(farewell!=null) {
+                Lines(Left,y+181,Span,92,farewell,26,Gold,true);
+                y+=96;
+            }
             string subtitle=$"{ReviewProfession}  对阵  {ReviewEnemy}    ·    第 {game.Round} 轮";
             Text(Left,y+181,Span,62,subtitle,FitLabel(subtitle,Span,29,true),Paper,true,true);
             int remaining=0;
@@ -174,14 +179,14 @@ namespace Shachang
             }
 
             bool available=!WatchOnly && retriesUsed<RetryLimit;
-            string hint=WatchOnly ? "该职业尚未解锁" : $"本局剩余重试 {RetryLimit-retriesUsed}/{RetryLimit} 次";
-            if(available && playbackRun) hint+="  ·  仅复盘本战";
+            string hint=WatchOnly ? "该职业尚未解锁" : $"本局游戏剩余重试 {RetryLimit-retriesUsed}/{RetryLimit} 次";
+            if(available && playbackRun) hint+="  ·  仅复盘本场战斗";
 #if !SHACHANG_WECHAT || UNITY_EDITOR
             if(available) hint+="  ·  将复制分享内容";
 #endif
             bool feedback=codeHint.Length>0 && Time.unscaledTime<reportHintUntil;
             Lines(Left,y+652,Span,56,feedback?codeHint:hint,23,feedback?Gold:Jade,true);
-            if(!available) Button(Left,y+718,Span,80,WatchOnly?"职业未解锁":"本局重试次数已用完",false,false);
+            if(!available) Button(Left,y+718,Span,80,WatchOnly?"职业未解锁":"本局游戏重试次数已用完",false,false);
             else if(ActionButton(Left,y+718,Span,"分享好友并重试")) {
                 if(!RetryDefeat(ShareRetry)) reportHintUntil=Time.unscaledTime+2;
                 return;
@@ -203,7 +208,7 @@ namespace Shachang
             string outcome=won ? $"原战第 {reviewOrigin.Fight.Round} 轮失利，本次第 {game.Round} 轮击退敌军" :
                 game.State==Phase.Overrun ? $"致命一击  ·  {game.FatalSource}    伤害 {game.FatalDamage}" : game.Report;
             Lines(Left,y+295,Span,92,outcome??"",23,Paper,true);
-            Text(Left,y+393,Span,50,"仅复盘本战，不计军功和成就",23,Jade,true);
+            Text(Left,y+393,Span,50,"仅复盘本场战斗，不计军功和成就",23,Jade,true);
             if(ActionButton(Left,y+464,Span,"返回战报")) BackToReport();
         }
     }

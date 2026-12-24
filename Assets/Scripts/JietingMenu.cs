@@ -8,7 +8,7 @@ namespace Shachang
         bool resumeFailed, confirmReplacement, focusAfterResume;
         int historyPage;
         string JournalBack => mainMenu ? "返回主菜单" : game!=null ? "返回战场" :
-            campaign?.OnMap==true ? "返回行军图" : campaign?.Shopping==true ? "返回军需官" :
+            ShowingMap ? "返回行军图" : campaign?.Shopping==true ? "返回军需官" :
             campaign?.AwaitingCamp==true ? (trainingPage>=0 ? "返回训练" : "返回营地") : "返回游戏";
 
         void OpenMenu()
@@ -38,9 +38,11 @@ namespace Shachang
             }
             LeaveMenu();
             SetCampaign(run);
+            if(journal.resumeStoryRead && run.OnMap && StoryAfter(run.Row)) readStoryRow=run.Row;
             bookNumber=journal.resumeNumber>0?journal.resumeNumber:journal.book.Begin();
             journal.resumeNumber=bookNumber;
             checkpointEnabled=true;
+            guide=(Guide)journal.resumeGuide;
             currentRun=row;
             retriesUsed=Mathf.Clamp(journal.resumeRetries,0,RetryLimit);
             savedHistoryLength=run.HistoryLength;
@@ -121,6 +123,10 @@ namespace Shachang
                 if(journal.book.Unread()) { Disc(new Vector2(525,footer+24),11,Gold); Disc(new Vector2(525,footer+24),8,Red); }
             }
             if(e.type==EventType.MouseDown) pressed=default;
+            if(MenuButton(262,showProfileButton?832:844,208,showProfileButton?50:80)) {
+                ReplaceDialog(page:JournalPage.Settings);
+                return;
+            }
             if(MenuButton(126,first,600,row)) {
                 ChooseProfession(NextSeed());
                 return;
@@ -157,7 +163,10 @@ namespace Shachang
             return Click(r);
         }
 
-        int professionSeed;
+        int professionSeed,cardGroupTab=-1;
+        bool showUnlockItems;
+        int unlockSelection;
+        readonly System.Collections.Generic.List<Offer> unlockItems=new System.Collections.Generic.List<Offer>();
         StarterSet profession;
         static readonly StarterSet[] ProfessionOrder={StarterSet.Cavalry,StarterSet.Archer,StarterSet.Infantry,StarterSet.Shield};
         static readonly string[] ProfessionNames={"骑兵","弓手","剑士","盾兵"};
@@ -165,6 +174,8 @@ namespace Shachang
         internal void ChooseProfession(int seed)
         {
             confirmReplacement=false;
+            cardGroupTab=-1;
+            showUnlockItems=false;
             professionSeed=seed;
             profession=campaign?.Profession ?? StarterSet.Cavalry;
             if(!journal.Unlocked(profession)) profession=StarterSet.Cavalry;
@@ -201,8 +212,106 @@ namespace Shachang
             if(Click(card)) profession=choice;
         }
 
+        void SelectUnlockStage(int stage,bool items)
+        {
+            showUnlockItems=items;
+            cardGroupTab=items && stage==CardGroup.Thresholds.Length ? 0 : stage;
+            unlockSelection=0;
+            unlockItems.Clear();
+            if(!items) return;
+            int need=CardGroup.Thresholds[cardGroupTab];
+            for(int i=0;i<Battle.TreasureTitles.Length;i++) {
+                var t=(Treasure)i;
+                if(Campaign.WinsFor(t)==need && Campaign.FitsProfession(t,profession)) unlockItems.Add(new Offer(t,0));
+            }
+            for(int i=0;i<Battle.KitNames.Length;i++)
+                if(Campaign.WinsFor((Kit)i)==need) unlockItems.Add(new Offer((Kit)i,0));
+        }
+
+        void UnlockItemsPanel(float y,string status)
+        {
+            int kits=0;
+            for(int i=0;i<unlockItems.Count;i++) {
+                var offer=unlockItems[i];
+                bool selected=unlockSelection==i;
+                float x=48+i%3*210,top=y+390+i/3*72;
+                var rect=new Rect(x,top,202,64);
+                Fill(rect,selected?Hex(0x335259):Panel);
+                if(selected) Box(x,top,4,64,Jade);
+                var icon=new Rect(x+10,top+8,48,48);
+                if(offer.Equipment.HasValue) DrawTreasure(offer.Equipment.Value,icon);
+                else { kits++; DrawKit(offer.Consumable.Value,icon); }
+                string name=OfferName(offer);
+                Text(x+58,top,142,64,name,FitLabel(name,136,24,true),selected?Gold:Paper,true,true);
+                if(Click(rect)) unlockSelection=i;
+            }
+            Text(42,y+317,636,62,$"宝物 {unlockItems.Count-kits} 件  ·  锦囊 {kits} 种  ·  {status}",27,Linen,true,true);
+            var current=unlockItems[unlockSelection];
+            string source,effect;
+            if(current.Equipment is Treasure item) {
+                source=item==Treasure.JadeSeal?"荒院探井":item>=Treasure.BurnBoats?"军中立誓 · 本局不可丢弃":
+                    item==Treasure.HeavyArmor || item==Treasure.MilitiaRoll?"军需官限定":"军需官、精英战与事件";
+                effect=Battle.TreasureEffect(item,Campaign.Version);
+            } else {
+                source="锦囊 · 军需官、遭遇战与事件";
+                effect=Battle.KitEffect(current.Consumable.Value,Campaign.Version);
+            }
+            Box(48,y+765,624,176,Panel);
+            Box(48,y+765,4,176,Jade);
+            string title=OfferName(current)+"  ·  "+source;
+            Text(70,y+775,580,52,title,FitLabel(title,572,25,true),Gold,true,true);
+            Lines(74,y+827,572,100,effect,24,Paper,true);
+            Text(40,y+950,640,62,"点选查看效果。战役专属宝物仍按战果获得。",23,Grey,true);
+        }
+
+        void CardGroupsPanel(float y)
+        {
+            int wins=journal.Wins(profession);
+            int job=System.Array.IndexOf(ProfessionOrder,profession);
+            var groups=CardGroup.For(profession);
+            SimpleHeading(y,"每个职业单独累计",ProfessionNames[job]+"解锁",$"守关 {wins}/{CardGroup.Limit} 胜");
+            if(TabTitle(48,y+157,312,"卡牌",!showUnlockItems)) SelectUnlockStage(cardGroupTab,false);
+            if(TabTitle(360,y+157,312,"宝物与锦囊",showUnlockItems)) SelectUnlockStage(cardGroupTab,true);
+            int tabs=groups.Length+(showUnlockItems?0:1);
+            float width=624f/tabs;
+            for(int i=0;i<tabs;i++) {
+                string label=i==groups.Length?"通用":i==0?"初始":CardGroup.Thresholds[i]+" 胜";
+                if(TabTitle(48+i*width,y+232,width,label,i==cardGroupTab)) SelectUnlockStage(i,showUnlockItems);
+            }
+            bool shared=cardGroupTab==groups.Length;
+            var group=shared?CardGroup.Shared:groups[cardGroupTab];
+            int need=shared?0:CardGroup.Thresholds[cardGroupTab];
+            string status=shared?"各职业通用":!journal.Unlocked(profession)?
+                (need==0?"解锁职业后开放":$"解锁后守关 {need} 胜"):wins>=need?"已解锁":$"还需 {need-wins} 胜";
+            if(showUnlockItems) UnlockItemsPanel(y,status);
+            else UnlockCardsPanel(y,group,status);
+            if(ActionButton(Left,y+1033,Span,"返回选择职业",false)) {
+                cardGroupTab=-1;
+                showUnlockItems=false;
+            }
+        }
+
+        void UnlockCardsPanel(float y,CardGroup group,string status)
+        {
+            Text(50,y+317,620,58,$"{group.Name}  ·  {group.Cards.Length} 张  ·  {status}",29,Linen,true,true);
+            for(int i=0;i<group.Cards.Length;i++) {
+                var card=group.Cards[i];
+                var rank=Battle.RankOf(card);
+                string name=Battle.Cards[(int)card].Name;
+                float x=48+i%3*210, top=y+390+i/3*62;
+                Box(x,top,202,56,Hex(0x203247));
+                Color color=rank==CardRank.Tian?Gold:rank==CardRank.Di?Hex(0xcdabff):rank==CardRank.Xuan?Jade:Grey;
+                string tier=rank==CardRank.Tian?"天":rank==CardRank.Di?"地":rank==CardRank.Xuan?"玄":"黄";
+                Text(x+4,top,40,56,tier,22,color,true,true);
+                Text(x+44,top,150,56,name,FitLabel(name,146,24),Paper,true);
+            }
+            Box(Left,y+898,Span,2,Divider);
+            Text(40,y+915,640,88,"守关获胜后，新牌加入可选范围，跨轮回保留。\n初始牌组不变，战役专属牌仍按战果解锁。",24,Paper,true);
+        }
+
         void ProfessionPanel(float y)
         {
+            if(cardGroupTab>=0) { CardGroupsPanel(y); return; }
             if(confirmReplacement) {
                 SimpleHeading(y,"旧的回忆","确定出征？");
                 Text(36,y+420,648,80,$"{journal.resumeChapter}  ·  第 {journal.resumeStep} 步",34,Gold,true,true);
@@ -211,7 +320,7 @@ namespace Shachang
                 if(ActionButton(352,y+708,300,"确定出征")) ConfirmProfession();
                 return;
             }
-            SimpleHeading(y,"本局职业固定","选择职业");
+            SimpleHeading(y,"本局游戏职业固定","选择职业");
             DrawProfile(342,y+28);
             ProfessionChoice(y,0,"蓄势冲锋",Hex(0x155358),TroopMesh.Rider(19),riderSheet);
             ProfessionChoice(y,1,"远射制敌",Hex(0x334574),TroopMesh.Archer(5),archerSheet);
@@ -223,26 +332,31 @@ namespace Shachang
                 case StarterSet.Archer:
                     title="把握射程，蓄力放箭";
                     count=9;
-                    deck="攻击 ×5   防御 ×2   隐蔽 ×1   精准 ×1\n每战从牌库随机抽 5 张";
+                    deck="攻击 ×5   防御 ×2   隐蔽 ×1   精准 ×1\n每战从牌库随机抽5张牌";
                     break;
                 case StarterSet.Shield:
                     title="召唤盾兵，格挡反击";
                     count=10;
-                    deck="攻击 ×3   防御 ×5   盾阵 ×1   盾兵召唤 ×1\n每战从牌库随机抽 5 张";
+                    deck="攻击 ×3   防御 ×5   盾阵 ×1   盾兵召唤 ×1\n每战从牌库随机抽5张牌";
                     break;
                 case StarterSet.Infantry:
                     title="积蓄剑意，连击破敌";
                     count=12;
-                    deck="攻击 ×5   防御 ×5   看破一击 ×1   激昂 ×1\n每战从牌库随机抽 5 张";
+                    deck="攻击 ×5   防御 ×5   看破一击 ×1   激昂 ×1\n每战从牌库随机抽5张牌";
                     break;
                 default:
                     title="拉开距离，指挥骑兵冲锋";
                     count=13;
-                    deck="出击 ×4     防御 ×4     骑兵队 ×2\n后撤 ×2     冲锋 ×1     "+
-                        (journal.tutorialBattlePending ? "首战各发一张" : "随机抽 5 张");
+                    deck="出击 ×4     防御 ×4     骑兵队 ×2\n后撤 ×2     冲锋 ×1     随机抽5张牌";
                     break;
             }
-            Text(48,y+620,624,130,title,31,Linen,true,true);
+            Text(48,y+610,624,74,title,31,Linen,true,true);
+            int wins=journal.Wins(profession),stage=CardGroup.Stage(wins);
+            int next=Mathf.Min(stage+1,CardGroup.Thresholds.Length-1);
+            string progress=wins>=CardGroup.Limit?"守关奖励已全部解锁":
+                $"守关 {wins}/{CardGroup.Thresholds[next]} 胜  ·  {CardGroup.For(profession)[next].Name}";
+            Text(66,y+683,406,64,progress,25,Jade,true);
+            if(Link(476,y+683,172,"查看解锁")) cardGroupTab=0;
             Box(58,y+750,604,2,Rule);
             Text(52,y+759,616,58,$"初始牌组  ·  {count} 张",25,Gold,true,true);
             Text(40,y+814,640,110,deck,26,Paper,true);
@@ -368,7 +482,7 @@ namespace Shachang
             if(honorPage==2) {
                 string progress="";
                 for(int i=0;i<3;i++) progress+=BitiOrders[i]+((journal.bitiOrders&(1<<i))!=0?" 已成  ":" 未成  ");
-                Text(38,y+997,644,32,journal.bitiOrders==7?"李有声「将军，这回我来点名。」":progress,21,Gold,true);
+                Text(38,y+997,644,32,progress,21,Gold,true);
             }
             SimpleHeading(y,noStorage?"仅本次生效":"本机记录",honorPage==3?"夷陵之战":honorPage==2?"潼关与碧蹄馆":honorPage==1?"土木堡":"成就",$"{unlocked} / 20");
             if(DialogButton(60,y+1033,276,90,Symbol.Back,JournalBack,true)) { honorPage=0; CloseJournal(); }

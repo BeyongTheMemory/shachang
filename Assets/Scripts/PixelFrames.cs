@@ -214,7 +214,7 @@ namespace Shachang
             Pose(Sheet.Yian,991,626,1201,936,1092,923,125)
         };
         // Hoof/boot baselines measured on the 1254 px source art.
-        public static readonly Frame Kobayakawa=Pose(Sheet.Kobayakawa,36,10,1070,1164,645,1154,156);
+        public static readonly Frame Kobayakawa=Pose(Sheet.Tumu,36,10,1070,1164,645,1154,156);
         public static readonly Frame GoldSamurai=Pose(Sheet.BitiEnemy,674,4,1218,627,939,622,122);
         public static readonly Frame Gunner=Pose(Sheet.BitiEnemy,123,695,602,1233,321,1223,114);
         public static readonly Frame GunnerAim=Pose(Sheet.BitiEnemy,664,730,1160,1233,960,1223,106);

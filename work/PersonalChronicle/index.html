@@ -146,7 +146,7 @@ s+=quote(r.words);
 if(ys)s+=head('江边点名',r.n===8?'五队归营':'六队归营')+roster(r)+para(r.n===8?'你进了军需官的营帐。到了江边，傅肜的那面旗还没回来。':r.n===17?'山道已开。这一次，傅肜和其他五队一起踏上了归途。':'你接回傅肜，六旗齐聚。吴军退下马鞍山。');
 else s+=head('此世战果')+para(r.goal+'。')+head('前缘')+para(r.story?'后来，你在这一世遇到「'+r.event+'」。':r.event?'这一世留下了前缘，后话尚未遇见。':'这一战的故事，写到这里。');
 if(r.n===36)s+='<div class="notice">◆　此役解锁天阶牌「七进七出」</div>';
-if(r.n===14)s+='<div class="notice">◆　此役解锁天阶牌「万军取首」</div>';
+if(r.n===14)s+='<div class="notice">◆　此役解锁天阶牌「斩将冲锋」</div>';
 }else if(t===1){
 s+='<div class="event">'+r.name+'<small>前缘　·　'+ch.name+'</small></div>';
 if(r.story)s+='<div style="border-left:1px dashed #a5814c;height:21px;margin-left:7px"></div><div class="event">'+r.event+'<small class="jade">同一轮回　·　亲历</small></div>'+quote(r.story)+head('彼时抉择')+para(r.choice)+(r.n===36?'<div class="notice">'+flag(2)+'得到「龙胆亮银枪」和 50 军功</div>':r.n===8?'<div class="notice">'+flag(3)+'不倒的军旗</div>':'');

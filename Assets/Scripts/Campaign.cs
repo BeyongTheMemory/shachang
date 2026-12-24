@@ -519,10 +519,158 @@ namespace Shachang
     // Values are the infantry starter revisions encoded by I1X through I9X. IAX adds Bamboo Break, IBX adds the five sword schools. D1X preserves the original shield pool, D2X adds six shield tactics, D3X adds Immovable, D4X replaces automatic shield attacks with guard, D5X adds six more shield tactics, D6X adds perfect blocks, D7X adds six shield maneuvers, D8X adds Unyielding. G1X keeps the original archer pool, G2X adds Arrow Rain, G3X awards Mounted Archery after defeating Li Mu, G4X adds Snipe, G5X adds distance tactics, G6X adds the archer treasures and 14 tactics, G7X adds Fiery Assault, G8X adds twelve archer maneuvers, G9X adds fourteen draw cards, GAX adds bow power.
     internal enum StarterSet { Cavalry=0, InfantryOriginal=1, InfantryInsight=2, InfantryFervor=3, InfantryTwelve=4, InfantryForest=5, InfantryFive=6, InfantryLamp=7, InfantryRelentless=8, InfantryWave=9, ShieldOriginal=10, ArcherOriginal=11, ArcherRain=12, ArcherMounted=13, ArcherSnipe=14, ArcherTactics=15, ArcherArts=16, ShieldTactics=17, ShieldImmovable=18, ShieldPassive=19, ShieldArts=20, InfantryBamboo=21, ShieldCounters=22, ArcherFire=23, ArcherManeuvers=24, ShieldManeuvers=25, Shield=26, ArcherFlow=27, Infantry=28, LegacyCavalry=29, Archer=30 }
 
+    // SC99. A card enters every random source at the same time. Chapter awards
+    // keep their own unlock flags and never belong to a training group.
+#if UNITY_6000_7_OR_NEWER
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
+    internal sealed class CardGroup
+    {
+        internal readonly string Name;
+        internal readonly Card[] Cards;
+        CardGroup(string name,params Card[] cards) { Name=name; Cards=cards; }
+
+        internal static readonly int[] Thresholds={0,1,2,4,6};
+        internal static int Limit => Thresholds[Thresholds.Length-1];
+        internal static readonly CardGroup Shared=new CardGroup("通用牌",
+            Card.Drum, Card.Supply, Card.Draw, Card.Weaken,
+            Card.Expose, Card.Dismantle, Card.FirstDrum, Card.Doubt,
+            Card.Fury, Card.United);
+        static readonly CardGroup[] Cavalry={
+            new CardGroup("蓄势冲锋",
+                Card.Strike, Card.Guard, Card.Cavalry, Card.Retreat,
+                Card.Charge, Card.Dust, Card.Counter, Card.CavalryCover,
+                Card.MountedGuard, Card.Recruit, Card.Whip, Card.Enlist,
+                Card.LightCharge, Card.PiercingLance, Card.Trample, Card.Wind,
+                Card.Tiger, Card.Elite, Card.MassCharge, Card.LongRaid,
+                Card.FineSteed, Card.SweepCharge),
+            new CardGroup("冲锋再战",
+                Card.GrainRaid, Card.ReformRanks, Card.Regroup, Card.NightRide,
+                Card.CheckReins, Card.SwallowSpear, Card.Plunder, Card.ReadyCharge,
+                Card.ReturnCharge, Card.Comeback),
+            new CardGroup("骑队合击",
+                Card.Courier, Card.Barding, Card.RegimentalRest, Card.ChargeRecruit,
+                Card.FlankingRide, Card.Forage, Card.Veterans, Card.RaidSquad,
+                Card.IronTorrent),
+            new CardGroup("游骑袭扰",
+                Card.FeignRetreat, Card.ReinIn, Card.TravelLight, Card.SpurOn,
+                Card.Sling, Card.RideShoot, Card.Harass, Card.Outflank,
+                Card.WindRider),
+            new CardGroup("孤骑破阵",
+                Card.RestHorse, Card.ExploitWin, Card.LoneStrike, Card.LoneGuard,
+                Card.DismissRiders, Card.LeadCharge, Card.Breakthrough, Card.LoneStand,
+                Card.UnityRide, Card.Thunder),
+        };
+        static readonly CardGroup[] Archer={
+            new CardGroup("射程与弓力",
+                Card.BowStrike, Card.BowGuard, Card.PartingShot, Card.QuickRetreat,
+                Card.CloseShot, Card.Skirmish, Card.DoubleShot, Card.DrawBow,
+                Card.Calibrate, Card.Tumble, Card.DrawString, Card.Nock,
+                Card.SteadyBreath, Card.ArrowRain, Card.Snipe, Card.LongShot,
+                Card.LastShot, Card.CoverShot, Card.MoonBow, Card.CloudPiercer,
+                Card.AwaitOpening),
+            new CardGroup("进退游击",
+                Card.TurningShot, Card.Sidestep, Card.RetreatingShot, Card.BreakWind,
+                Card.DoubleBack, Card.Bide, Card.ChaseWind, Card.RetreatGuard,
+                Card.Pursuit, Card.Roam, Card.Flow, Card.FreeStep,
+                Card.Hare, Card.LightningRide),
+            new CardGroup("连珠齐射",
+                Card.Lure, Card.LightPack, Card.TrialShot, Card.ScoutPath,
+                Card.QuickStep, Card.HighVolley, Card.Restock, Card.FieryAssault,
+                Card.Barrage, Card.ArrowMomentum, Card.Meteor, Card.HoldFire,
+                Card.FillQuiver, Card.VolleyPower, Card.FlyingGeneral),
+            new CardGroup("蓄力满弦",
+                Card.FallBackDraw, Card.HoldBreath, Card.PullString, Card.FeintShot,
+                Card.RestDraw, Card.SustainedDraw, Card.StandStill, Card.HeavyBow,
+                Card.RelaxString, Card.StringWind, Card.CarvedBow, Card.NockedArrow,
+                Card.SunShot),
+            new CardGroup("远射收割",
+                Card.LayAmbush, Card.ShedGuard, Card.FullDraw, Card.ArmorPiercer,
+                Card.SwiftWind, Card.RangeGuard, Card.Hunt, Card.Stockpile,
+                Card.PerfectAim, Card.TwinEagles, Card.OpportunityShot, Card.HalberdShot,
+                Card.HeartShot),
+        };
+        static readonly CardGroup[] Infantry={
+            new CardGroup("连击与剑意",
+                Card.SwordStrike, Card.SwordGuard, Card.Relentless, Card.SwordWave,
+                Card.Swallow, Card.ChaseMoon, Card.TemperSword, Card.HiddenSword,
+                Card.Breeze, Card.SwordCourage, Card.Sheathe, Card.BambooBreak,
+                Card.Rainbow, Card.ThroatCut, Card.SwordUnity),
+            new CardGroup("连击进阶",
+                Card.FlowingSword, Card.FocusSword, Card.SwordCall, Card.SwordWind,
+                Card.SwordChime, Card.SwordTraining, Card.TenBlades),
+            new CardGroup("闪避反攻",
+                Card.SnowStep, Card.SwallowTurn, Card.Shift, Card.RippleStep,
+                Card.Wandering, Card.DodgeIntent),
+            new CardGroup("破绽追击",
+                Card.FindGap, Card.PierceHeart, Card.ShadowStrike, Card.BrushOff,
+                Card.FatalCut, Card.LotusSong),
+            new CardGroup("弃牌回收",
+                Card.BackEdge, Card.FlyingSword, Card.DrinkAlone, Card.Lamplight,
+                Card.ForestStrike, Card.SwallowReturn, Card.SwordControl, Card.SwordStorm),
+        };
+        static readonly CardGroup[] Shield={
+            new CardGroup("盾击与反击",
+                Card.ShieldStrike, Card.ShieldGuard, Card.ShieldBash, Card.ShieldSpikes,
+                Card.SideBySide, Card.Replenish, Card.CoveredStrike, Card.ReformShields,
+                Card.Parry, Card.IronWall, Card.ShieldAdvance, Card.GuardAssault,
+                Card.Redirect),
+            new CardGroup("盾兵合击",
+                Card.ShieldReinforcements, Card.Brotherhood, Card.ShieldCrash, Card.HoldGround),
+            new CardGroup("格挡反制",
+                Card.ReadMoves, Card.Intimidate, Card.PatientDefense, Card.Immovable),
+            new CardGroup("背水破阵",
+                Card.HiddenBlade, Card.ShedArmor, Card.BreakRanks, Card.BackToWater,
+                Card.DesperateCounter),
+            new CardGroup("燃血死战",
+                Card.BitterRuse, Card.BurnBlood, Card.BloodShield, Card.BloodRecruit,
+                Card.BloodValor, Card.LivingWall, Card.DefyDeath, Card.Unyielding),
+        };
+
+        internal static CardGroup[] For(StarterSet role)
+        {
+            switch(role) {
+                case StarterSet.Cavalry: return Cavalry;
+                case StarterSet.Archer: return Archer;
+                case StarterSet.Infantry: return Infantry;
+                case StarterSet.Shield: return Shield;
+                default: throw new System.ArgumentOutOfRangeException(nameof(role));
+            }
+        }
+
+        internal static int Stage(int wins)
+        {
+            int stage=0;
+            while(stage+1<Thresholds.Length && wins>=Thresholds[stage+1]) stage++;
+            return stage;
+        }
+
+        static readonly Dictionary<Card,int> required=Requirements();
+        static Dictionary<Card,int> Requirements()
+        {
+            var map=new Dictionary<Card,int>();
+            foreach(var groups in new[]{Cavalry,Archer,Infantry,Shield})
+                for(int i=1;i<groups.Length;i++)
+                    foreach(var card in groups[i].Cards) map.Add(card,Thresholds[i]);
+            return map;
+        }
+        internal static int WinsFor(Card card) => required.TryGetValue(card,out int wins) ? wins : 0;
+    }
+
     public sealed partial class Campaign
     {
-        public const string Version="SC93";
-        internal static bool HasSchoolBridges(string version) => version==Version;
+        public const string Version="SC102";
+        internal static bool ExcludesStarterRewards(string version) => version==Version;
+        internal static bool HasEncounterScaling(string version) => ExcludesStarterRewards(version) || version=="SC101";
+        internal static bool HasItemProgress(string version) => HasEncounterScaling(version) || version=="SC100";
+        internal static bool HasCardProgress(string version) => HasItemProgress(version) || version=="SC99";
+        internal static bool HasCardBalance98(string version) => HasCardProgress(version) || version=="SC98";
+        internal static bool HasPairedRescues(string version) => HasCardBalance98(version) || version=="SC97";
+        internal static bool HasStrongerGuard(string version) => HasPairedRescues(version) || version=="SC96";
+        internal static bool HasCapacity(string version) => HasStrongerGuard(version) || version=="SC95";
+        internal static bool HasRelics(string version) => HasCapacity(version) || version=="SC94";
+        internal bool Relics => HasRelics(RulesVersion);
+        internal static bool HasSchoolBridges(string version) => HasRelics(version) || version=="SC93";
         internal static bool HasStringWind(string version) => HasSchoolBridges(version) || version=="SC92";
         internal static bool HasSwordTraining(string version) => HasStringWind(version) || version=="SC91";
         internal static bool HasCavalryBridges(string version) => HasSwordTraining(version) || version=="SC90";
@@ -610,8 +758,87 @@ namespace Shachang
         public readonly string RulesVersion;
         public bool HasQuartermasters => RulesVersion!="SC3";
         public int SupplyCapacity => HasBattleDrops(RulesVersion) ? Battle.BagCapacity : Battle.BagCapacity-1;
+        // SC100 uses the profession's existing boss wins, including the departure
+        // snapshot in the replay. Fixed campaign gifts keep their own conditions.
+        internal static int WinsFor(Kit kit)
+        {
+            switch(kit) {
+                case Kit.Rations: case Kit.Medicine: case Kit.Smoke: case Kit.Prepared: return 0;
+                case Kit.Feint: return 1;
+                case Kit.BrickForJade: return 2;
+                case Kit.Retain: case Kit.Windfall: return 4;
+                case Kit.LastStand: return 6;
+                default: throw new System.ArgumentOutOfRangeException(nameof(kit));
+            }
+        }
+
+        internal static int WinsFor(Treasure item)
+        {
+            switch(item) {
+                case Treasure.Seal: case Treasure.Bow: case Treasure.Saddle:
+                case Treasure.SupplyCart: case Treasure.SixTeachings: case Treasure.VanguardDrum:
+                case Treasure.FormationChart: case Treasure.Caltrops:
+                case Treasure.RedHare: case Treasure.HorseArmor:
+                case Treasure.EagleEye: case Treasure.SteelBow: return 0;
+
+                case Treasure.CommandFlag: case Treasure.HeartMirror: case Treasure.Warrant:
+                case Treasure.ArmyLance: case Treasure.Reins:
+                case Treasure.GooseArrow: case Treasure.FeatherBoots: case Treasure.Quiver: return 1;
+
+                case Treasure.Wumu: case Treasure.Repeater: case Treasure.HanManual:
+                case Treasure.TigerTally: case Treasure.SilverStirrup:
+                case Treasure.IronBow: case Treasure.ThumbRing: return 2;
+
+                case Treasure.Sunzi: case Treasure.Yinfu: case Treasure.JadeSeal:
+                case Treasure.HeavyArmor: case Treasure.MilitiaRoll:
+                case Treasure.ShortBow: case Treasure.Wuzhui:
+                case Treasure.DragonString: case Treasure.EagleArrow: case Treasure.TigerBow: return 4;
+
+                case Treasure.BurnBoats: case Treasure.LastStandFlag: case Treasure.ForcedMarch:
+                case Treasure.LoneMarch: case Treasure.MeritSeal:
+                case Treasure.Dilu: case Treasure.YangBow: return 6;
+
+                // Story rewards are not sold or rolled through the ordinary catalog.
+                case Treasure.FeatherFan: case Treasure.RavenWhistle: case Treasure.ChampionSeal:
+                case Treasure.ImperialToken: case Treasure.Parasol: case Treasure.Artillery:
+                case Treasure.GeshuSaber: case Treasure.ZhaoToken: case Treasure.LegacyOfXiang:
+                case Treasure.PoetFlask: case Treasure.DragonSpear: case Treasure.LastBanner: return -1;
+                default: throw new System.ArgumentOutOfRangeException(nameof(item));
+            }
+        }
+
+        internal static bool FitsProfession(Treasure item,StarterSet role)
+        {
+            if(Battle.IsCavalryTreasure(item) || item==Treasure.SilverStirrup || item==Treasure.LoneMarch)
+                return role==StarterSet.Cavalry;
+            if(Battle.IsArcherTreasure(item)) return role==StarterSet.Archer;
+            if(item==Treasure.HanManual) return role==StarterSet.Cavalry || role==StarterSet.Shield;
+            if(item==Treasure.HeavyArmor) return role==StarterSet.Cavalry || role==StarterSet.Archer;
+            return true;
+        }
+
+        internal bool ItemUnlocked(Treasure item) => !HasItemProgress(RulesVersion) ||
+            (FitsProfession(item,Profession) && WinsFor(item)<=CardWins);
+        internal bool KitUnlocked(Kit kit) => !HasItemProgress(RulesVersion) || WinsFor(kit)<=CardWins;
+
+        // Preserve enum order and one random draw per kit, even for Windfall.
+        internal Kit RollKit(RunRandom stream,bool fromWindfall=false)
+        {
+            int count=RandomShop ? Battle.KitNames.Length : Battle.OriginalKitCount;
+            var pool=new List<Kit>(count);
+            for(int i=0;i<count;i++) {
+                var kit=(Kit)i;
+                if(KitUnlocked(kit) && (!fromWindfall || kit!=Kit.Windfall)) pool.Add(kit);
+            }
+            return pool[stream.Next(pool.Count)];
+        }
+
         // Drops and random shops share catalog order. The council fan is never in stock.
-        internal bool AvailableTreasure(Treasure item) => !Owns(item) &&
+        internal bool AvailableTreasure(Treasure item) => ItemUnlocked(item) && !Owns(item) && !waitingTreasures.Contains(item) &&
+            (item<Treasure.HanManual || (Relics && item<=Treasure.Warrant &&
+                (item!=Treasure.HanManual || CavalryArts || Shield) &&
+                (item!=Treasure.SilverStirrup || CavalryArts) &&
+                (item!=Treasure.HeavyArmor || CavalryArts || Archer))) &&
             (!Battle.IsCavalryTreasure(item) || CavalryArts) &&
             (!Battle.IsArcherTreasure(item) || ArcherRevision>=(Battle.IsPowerTreasure(item)?10:6)) &&
             (HasOpeningTreasures(RulesVersion) || (HasNewTreasures(RulesVersion)
@@ -633,7 +860,11 @@ namespace Shachang
             new Offer(Treasure.Reins,80), new Offer(Treasure.ShortBow,80), new Offer(Treasure.ArmyLance,80),
             new Offer(Treasure.Dilu,80), new Offer(Treasure.Wuzhui,80),
             new Offer(Treasure.DragonString,80), new Offer(Treasure.SteelBow,80), new Offer(Treasure.ThumbRing,80),
-            new Offer(Treasure.EagleArrow,80), new Offer(Treasure.TigerBow,80), new Offer(Treasure.YangBow,80)
+            new Offer(Treasure.EagleArrow,80), new Offer(Treasure.TigerBow,80), new Offer(Treasure.YangBow,80),
+            new Offer(Treasure.HanManual,80), new Offer(Treasure.SilverStirrup,100),
+            new Offer(Treasure.MilitiaRoll,80), new Offer(Treasure.HeavyArmor,80),
+            new Offer(Treasure.Repeater,80), new Offer(Treasure.Sunzi,60), new Offer(Treasure.Wumu,80),
+            new Offer(Treasure.Yinfu,60), new Offer(Treasure.Warrant,80)
         });
         public const int ShopCardCount=5;
         public const int ShopRefreshPrice=30;
@@ -691,6 +922,12 @@ namespace Shachang
         internal static readonly int TianMask=(1<<bossCards.Length)-1;
         internal static int TianMaskFor(string version) => HasChapterCards(version) ? TianMask : HasSevenChargesReward(version) ? 127 :
             HasTianRewards(version) ? 63 : 0;
+        internal readonly int StartingWins;
+        internal int BossWins { get; private set; }
+        internal int CardWins => StartingWins+BossWins;
+        internal CardGroup NewGroup { get; private set; }
+        bool LockedCard(Card card) => HasCardProgress(RulesVersion) && CardGroup.WinsFor(card)>CardWins;
+
         internal readonly int TianUnlocks;
         internal int EarnedTian { get; private set; }
         internal static int TianBit(Card card)
@@ -707,7 +944,7 @@ namespace Shachang
             return string.Join("、",names);
         }
 
-        // Only departure unlocks affect drafts. Shops never see a boss-specific card.
+        // Chapter unlocks take effect on departure. Shops never see a boss-specific card.
         internal List<Card> TianCards(bool shop)
         {
             var pool=new List<Card>();
@@ -715,6 +952,7 @@ namespace Shachang
             for(int i=0;i<Battle.Cards.Length;i++) {
                 var card=(Card)i;
                 if(card==Card.ConquerorSpirit || Battle.RankOf(card)!=CardRank.Tian || Battle.Cards[i].Temporary || Battle.Cards[i].Unplayable) continue;
+                if(LockedCard(card)) continue;
                 int bit=TianBit(card)&TianMaskFor(RulesVersion);
                 if(bit!=0 && (shop || (TianUnlocks&bit)==0)) continue;
                 if((!Archer && Battle.IsArcherExclusive(card)) || (!Shield && Battle.IsShieldExclusive(card)) ||
@@ -764,6 +1002,15 @@ namespace Shachang
         {
             if(!HasCardRewards(RulesVersion) || Fight?.EarnsRewards!=true || settled) return;
             settled=true;
+            // A successful defence counts. An escape, recall or the first half
+            // of Xiangfan does not. Count before any chapter-specific early return.
+            if(BossCleared && !Fight.Withdrew && !Fight.TimedRetreat) {
+                BossWins++;
+                if(HasCardProgress(RulesVersion)) {
+                    int stage=CardGroup.Stage(CardWins);
+                    if(CardGroup.Thresholds[stage]==CardWins) NewGroup=CardGroup.For(Profession)[stage];
+                }
+            }
             ChapterCard=null;
             var prize=ChapterWin();
             if(prize.HasValue) {
@@ -779,9 +1026,18 @@ namespace Shachang
                     if(EarnsSevenCharges)
                         EarnedTian|=TianBit(Card.SevenCharges);
                     if(Fight.Withdrew || (Act==Acts && !SevenChargesReward)) return;
-                } else if(Fight.State==Phase.Held) RescueTeam(CurrentRescue);
+                } else if(Fight.State==Phase.Held) RescueGroup(CurrentRescue);
             }
-            if(Fight.JinGeneral && Obeyed==false && !Fight.Boss.Alive) NorthernVictory=true;
+            if(Fight.TimedRetreat) {
+                var targets=equipment.FindAll(Losable);
+                if(targets.Count>0) {
+                    var paid=targets[random.Next(targets.Count)];
+                    equipment.Remove(paid);
+                    EventText="逾期班师 · 失去"+Battle.TreasureTitles[(int)paid];
+                } else EventText="逾期班师";
+                return;
+            }
+            if(Fight.JinGeneral && !Deadline && Obeyed==false && !Fight.Boss.Alive) NorthernVictory=true;
             // Boss rewards can skip the normal banking step (e.g. Xu Huang).
             if(Fight.DeliveredLetter) { balance+=60; bankedEarnings+=60; }
             if(Fight.Yongwang) {
@@ -793,8 +1049,7 @@ namespace Shachang
             if(Fight.Tongguan) {
                 if(Fight.Withdrew || (Act==Acts && !ChapterCard.HasValue)) return;
                 if(Act<Acts && Fight.Sortie && !Owns(Treasure.GeshuSaber)) {
-                    equipment.Add(Treasure.GeshuSaber);
-                    droppedTreasures.Add(Treasure.GeshuSaber);
+                    GrantTreasure(Treasure.GeshuSaber,true);
                 }
             }
             if(Fight.Tumu) {
@@ -803,8 +1058,7 @@ namespace Shachang
                 if(Act<Acts) {
                     foreach(var item in TumuLoot.Items) {
                         if(!TumuLoot.Grants(TumuRewards,item) || Owns(item)) continue;
-                        equipment.Add(item);
-                        droppedTreasures.Add(item);
+                        GrantTreasure(item,true);
                     }
                 }
                 if(!ChapterCard.HasValue) return;
@@ -819,8 +1073,7 @@ namespace Shachang
                 return;
             }
             if(Fight.SealedSummit) {
-                equipment.Add(Treasure.ChampionSeal);
-                droppedTreasures.Add(Treasure.ChampionSeal);
+                GrantTreasure(Treasure.ChampionSeal,true);
             }
             // Award once per run, even if training later removes the card.
             bool legacyElite=Current==Room.Elite && !HasTianRewards(RulesVersion);
@@ -836,8 +1089,7 @@ namespace Shachang
                 deck.Add(Card.MountedArchery);
             }
             if(Yian && Current==Room.Boss && Fight.HuanSurvived) {
-                equipment.Add(Treasure.RavenWhistle);
-                droppedTreasures.Add(Treasure.RavenWhistle);
+                GrantTreasure(Treasure.RavenWhistle,true);
             }
             var choices=RollCards(shop:false);
             if(SevenChargesReward) choices[0]=Card.SevenCharges;
@@ -850,7 +1102,7 @@ namespace Shachang
                 if(HasPaperStrategy(RulesVersion) && StratagemAccepted==true) choices[0]=Card.PaperStrategy;
                 EarnedTian|=TianBit(choices[0]);
             }
-            if(HasTianRewards(RulesVersion) && BossCleared && random.Next(2)==0) {
+            if(HasTianRewards(RulesVersion) && BossCleared && !Fight.CampsBroken && random.Next(2)==0) {
                 var manuals=TianCards(shop:false);
                 // Leave the fixed first option in place and avoid duplicating Li Mu's automatic award.
                 manuals.Remove(choices[0]);
@@ -1004,6 +1256,7 @@ namespace Shachang
                     }
                 }
             }
+            if(HasCardProgress(RulesVersion)) pool.RemoveAll(LockedCard);
             return pool;
         }
 
@@ -1015,19 +1268,29 @@ namespace Shachang
                 if(ShopRefreshed)
                     foreach(var offer in Stock)
                         if(offer.Tactic.HasValue) pool.Remove(offer.Tactic.Value);
+            } else if(ExcludesStarterRewards(RulesVersion)) {
+                pool.RemoveAll(Battle.IsStarter);
             }
             bool byRank=!shop && HasRankedCards(RulesVersion);
-            var choices=new Card[shop ? ShopCardCount : RewardCount];
+            var choices=new Card[shop ? ShopCardCount : RewardCount+(Current==Room.Elite && Owns(Treasure.Warrant)?1:0)];
+            bool introduce=!shop && NewGroup!=null;
             for(int i=0;i<choices.Length;i++) {
                 // Remove only the chosen card so the next slot keeps the same rank odds.
                 var candidates=pool;
                 if(byRank) {
                     var rank=RewardRank(random.Next(100));
                     candidates=pool.FindAll(card=>Battle.RankOf(card)==rank);
-                    // A small profession pool can run out of basic or rare cards.
+                    // Empty ranks (including Huang from SC102) fall back to Xuan.
                     if(candidates.Count==0) candidates=pool.FindAll(card=>Battle.RankOf(card)==CardRank.Xuan);
                 }
+                // Slots 0 and 1 can be replaced by chapter prizes. Keep the last
+                // slot for a new regular card unless another safe slot has one.
+                if(introduce && i==choices.Length-1) {
+                    candidates=candidates.FindAll(card=>CardGroup.WinsFor(card)==CardWins);
+                    if(candidates.Count==0) candidates=pool.FindAll(card=>CardGroup.WinsFor(card)==CardWins);
+                }
                 choices[i]=candidates[random.Next(candidates.Count)];
+                if(introduce && i>=2 && CardGroup.WinsFor(choices[i])==CardWins) introduce=false;
                 pool.Remove(choices[i]);
             }
             return choices;
@@ -1046,29 +1309,29 @@ namespace Shachang
             for(int i=1;i<row;i++)
                 if(Map.At(i,path[i])==Room.Elite) return false;
             for(int i=0;i<Catalog.Count;i++)
-                if(Catalog[i].Equipment.HasValue && AvailableTreasure(Catalog[i].Equipment.Value)) return true;
+                if(Catalog[i].Equipment.HasValue && CanDrop(Catalog[i].Equipment.Value)) return true;
             return false;
         }
 
         void RollDrops()
         {
             if(Current!=Room.Elite && Current!=Room.Skirmish) return;
-            // Keep both original rolls, including the kit roll on guaranteed wins.
-            bool treasure=Current==Room.Elite && random.Next(100)<TreasureChance(Act);
+            // A vow replaces only the treasure roll. Kits still use the standard chance.
+            bool pledged=PrepareOath();
+            bool treasure=!pledged && Current==Room.Elite && random.Next(100)<TreasureChance(Act);
             bool kit=random.Next(100)<KitChance(Current,Act);
-            if(treasure || (Current==Room.Elite && GuaranteesTreasure(Row,path[Row]))) {
+            if(!pledged && (treasure || (Current==Room.Elite && GuaranteesTreasure(Row,path[Row])))) {
                 int count=random.Next(100)<SecondTreasureChance(Act) ? 2 : 1;
                 var available=CommonTreasures();
                 for(int pick=0;pick<count && available.Count>0;pick++) {
                     int index=random.Next(available.Count);
                     var item=available[index];
                     available.RemoveAt(index);
-                    equipment.Add(item);
-                    droppedTreasures.Add(item);
+                    GrantTreasure(item,true);
                 }
             }
             if(kit) {
-                DroppedKit=(Kit)random.Next(RandomShop ? Battle.KitNames.Length : Battle.OriginalKitCount);
+                DroppedKit=RollKit(random);
                 KitOverflow=!CarryKit(DroppedKit.Value);
             }
         }
@@ -1120,6 +1383,13 @@ namespace Shachang
         internal Card RemoveDeckCard(int index)
         {
             var card=deck[index];
+            for(int i=orders.Count-1;i>=0;i--) {
+                var mark=orders[i];
+                if(mark.slot==index) {
+                    if(mark.yinfu) NextArmor+=10;
+                    orders.RemoveAt(i);
+                } else if(mark.slot>index) mark.slot--;
+            }
             deck.RemoveAt(index);
             RemoveSlot(innateSlots,index);
             RemoveSlot(retainedSlots,index);
@@ -1136,6 +1406,87 @@ namespace Shachang
                 if(deck[i]==card && IsInnate(i)==innate && IsRetained(i)==retained) { RemoveDeckCard(i); return; }
         }
 
+        // SC95. Pending rewards are reconstructed by replay. They never enter battle
+        // stats, the merchant inventory or historical checks until explicitly accepted.
+        internal const int TreasureLimit=12;
+        internal bool LimitedTreasures => HasCapacity(RulesVersion);
+        internal bool TreasureFull => LimitedTreasures && equipment.Count>=TreasureLimit;
+        internal bool Permanent(Treasure item) => LimitedTreasures &&
+            (item>=Treasure.BurnBoats && item<=Treasure.MeritSeal || item==Treasure.ChampionSeal ||
+             item==Treasure.RavenWhistle || item==Treasure.LegacyOfXiang);
+        internal bool CanRemoveTreasure(int slot) => LimitedTreasures && slot>=0 && slot<equipment.Count && !Permanent(equipment[slot]);
+        internal bool HasRemovable => equipment.Exists(item=>!Permanent(item));
+        internal bool HasTradeableTreasure {
+            get {
+                for(int i=supplies.Count;i<InventoryCount;i++) if(CarriedOffer(i).TurnInValue>0) return true;
+                return false;
+            }
+        }
+
+        readonly Queue<Treasure> waitingTreasures=new Queue<Treasure>();
+        internal Treasure? PendingTreasure => waitingTreasures.Count==0 ? (Treasure?)null : waitingTreasures.Peek();
+        int treasureBatch, giftSlot=-1;
+        internal string TreasureProgress => treasureBatch>1 ? $"  ·  {treasureBatch-waitingTreasures.Count+1}/{treasureBatch}" : "";
+        internal Treasure? VisitGift(int index)
+        {
+            if(!AwaitingVisit || Visit.Picking || index<0 || index>=Visit.Options.Count) return null;
+            if(Visit.Kind==RoadKind.Oath && index==0) return Visit.Find;
+            return Visit.Options[index].Item;
+        }
+
+        void GrantTreasure(Treasure item,bool drop=false)
+        {
+            if(giftSlot>=0) {
+                equipment[giftSlot]=item;
+                giftSlot=-1;
+            } else if(TreasureFull) {
+                waitingTreasures.Enqueue(item);
+                treasureBatch++;
+                return;
+            } else equipment.Add(item);
+            if(drop) droppedTreasures.Add(item);
+        }
+
+        internal bool DiscardTreasure(int slot)
+        {
+            if(!OnMap || !CanRemoveTreasure(slot) || PendingTreasure.HasValue) return false;
+            equipment.RemoveAt(slot);
+            history.Append(new RunAction('M',slot/10,slot%10));
+            return true;
+        }
+
+        // Slots 0..11 replace one item. 12 declines this reward only.
+        internal bool ResolveTreasure(int slot)
+        {
+            if(!TreasureFull || !PendingTreasure.HasValue || (slot!=TreasureLimit && !CanRemoveTreasure(slot))) return false;
+            var item=waitingTreasures.Dequeue();
+            if(slot!=TreasureLimit) {
+                droppedTreasures.Remove(equipment[slot]);
+                equipment[slot]=item;
+                if(Fight!=null) droppedTreasures.Add(item);
+            } else if(EventText!=null) {
+                string name=Battle.TreasureTitles[(int)item];
+                EventText=EventText.Replace("获得「"+name+"」","放弃「"+name+"」")
+                    .Replace("诸葛亮赠你羽扇","未带走羽扇");
+            }
+            if(Visit!=null && EventText!=null) ArchiveVisit(Visit.Kind,Visit.Decision,EventText);
+            history.Append(new RunAction('N',slot/10,slot%10));
+            return true;
+        }
+
+        // A zero-price story item may be replaceable even though it cannot be sold.
+        internal bool ExchangeTreasure(int slot,int stock)
+        {
+            if(!Shopping || !TreasureFull || !CanRemoveTreasure(slot) || HasTradeableTreasure ||
+                stock<0 || stock>=Stock.Count || stock>9 || PurchaseBlocked(stock)!="宝物已满") return false;
+            var offer=Stock[stock];
+            if(balance<offer.Price || !offer.Equipment.HasValue) return false;
+            balance-=offer.Price;
+            equipment[slot]=offer.Equipment.Value;
+            history.Append(new RunAction('O',slot,stock));
+            return true;
+        }
+
         readonly List<Treasure> equipment=new List<Treasure>();
         readonly List<Kit> supplies=new List<Kit>();
         public IReadOnlyList<Treasure> Equipment => equipment;
@@ -1148,7 +1499,7 @@ namespace Shachang
         int balance;
         public int Reward => !HasQuartermasters || Fight?.EarnsRewards!=true ? 0 :
             Fight.Yongwang ? ferryMerit : Fight.ScoutPursuit ? Fight.ScoutMerit :
-            Current==Room.Skirmish ? 20+Fight.EncounterMerit : Current==Room.Elite ? 50+Fight.EncounterMerit : ((Fight.DefendingCamp || Fight.GuardingPass) && !Fight.Boss.Alive) ? 50 : 0;
+            Current==Room.Skirmish ? (Owns(Treasure.MeritSeal)?30:20)+Fight.EncounterMerit : Current==Room.Elite ? (Owns(Treasure.MeritSeal)?75:50)+Fight.EncounterMerit : ((Fight.DefendingCamp || Fight.GuardingPass) && !Fight.Boss.Alive) ? 50 : 0;
         public int Merit => balance+Reward;
         int bankedEarnings;
         public int TotalEarned => bankedEarnings+Reward;
@@ -1241,6 +1592,12 @@ namespace Shachang
                 else eliteGroup=group+1;
             }
 
+            internal void FixedSkirmish()
+            {
+                SmallVisits++;
+                lastSmall=Encounter.None;
+            }
+
             internal Encounter Pick(Chapter chapter,int row,bool small,int roll,bool tutorial,bool firstActPools,bool separate)
             {
                 if(separate) {
@@ -1296,17 +1653,32 @@ namespace Shachang
         internal int SkirmishesThisAct => encounters.SmallVisits;
         internal SkirmishTier CurrentSkirmishTier => FirstActPools && Current==Room.Skirmish
             ? SkirmishPools.Tier(SkirmishesThisAct,Row) : SkirmishTier.None;
-        internal Encounter PickEncounter(bool small,int roll,bool tutorial) =>
-            encounters.Pick(CurrentChapter,Row,small,roll,tutorial,FirstActPools,HasEncounterPacing(RulesVersion));
+        // The right-hand route of the invitation world. Use recorded state so
+        // skipping hints, resuming and replaying give the same sixth encounter.
+        internal const int FirstMarchWorld=6818947;
+        internal bool FirstMarchWolves => HasEncounterScaling(RulesVersion) && Seed==FirstMarchWorld &&
+            Act==1 && Profession==StarterSet.Cavalry && Row==6 && Column(3)==2 && Column(6)==3 &&
+            Current==Room.Skirmish;
+        internal Encounter PickEncounter(bool small,int roll,bool tutorial)
+        {
+            if(small && FirstMarchWolves) {
+                encounters.FixedSkirmish();
+                return Encounter.None;
+            }
+            return encounters.Pick(CurrentChapter,Row,small,roll,tutorial,FirstActPools,HasEncounterPacing(RulesVersion));
+        }
         internal int PreviousGroup(bool small) => HasEncounterPacing(RulesVersion) ? encounters.PreviousGroup(small) : -1;
         internal void RecordGroup(bool small,int group) => encounters.RecordGroup(small,group);
 
         // All reachable, explicit skirmishes share the next draw. Later rooms depend on
         // what happens en route. Never expose a mystery, even after a chart reveals its type.
+        // Changping scouts are a regular skirmish on the map. Their withdrawal
+        // timer belongs to the battle and does not change the room type.
+        internal bool HasPursuitMarkers => HasChapterTiers(RulesVersion) && (Mobei || Jieting || Wujiang);
         Encounter? nextSmall;
         internal Encounter PursuitAt(int row,int column)
         {
-            if(!HasChapterTiers(RulesVersion) || row!=Row+1 || !CanEnter(column) ||
+            if(!HasPursuitMarkers || row!=Row+1 || !CanEnter(column) ||
                 Map.At(row,column)!=Room.Skirmish || (TutorialRun && Act==1 && row==1))
                 return Encounter.None;
             if(!nextSmall.HasValue) {
@@ -1318,8 +1690,6 @@ namespace Shachang
             var enemy=nextSmall.Value;
             return Battle.PursuitRounds(enemy,false)>0 ? enemy : Encounter.None;
         }
-        internal int NextPursuitRounds(Encounter enemy) =>
-            Battle.PursuitRounds(enemy,FirstActPools && SkirmishPools.Tier(SkirmishesThisAct+1,Row+1)==SkirmishTier.Easy);
 
         readonly HashSet<int> scoutRooms=new HashSet<int>();
         internal bool ScoutRoom(int row,int column) =>
@@ -1330,6 +1700,7 @@ namespace Shachang
         public bool Council => Jieting && !OnMap && Row==0;
         public XiangfanEvent Decision => Xiangfan && !OnMap ? Map.EventAt(Row,path[Row]) : XiangfanEvent.None;
         public bool HistoricalEvent => !OnMap && !Recalled && (Council || Row==Map.HistoricalRow || Decision!=XiangfanEvent.None);
+        internal int DispatchChoice { get; private set; }
         int correctOrders;
         bool defeatedXuHuang;
         bool XuHuangFirst => Xiangfan && correctOrders>=2 && !defeatedXuHuang;
@@ -1365,14 +1736,14 @@ namespace Shachang
         int Scale => Battle.ExpandedStats(RulesVersion) ? Battle.Unit : 1;
         public int HealthLimit => Battle.PlayerLimit(RulesVersion)-limitLost;
         public int Health => Fight?.Health ?? marchHealth;
-        public bool AwaitingCamp => HasCampChoices(RulesVersion) && !OnMap && Current==Room.Training && EventText==null;
+        public bool AwaitingCamp => HasCampChoices(RulesVersion) && !OnMap && Current==Room.Training && Visit==null && EventText==null;
         public int RestAmount => System.Math.Min(HealthLimit/5,HealthLimit-Health);
         public int AttackBonus { get; private set; }
         public int GuardBonus { get; private set; }
         bool BossCleared => Current==Room.Boss && !FightingXuHuang && Fight?.State==Phase.Held;
         public bool Complete => FinalStarted || Recalled || (Act==Acts && BossCleared);
         public bool FinalStarted { get; private set; }
-        public bool FinalReady => HasFinalBoss(RulesVersion) && Complete && !FinalStarted && CardRewards.Count==0;
+        public bool FinalReady => !PendingTreasure.HasValue && HasFinalBoss(RulesVersion) && Complete && !FinalStarted && CardRewards.Count==0;
 
         // A separate encounter, not another chapter. Bank the last reward before replacing Fight.
         public bool EnterFinal()
@@ -1438,7 +1809,7 @@ namespace Shachang
         internal readonly bool MemorialUnlocked;
         internal bool NorthernVictory { get; private set; }
 
-        internal Campaign(int seed,string version,int shopUnlocks,StarterSet starters,bool tutorialRun=false,bool memorialUnlocked=false,int tianUnlocks=0)
+        internal Campaign(int seed,string version,int shopUnlocks,StarterSet starters,bool tutorialRun=false,bool memorialUnlocked=false,int tianUnlocks=0,int startingWins=0)
         {
             if(!Supports(version)) throw new System.ArgumentException(nameof(version));
             if(tutorialRun && (!HasRandomOpening(version) || starters!=StarterSet.Cavalry))
@@ -1461,6 +1832,10 @@ namespace Shachang
                 if(HasChapterCards(version)) history.Append('W').Append(tianUnlocks.ToString("D5"));
                 else history.Append(new RunAction('W',tianUnlocks/10,tianUnlocks%10));
             }
+            if(startingWins<0 || startingWins>CardGroup.Limit || (startingWins!=0 && !HasCardProgress(version)))
+                throw new System.ArgumentException(nameof(startingWins));
+            StartingWins=startingWins;
+            if(startingWins!=0) history.Append('K').Append(startingWins.ToString("D2"));
             RulesVersion=version;
             marchHealth=HealthLimit;
             if(starters==StarterSet.Archer && !HasEncounterOrders(version)) starters=StarterSet.ArcherFlow;
@@ -1469,6 +1844,7 @@ namespace Shachang
             ArcherRevision=1+System.Array.IndexOf(ArcherSets,starters);
             if(starters!=StarterSet.Cavalry && !(starters==StarterSet.LegacyCavalry && HasProfessions(version)) && !(Infantry && HasInfantry(version) && starters<=LatestInfantry(version)) && !((Shield || Archer) && HasProfessions(version)))
                 throw new System.ArgumentException(nameof(starters));
+            if(HasCardProgress(version) && starters!=Profession) throw new System.ArgumentException(nameof(starters));
             if(CavalryArts) history.Append(TutorialRun ? "Q2X" : "Q1X");
             if(Shield) history.Append('D').Append(ShieldRevision).Append('X');
             if(Archer) history.Append('G').Append(ArcherRevision==10 ? 'A' : (char)('0'+ArcherRevision)).Append('X');
@@ -1531,26 +1907,43 @@ namespace Shachang
                 var treasures=new List<Offer>();
                 var kits=new List<Offer>();
                 foreach(var offer in Catalog) {
-                    if(offer.Consumable.HasValue) kits.Add(offer);
+                    if(offer.Consumable.HasValue) {
+                        if(KitUnlocked(offer.Consumable.Value)) kits.Add(offer);
+                    }
                     else if(AvailableTreasure(offer.Equipment.Value)) treasures.Add(offer);
                 }
                 foreach(var item in TumuLoot.Items)
                     if(TumuLoot.Grants(ShopUnlocks,item) && !Owns(item)) treasures.Add(new Offer(item,TumuLoot.Price));
-                AddOffers(stock,treasures);
+                if(Relics && Changping && !ShopRefreshed) {
+                    int book=treasures.FindIndex(x=>x.Equipment==Treasure.Sunzi);
+                    if(book>=0) {
+                        stock.Add(treasures[book]);
+                        treasures.RemoveAt(book);
+                    }
+                }
+                AddOffers(stock,treasures,3-stock.Count);
                 AddOffers(stock,kits);
                 foreach(var card in RollCards(shop:true)) stock.Add(new Offer(card,ShopCardPrice(card)));
+            }
+            if(Owns(Treasure.MeritSeal)) for(int i=0;i<stock.Count;i++) {
+                var entry=stock[i];
+                int price=(13*entry.Price+9)/10;
+                stock[i]=entry.Equipment.HasValue ? new Offer(entry.Equipment.Value,price) :
+                    entry.Consumable.HasValue ? new Offer(entry.Consumable.Value,price) : new Offer(entry.Tactic.Value,price);
             }
             Stock=stock.AsReadOnly();
         }
 
-        void AddOffers(List<Offer> stock,List<Offer> pool)
+        void AddOffers(List<Offer> stock,List<Offer> pool,int count=3)
         {
-            // Keep the previous batch only as a fallback when few treasures remain.
+            // Keep the previous batch only as a fallback for small treasure or kit pools.
             var previous=new List<Offer>();
             if(ShopRefreshed)
-                foreach(var offer in Stock)
-                    if(pool.Remove(offer)) previous.Add(offer);
-            for(int i=0;i<3;i++) {
+                foreach(var offer in Stock) {
+                    int old=pool.FindIndex(x=>x.Equipment==offer.Equipment && x.Consumable==offer.Consumable);
+                    if(old>=0) { previous.Add(pool[old]); pool.RemoveAt(old); }
+                }
+            for(int i=0;i<count;i++) {
                 if(pool.Count==0) {
                     if(previous.Count==0) break;
                     pool=previous;
@@ -1574,6 +1967,7 @@ namespace Shachang
             Offer offer=Stock[index];
             if(offer.Tactic.HasValue && soldCards.Contains(offer.Tactic.Value)) return "已兑换";
             if(offer.Equipment.HasValue && Owns(offer.Equipment.Value)) return "已装备";
+            if(offer.Equipment.HasValue && TreasureFull) return "宝物已满";
             if(offer.Consumable.HasValue && supplies.Count>=SupplyCapacity) return "已装满";
             return balance<offer.Price ? "军功不足" : null;
         }
@@ -1583,7 +1977,7 @@ namespace Shachang
             if(PurchaseBlocked(index)!=null) return false;
             Offer offer=Stock[index];
             balance-=offer.Price;
-            if(offer.Equipment.HasValue) equipment.Add(offer.Equipment.Value);
+            if(offer.Equipment.HasValue) GrantTreasure(offer.Equipment.Value);
             else if(offer.Consumable.HasValue) CarryKit(offer.Consumable.Value);
             else {
                 TakeCard(offer.Tactic.Value);
@@ -1605,6 +1999,7 @@ namespace Shachang
                 return new Offer(kit,0);
             }
             var item=equipment[slot-supplies.Count];
+            if(Permanent(item)) return new Offer(item,0);
             foreach(var entry in Catalog) if(entry.Equipment==item) return entry;
             return new Offer(item,TumuLoot.IsReward(item)?TumuLoot.Price:0);
         }
@@ -1637,7 +2032,7 @@ namespace Shachang
         // SC55. The visit freezes its choices until a valid command advances it.
         // Menu presentation and replay validation share this exact list.
         internal enum RoadKind { Doctor, Tomb, Smith, General, Swordsman, Fire, Station, Sage, Ruins, Merchant, Zhao, Letter, Lost, Riders, Ferry, Bridge, Memorial, YilingSupply, YilingBoats,
-            Jiangdong, EmptySeat, PoetDream, RiverLights, Baidi, Rearguard }
+            Jiangdong, EmptySeat, PoetDream, RiverLights, Baidi, Rearguard, Well, Raven, Oath, Designate }
         static readonly int[] roadWeights={15,10,10,10,10,10,10,5,10,10};
         static readonly int[] roadLimits={2,1,2,1,2,1,2,1,1,2,1};
         readonly int[] roadVisits=new int[System.Enum.GetValues(typeof(RoadKind)).Length];
@@ -1650,17 +2045,19 @@ namespace Shachang
         {
             if(limitLost!=0) {
                 if(card==Card.BackToWater) return Battle.BackToWaterInfo(Scale,HealthLimit);
-                if(card==Card.DesperateCounter) return Battle.DesperateCounterInfo(Scale,HealthLimit);
+                if(card==Card.DesperateCounter) return Battle.DesperateCounterInfo(Scale,HealthLimit,HasCardBalance98(RulesVersion));
                 if(card==Card.StandFirm) return Battle.StandFirmInfo(Scale,HealthLimit);
             }
             return Battle.CardInfo(card,RulesVersion);
         }
 
+        bool CanDrop(Treasure item) => item!=Treasure.MilitiaRoll && item!=Treasure.HeavyArmor && AvailableTreasure(item);
+
         List<Treasure> CommonTreasures()
         {
             var items=new List<Treasure>();
             foreach(var offer in Catalog)
-                if(offer.Equipment.HasValue && AvailableTreasure(offer.Equipment.Value))
+                if(offer.Equipment.HasValue && CanDrop(offer.Equipment.Value))
                     items.Add(offer.Equipment.Value);
             return items;
         }
@@ -1692,6 +2089,15 @@ namespace Shachang
         internal string MarchEffects {
             get {
                 var effects=new List<string>();
+                if(WellWater) effects.Add("井水 · 下战首轮粮草 +1");
+                if(ravenGuard) effects.Add("留守中军 · 下战固定防御 +40，黑骑停袭");
+                foreach(var order in orders) {
+                    if(!ActiveOrder(order.slot)) {
+                        if(order.yinfu) effects.Add("太公阴符 · 起手位已满，下战固定防御 +10");
+                        continue;
+                    }
+                    effects.Add($"{Battle.Cards[(int)deck[order.slot]].Name}【天生-临时】余{order.battles}战");
+                }
                 if(GrainRaid) effects.Add("魏军报信 · 下战起手粮草 −1");
                 if(CarryLetter) effects.Add("家书在途 · 起手 −1，胜后军功 +60");
                 if(VillageBattles>0) effects.Add($"守卒 · 士气 +1 余{VillageBattles}战");
@@ -1718,6 +2124,7 @@ namespace Shachang
 
         void RememberOutcome()
         {
+            if(Relics && Yian && Fight.HuanSurvived && Owns(Treasure.RavenWhistle)) consequences.Add(RoadKind.Raven);
             if(Changping && zhaoSurvivors && HasPriorityConsequences(RulesVersion))
                 consequences.Add(RoadKind.Zhao);
             else if(Changping && StratagemAccepted==true && !Fight.Boss.Alive)
@@ -1824,8 +2231,10 @@ namespace Shachang
                 }
                 total+=weights[i];
             }
-            if(total==0) { EventText="松林里只见一盏孤灯。\n大军沿石阶穿过山道，一路无事。"; return; }
-            int roll=random.Next(total);
+            int well=Relics && ItemUnlocked(Treasure.JadeSeal) && Health>25 && roadVisits[(int)RoadKind.Well]==0 && !Owns(Treasure.JadeSeal) ? 5 : 0;
+            if(total+well==0) { EventText="松林里只见一盏孤灯。\n大军沿石阶穿过山道，一路无事。"; return; }
+            int roll=random.Next(total+well);
+            if(roll>=total) { OpenVisit(RoadKind.Well); return; }
             for(int i=0;i<weights.Length;i++) if((roll-=weights[i])<0) { OpenVisit((RoadKind)i); return; }
         }
 
@@ -1835,19 +2244,29 @@ namespace Shachang
             Visit=new RoadVisit(this,kind);
         }
 
-        internal bool ChooseVisit(int index)
+        internal bool ChooseVisit(int index,int replace=-1)
         {
             if(!AwaitingVisit || index<0 || index>=Visit.Options.Count) return false;
             var option=Visit.Options[index];
             if(option.Lock!=null) return false;
-            history.Append(new RunAction('J',index/10,index%10));
+            var gift=VisitGift(index);
+            if(replace>=0) {
+                if(!TreasureFull || !gift.HasValue || !CanRemoveTreasure(replace) || index>9) return false;
+                history.Append(new RunAction('X',replace,index));
+                giftSlot=replace;
+            } else {
+                if(replace!=-1 || (TreasureFull && gift.HasValue)) return false;
+                history.Append(new RunAction('J',index/10,index%10));
+            }
             if(!Visit.Picking && Visit.Confirmation==null) Visit.Decision=option.Label;
+            int before=deck.Count;
             option.Apply();
-            if(EventText!=null) ArchiveVisit(Visit.Kind,Visit.Decision??option.Label,EventText);
+            if(EventText!=null && !PendingTreasure.HasValue) ArchiveVisit(Visit.Kind,Visit.Decision??option.Label,EventText);
+            if(EventText!=null && deck.Count<before) AfterRemoval();
             return true;
         }
 
-        internal sealed class RoadVisit
+        internal sealed partial class RoadVisit
         {
             internal sealed class Option
             {
@@ -1881,16 +2300,37 @@ namespace Shachang
             internal RoadVisit(Campaign campaign,YilingTeam flag)
             {
                 run=campaign;
+                if(run.PairedRescues) {
+                    Kind=flag==YilingTeam.Convoy ? RoadKind.YilingSupply : RoadKind.YilingBoats;
+                    Origin="夷陵军情";
+                    if(flag==YilingTeam.Convoy) {
+                        Page("粮车救急","粮队用空车接回了伤兵。车上还剩一袋米。\n民夫：“{玩家}，留给弟兄们，还是交给军需官？”");
+                        Add("分给全军",$"立即恢复 {Gain(15)} 点生命",()=>{
+                            Heal(15);
+                            End(LifeLine);
+                        },Gain(15)==0?"生命已满":null);
+                        Add("上交余粮","立即获得 30 军功",()=>{ Earn(30); End("军功 +30"); });
+                    } else {
+                        Page("江上抢书","舟师接回冯习时，岸边的营帐已经起火。\n舟师：“{玩家}，军报在我手里，兵书还在帐中！”");
+                        var books=run.RegularCards().FindAll(c=>Battle.RankOf(c)==CardRank.Di);
+                        Add("冲入火场","失去 10 点生命，从三张紫框牌中选一张",()=>{
+                            run.marchHealth-=10;
+                            PickCards(books,LifeLine+"\n选一张牌加入牌库");
+                        },Life(10) ?? (books.Count<3?"候选卡牌不足三张":null));
+                        Add("先送军报","立即获得 30 军功",()=>{ Earn(30); End("军功 +30"); });
+                    }
+                    return;
+                }
                 if(flag==YilingTeam.Convoy) {
                     Kind=RoadKind.YilingSupply;
-                    Page("粮队 · 车与粮","民夫　将军，粮车过不了这道坎。人都到了，车和粮怎么用？");
-                    Add("拆车架盾","第 2 轮得车阵，0 费，本轮防御 +20。可保留。",()=>Supply(false));
-                    Add("分发军粮","第 2 轮得军粮，0 费，粮草 +1，抽 1 张。可保留。",()=>Supply(true));
+                    Page("粮队 · 车与粮","民夫：“{玩家}，粮车过不了这道坎。\n人都到了，车和粮怎么用？”");
+                    Add("拆车架盾","第 2 轮得车阵，0 费，本回合防御 +20。可保留。",()=>Supply(false));
+                    Add("分发军粮","第 2 轮得军粮，0 费，粮草 +1，抽1张牌。可保留。",()=>Supply(true));
                 } else {
                     Kind=RoadKind.YilingBoats;
-                    Page("舟师 · 江上残灯","舟师　弟兄们都上岸了。剩下几条船，接驾还是运械？");
-                    Add("留舟接驾","守完第 3 轮开放水路。撤离牌占一次起手抽牌。",()=>Boats(true));
-                    Add("运送军械","陆逊战第 3 轮开始时额外抽 2 张牌。",()=>Boats(false));
+                    Page("舟师 · 江上残灯","舟师：“{玩家}，弟兄们都上岸了。\n剩下几条船，接驾还是运械？”");
+                    Add("留舟接驾","对战陆逊时，第 4 轮起手先抽乘舟撤离。",()=>Boats(true));
+                    Add("运送军械","陆逊战第 3 轮开始时额外抽2张牌。",()=>Boats(false));
                 }
             }
             void Supply(bool grain)
@@ -1903,7 +2343,7 @@ namespace Shachang
             {
                 run.WaterChosen=afloat;
                 run.RescueTeam(YilingTeam.Boats);
-                End("舟师归队。"+(afloat?"守完第 3 轮开放水路。":"第 3 轮额外抽 2 张牌。"));
+                End("舟师归队。"+(afloat?"对战陆逊时，第 4 轮起手先抽乘舟撤离。":"第 3 轮额外抽2张牌。"));
             }
 
             internal RoadVisit(Campaign campaign,RoadKind kind)
@@ -1918,7 +2358,12 @@ namespace Shachang
             }
 
             void Add(string label,string detail,System.Action apply,string reason=null,Card? card=null,Treasure? item=null,bool innate=false,bool retained=false)
-            { options.Add(new Option(label,detail,apply,reason,card,item,innate,retained)); }
+            {
+                if(run.TreasureFull && !run.HasRemovable && reason==null &&
+                    (item.HasValue && !Picking || Kind==RoadKind.Oath && options.Count==0))
+                    reason="没有可替换的宝物";
+                options.Add(new Option(label,detail,apply,reason,card,item,innate,retained));
+            }
 
             void Page(string title,string story)
             {
@@ -1930,11 +2375,19 @@ namespace Shachang
                 options.Clear();
             }
 
-            void End(string result) { run.EventText=result; options.Clear(); }
+            void End(string result)
+            {
+                if(run.PairedRescues && (Kind==RoadKind.YilingSupply || Kind==RoadKind.YilingBoats)) {
+                    run.RescueGroup(run.CurrentRescue);
+                    result=run.RescueLabel(run.CurrentRescue)+"归队。\n"+result;
+                }
+                run.EventText=result;
+                options.Clear();
+            }
             void Leave(string label="离开") => Add(label,"保留现有物资，继续行军",()=>End("大军继续赶路。"));
             string Price(int n) => run.balance<n ? "军功不足" : null;
             string Life(int n) => run.Health<=n ? "生命不足，须至少保留 1 点" : null;
-            string MissingLoot => loot.Count==0 ? "没有其他可获得的宝物" : null;
+            string MissingLoot => run.TreasureFull && !run.HasRemovable?"没有可替换的宝物":loot.Count==0 ? "没有其他可获得的宝物" : null;
             int Gain(int n) => System.Math.Min(n,run.HealthLimit-run.Health);
             void Heal(int n) { run.marchHealth+=Gain(n); }
             string LifeLine => $"我方生命  {run.Health} / {run.HealthLimit}";
@@ -1954,13 +2407,17 @@ namespace Shachang
                 run.TakeCard(card);
                 return "获得「"+Name(card)+"」"+(extra?"和「不屈」":"");
             }
-            string Receive(Treasure item) { run.equipment.Add(item); return "获得「"+Name(item)+"」"; }
+            string Receive(Treasure item) { run.GrantTreasure(item); return "获得「"+Name(item)+"」"; }
 
             void Menu()
             {
                 switch(Kind) {
+                    case RoadKind.Well: Well(); break;
+                    case RoadKind.Raven: Raven(); break;
+                    case RoadKind.Oath: Oath(); break;
+                    case RoadKind.Designate: ChooseStarter(false); break;
                     case RoadKind.Doctor:
-                        Page("江湖郎中","老郎中放下药篓。\n「药性越烈，伤好得越快，也越伤元气。」");
+                        Page("江湖郎中","老郎中放下药篓。\n「{玩家}，药性越烈，伤好得越快，也越伤元气。」");
                         Treatment("温补调养",0);
                         Treatment("猛药疗伤",1);
                         Treatment("以毒攻毒",2);
@@ -1968,7 +2425,7 @@ namespace Shachang
                         break;
                     case RoadKind.Tomb: Explore(5); break;
                     case RoadKind.Smith:
-                        Page("铸剑师","铁匠拨旺炉火。「旧物熔了，还能打件新的。\n将军可有舍得割爱的宝物？」");
+                        Page("铸剑师","铁匠拨旺炉火。「{玩家}，旧物熔了，还能打件新的。\n您可有舍得割爱的宝物？」");
                         Add("回炉重铸","交出一件宝物，换另一件随机宝物",()=>SelectItem(0),MissingLoot);
                         Add("精挑细选","交出一件宝物和 50 军功，从三件中选一件",()=>SelectItem(1),
                             Price(50) ?? (loot.Count<3?"新宝物不足三件":null));
@@ -1976,7 +2433,7 @@ namespace Shachang
                         Leave();
                         break;
                     case RoadKind.General:
-                        Page("败军之将","残旗下，一名老将带着几名亲兵前来投奔。\n「将军若肯收留，我等愿效犬马之劳。」");
+                        Page("败军之将","残旗下，一名老将带着几名亲兵前来投奔。\n「{玩家}，您若肯收留，我等愿效犬马之劳。」");
                         Add("收编残部","获得随机紫框牌和「溃兵」 · 在手时士气 −1",()=>{
                             string reward=Receive(Take(rare));
                             run.deck.Add(Card.Straggler);
@@ -1989,7 +2446,7 @@ namespace Shachang
                         Leave("放其离去");
                         break;
                     case RoadKind.Swordsman:
-                        Page("无名剑客","剑客收剑入鞘。\n「将军所学甚杂，可愿舍去几招？」");
+                        Page("无名剑客","剑客收剑入鞘。\n「{玩家}，您所学甚杂，可愿舍去几招？」");
                         Add("化繁为简","支付 40 军功，永久移除一张自选牌",()=>SelectCard(false),Price(40) ?? (run.deck.Count<2?"须保留一张牌":null));
                         Add("忘却旧招","永久随机移除两张牌，军功 +50",()=>{
                             string a=Name(run.RemoveDeckCard(run.random.Next(run.deck.Count)));
@@ -2007,19 +2464,19 @@ namespace Shachang
                         Add("立即撤离",$"恢复 {Gain(10)} 生命，下一战士气 −2",()=>{ Heal(10); run.NextMorale-=2; End(LifeLine+"\n下一战士气 −2"); });
                         break;
                     case RoadKind.Station:
-                        Page("驿站整备","驿丞牵来几匹驮马。「天黑前只够再运一趟，\n敢问将军，先运哪一批？」");
+                        Page("驿站整备","驿丞牵来几匹驮马。「{玩家}，天黑前只够再运一趟，\n先运哪一批？」");
                         Add("运送药材",$"立即恢复 {Gain(10)} 点生命",()=>{ Heal(10); End(LifeLine); },Gain(10)==0?"生命已满":null);
                         Add("运送甲胄","下一战首回合获得 30 点固定防御",()=>{ run.NextArmor+=30; End("甲胄已送达。\n下一战首回合固定防御 +30"); });
                         Add("运送军报","立即获得 20 军功",()=>{ Earn(20); End("军报送达，军功 +20"); });
                         break;
                     case RoadKind.Sage:
-                        Page("山中隐士","老人拈起一枚棋子。\n「天下兵法，无非攻守。将军以何为重？」");
-                        Add("以攻为守","本局士气 +2，阵势 −1",()=>{ run.PermanentMorale+=2; run.PermanentFormation--; End("本局士气 +2，阵势 −1"); });
-                        Add("以守为攻","本局阵势 +2，士气 −1",()=>{ run.PermanentFormation+=2; run.PermanentMorale--; End("本局阵势 +2，士气 −1"); });
-                        Add("兵贵神速","本局生命上限 −15，每战首回合多抽一张牌",()=>{
+                        Page("山中隐士","老人拈起一枚棋子。\n「{玩家}，天下兵法，无非攻守。您以何为重？」");
+                        Add("以攻为守","本局游戏士气 +2，阵势 −1",()=>{ run.PermanentMorale+=2; run.PermanentFormation--; End("本局游戏士气 +2，阵势 −1"); });
+                        Add("以守为攻","本局游戏阵势 +2，士气 −1",()=>{ run.PermanentFormation+=2; run.PermanentMorale--; End("本局游戏阵势 +2，士气 −1"); });
+                        Add("兵贵神速","本局游戏生命上限 −15，每场战斗首回合多抽1张牌",()=>{
                             run.limitLost+=15; run.OpeningDraw++;
                             run.marchHealth=System.Math.Min(run.Health,run.HealthLimit);
-                            End(LifeLine+"\n每战首回合多抽一张牌");
+                            End(LifeLine+"\n本局游戏每场战斗首回合多抽1张牌");
                         },run.HealthLimit<=15?"生命上限不足":null);
                         Leave("维持原状");
                         break;
@@ -2029,16 +2486,16 @@ namespace Shachang
                             run.deck.Add(Card.Nightmare);
                             End(Receive(Take(loot))+"\n「梦魇」加入牌库，可在营地移除");
                         },MissingLoot);
-                        Add("收殓尸骨","失去 10 生命，本局士气 +1",()=>{ run.marchHealth-=10; run.PermanentMorale++; End(LifeLine+"\n本局士气 +1"); },Life(10));
+                        Add("收殓尸骨","失去 10 生命，本局游戏士气 +1",()=>{ run.marchHealth-=10; run.PermanentMorale++; End(LifeLine+"\n本局游戏士气 +1"); },Life(10));
                         Add("拾取兵器","从三张青框牌中选一张",()=>PickCards(fine,"选一张加入牌库"),fine.Count<3?"候选卡牌不足三张":null);
                         Leave("默然离去");
                         break;
                     case RoadKind.Merchant:
-                        Page("行脚商人","商人牵着一匹瘦马，行囊已打好包。\n「小本买卖，货物离手，概不退换。」");
+                        Page("行脚商人","商人牵着一匹瘦马，行囊已打好包。\n「{玩家}，小本买卖，货物离手，概不退换。」");
                         Add("购买锦盒","支付 20 军功，获得两个随机锦囊",()=>{
                             run.balance-=20;
-                            var a=(Kit)run.random.Next(Battle.KitNames.Length);
-                            var b=(Kit)run.random.Next(Battle.KitNames.Length);
+                            var a=run.RollKit(run.random);
+                            var b=run.RollKit(run.random);
                             run.CarryKit(a); run.CarryKit(b);
                             End($"军功 −20\n获得「{Battle.KitNames[(int)a]}」「{Battle.KitNames[(int)b]}」");
                         },Price(20) ?? (run.supplies.Count+2>run.SupplyCapacity?"需要两个锦囊空位":null));
@@ -2049,10 +2506,10 @@ namespace Shachang
                         break;
                     case RoadKind.Letter:
                         Origin="前缘 · 长平击败赵括";
-                        Page("长平家书","驿丞从旧墙中取出一匣赵卒家书。\n「粟熟时我若未归，先借东邻的牛。莫等我。」\n「村子还在。将军，这些信，还送么？」");
+                        Page("长平家书","驿丞从旧墙中取出一匣赵卒家书。\n「粟熟时我若未归，先借东邻的牛。莫等我。」\n「{玩家}，村子还在。这些信，还送么？」");
                         Add("托驿寻亲","支付 40 军功，自选移除一张牌",()=>SelectCard(false),
                             Price(40) ?? (run.deck.Count<2?"至少保留一张牌":null));
-                        Add("护送家书","下一战起手少抽一张，击败敌军后军功 +60",()=>{
+                        Add("护送家书","下一战起手少抽1张牌，击败敌军后军功 +60",()=>{
                             run.CarryLetter=true;
                             End("你把木匣交给亲兵，嘱咐他们沿途护好。\n下一战起手 −1，击败敌军后军功 +60");
                         });
@@ -2064,11 +2521,11 @@ namespace Shachang
                     case RoadKind.Lost: LostMenu(); break;
                     case RoadKind.Riders:
                         Origin="前缘 · 漠北无功而返";
-                        Page("漠北归骑","风沙里传来马铃声。骑手展开一张旧图，\n图上还留着你当年追击左贤王的路线。\n「弟兄们困在沙里了，将军可肯借我几匹马？」");
-                        Add("迎风接应","失去 10 生命，接下来三战起手各多抽一张",()=>{
+                        Page("漠北归骑","风沙里传来马铃声。骑手展开一张旧图，\n图上还留着你当年追击左贤王的路线。\n「{玩家}，弟兄们困在沙里了，您可肯借我几匹马？」");
+                        Add("迎风接应","失去 10 生命，接下来三战起手各多抽1张牌",()=>{
                             run.marchHealth-=10;
                             run.RiderBattles=3;
-                            End("归队的骑手自请为斥候，先行探路。\n"+LifeLine+"\n接下来三战起手各多抽一张");
+                            End("归队的骑手自请为斥候，先行探路。\n"+LifeLine+"\n接下来三战起手各多抽1张牌");
                         },Life(10));
                         int rooms=run.ChartRooms(false);
                         if(rooms>0) Add("摊图问路",$"查明下一层可达的 {rooms} 间普通问号房",()=>{
@@ -2079,8 +2536,8 @@ namespace Shachang
                         break;
                     case RoadKind.Ferry:
                         Origin="前缘 · 襄樊连胜徐晃、吕蒙";
-                        Page("汉水旧渡","渡口挤满百姓，甲车也陷在泥里。船家指着\n石桩的旧水痕。「关将军那年，水就涨到这里。\n潮来前只够渡一趟。将军，先渡哪边？」");
-                        Add("先渡百姓",$"本局生命上限 +5，恢复 5 生命  →  {run.Health+5}/{run.HealthLimit+5}",()=>{
+                        Page("汉水旧渡","渡口挤满百姓，甲车也陷在泥里。船家指着\n石桩的旧水痕。「{玩家}，关将军那年，水就涨到这里。\n潮来前只够渡一趟。先渡哪边？」");
+                        Add("先渡百姓",$"本局游戏生命上限 +5，恢复 5 生命  →  {run.Health+5}/{run.HealthLimit+5}",()=>{
                             run.limitLost-=5;
                             Heal(5);
                             End("百姓平安上岸，沿途送来新米和草药。\n"+LifeLine);
@@ -2092,7 +2549,7 @@ namespace Shachang
                         break;
                     case RoadKind.Bridge:
                         Origin="前缘 · 潼关鸣金归关";
-                        Page("潼关桥匠","追兵将至，还有一辆粮车落在后头。\n「潼关桥法，合时能走千骑，拆时只消一槌。\n将军要断了追兵的路，还是带走这些好木头？」");
+                        Page("潼关桥匠","追兵将至，还有一辆粮车落在后头。\n「{玩家}，潼关桥法，合时能走千骑，拆时只消一槌。\n您要断了追兵的路，还是带走这些好木头？」");
                         Add("断桥阻敌","下一战首回合粮草 −1，敌军全体力竭一轮",()=>{
                             run.BreakBridge=true;
                             End("桥身坠入河中，最后一辆粮车没能赶上。\n下一战首回合粮草 −1，敌军伤害减半");
@@ -2103,18 +2560,18 @@ namespace Shachang
                         break;
                     case RoadKind.Jiangdong:
                         Origin="前缘 · 霸王东渡";
-                        Page("江东子弟","黑甲骑兵翻身下马，双手奉上一封书信。\n「霸王说，乌江上欠将军一条命，\n今日先还些利息。」");
-                        Add("请霸王传授武艺","获得「霸王之勇」  1 粮\n本回合士气 +5，抽 1 张【消失】",
+                        Page("江东子弟","黑甲骑兵翻身下马，双手奉上一封书信。\n「{玩家}，霸王说，乌江上欠您一条命，\n今日先还些利息。」");
+                        Add("请霸王传授武艺","获得「霸王之勇」  1 粮\n本回合士气 +5，抽1张牌【消失】",
                             ()=>End(Receive(Card.ConquerorSpirit)),card:Card.ConquerorSpirit);
                         Add("借江东精兵","接下来 3 战，开场对全敌各造成 30 固定伤害",()=>{
                             run.JiangdongBattles=3;
-                            End("「江东子弟，听将军调遣！」\n接下来 3 战，开场对全敌各造成 30 固定伤害");
+                            End("「{玩家}，江东子弟，听您调遣！」\n接下来 3 战，开场对全敌各造成 30 固定伤害");
                         });
                         Add("借些钱粮","获得 100 军功",()=>{ Earn(100); End("军功 +100"); });
                         break;
                     case RoadKind.EmptySeat:
                         Origin="前缘 · 乌江空席";
-                        Page("乌江空席","店家多摆了一副碗筷。\n「将军，您对面的位置还有人坐吗？」\n你望着窗外的江水，久久没有回答。");
+                        Page("乌江空席","店家多摆了一副碗筷。\n「{玩家}，您对面的位置还有人坐吗？」\n你望着窗外的江水，久久没有回答。");
                         int limit=run.HealthLimit-40;
                         Add("「有人的。」",limit>0 ? $"生命上限 −40，得「霸王遗志」\n生命变为 {System.Math.Min(run.Health,limit)} / {limit}" :
                             "生命上限 −40，得「霸王遗志」",()=>{
@@ -2122,10 +2579,10 @@ namespace Shachang
                             run.marchHealth=System.Math.Min(run.Health,limit);
                             End(Receive(Treasure.LegacyOfXiang)+"\n"+LifeLine+"\n「生当作人杰，死亦为鬼雄。」");
                         },limit<=0?"生命上限不足 41":null,item:Treasure.LegacyOfXiang);
-                        Add("敬霸王一杯","支付 30 军功，本局每战开场士气 +1",()=>{
+                        Add("敬霸王一杯","支付 30 军功，本局游戏每场战斗开始时士气 +1",()=>{
                             run.balance-=30;
                             run.PermanentMorale++;
-                            End("酒入江中。\n军功 −30，本局每战开场士气 +1");
+                            End("酒入江中。\n军功 −30，本局游戏每场战斗开始时士气 +1");
                         },Price(30));
                         Add("「撤了吧。」","自选移除一张牌",()=>SelectAftermathCard(),
                             run.deck.Count<2?"须至少保留一张牌":null);
@@ -2137,7 +2594,7 @@ namespace Shachang
                             ()=>End(Receive(Treasure.PoetFlask)),item:Treasure.PoetFlask);
                         Add("请杜甫题诗","自选一张牌，赋予【保留】回合结束时留在手中",()=>SelectAftermathCard(),
                             run.deck.Count==0?"牌库为空":run.retainedSlots.Count==run.deck.Count?"均已保留":null);
-                        Add("与二人畅谈至天明","下战首回合粮草 −1，本局生命上限 +10，恢复 10",()=>{
+                        Add("与二人畅谈至天明","下战首回合粮草 −1，本局游戏生命上限 +10，恢复 10",()=>{
                             run.DreamPenalty=true;
                             run.limitLost-=10;
                             Heal(10);
@@ -2146,7 +2603,7 @@ namespace Shachang
                         break;
                     case RoadKind.RiverLights:
                         Origin="前缘 · 明月照孤舟";
-                        Page("江上余灯","渡口还亮着几盏灯，老船夫认出了你。\n「白衣先生后来又往返了好几趟，\n总算把剩下的人都接过来了。」");
+                        Page("江上余灯","渡口还亮着几盏灯，老船夫认出了你。\n「{玩家}，白衣先生后来又往返了好几趟，\n总算把剩下的人都接过来了。」");
                         Add("出资修建渡口","支付 60 军功，接下来 5 战结束各恢复 5 生命",()=>{
                             run.balance-=60;
                             run.FerryHeals=5;
@@ -2156,29 +2613,29 @@ namespace Shachang
                             run.marchHealth-=10;
                             PickCards(rare,LifeLine+"\n选择一张牌加入牌库");
                         },Life(10) ?? (rare.Count<3?"地阶牌不足三张":null));
-                        Add("帮忙寻找失散亲人","下一战起手少抽 1 张，免费复制一张牌",()=>SelectAftermathCard(),
+                        Add("帮忙寻找失散亲人","下一战起手少抽1张牌，免费复制一张牌",()=>SelectAftermathCard(),
                             run.deck.Count==0?"牌库为空":null);
                         Add("留下些干粮",$"立即恢复 {Gain(10)} 点生命",()=>{ Heal(10); End(LifeLine); },
                             Gain(10)==0?"生命已满":null);
                         break;
                     case RoadKind.Baidi:
                         Origin=run.defeatedLuXun?"前缘 · 六旗破吴":"前缘 · 六旗俱归";
-                        Page("白帝城点将","赵云递上名册。刘备一个个念过名字，\n合上册子。「一个不少。将军，朕该如何谢你？」"+
+                        Page("白帝城点将","赵云递上名册。刘备一个个念过名字，\n合上册子。「{玩家}，一个不少。朕该如何谢你？」"+
                             (run.defeatedLuXun?"\n六旗破吴，任选一项额外获得 50 军功。":""));
                         Add("请陛下拨付军粮","接下来 3 战，前两个我方回合粮草各 +1",()=>{
                             run.BaidiBattles=3;
                             BaidiGift("接下来 3 战，前两个我方回合粮草各 +1");
                         });
-                        Add("请子龙传授破阵之法","得「龙胆亮银枪」  每战累计每出\n7 张牌，粮草 +1，抽 2 张",
-                            ()=>BaidiGift("子龙笑道：「且看我七进七出！」\n"+Receive(Treasure.DragonSpear)),item:Treasure.DragonSpear);
-                        Add("请诸军传授阵法","本局每战开场阵势 +2",()=>{
+                        Add("请子龙传授破阵之法","得「龙胆亮银枪」  每战累计每出\n7 张牌，粮草 +1，抽2张牌",
+                            ()=>BaidiGift("子龙笑道：「{玩家}，且看我七进七出！」\n"+Receive(Treasure.DragonSpear)),item:Treasure.DragonSpear);
+                        Add("请诸军传授阵法","本局游戏每场战斗开始时阵势 +2",()=>{
                             run.PermanentFormation+=2;
-                            BaidiGift("本局每战开场阵势 +2");
+                            BaidiGift("本局游戏每场战斗开始时阵势 +2");
                         });
                         break;
                     case RoadKind.Rearguard:
                         Origin="前缘 · 傅肜断后未归";
-                        Page("傅肜断后","伤兵将一面残旗捧过头顶。\n「傅将军要我把旗带回来。他说，汉军只有\n断头将军，没有投降将军。」");
+                        Page("傅肜断后","伤兵将一面残旗捧过头顶。\n「{玩家}，傅将军要我把旗带回来。他说，汉军只有\n断头将军，没有投降将军。」");
                         Add("接过残旗","得「不倒的军旗」  每战首次降至\n半血或以下，防御 +50，士气 +2",
                             ()=>End(Receive(Treasure.LastBanner)),item:Treasure.LastBanner);
                         Add("厚葬阵亡将士","支付 50 军功，自选移除两张牌",()=>SelectAftermathCard(),
@@ -2191,15 +2648,15 @@ namespace Shachang
                     case RoadKind.Memorial:
                         Origin="前缘 · 昔日北伐告捷";
                         if(HasMemorialGifts(run.RulesVersion)) {
-                            Page("家祭无忘告乃翁","老夫听说壮士在别的平行宇宙\n带领王师北定了中原，\n这是老夫的一点心意");
+                            Page("家祭无忘告乃翁","{玩家}，老夫听说您在别的平行宇宙\n带领王师北定了中原，\n这是老夫的一点心意");
                             string empty=run.deck.Count==0?"牌库为空":null;
                             bool innate=HasInnate(run.RulesVersion);
-                            Add("一封家书",innate?"自选一张牌，赋予【天生】必定出现在起手牌":"自选一张牌，本局每战起手必抽，占一个起手位",
+                            Add("一封家书",innate?"自选一张牌，赋予【天生】必定出现在起手牌":"自选一张牌，本局游戏每场战斗起手必抽，占一个起手位",
                                 ()=>SelectGiftCard(false),empty ?? (innate && run.InnateCount>=InnateLimit?"天生牌已达上限 5 张":
                                     innate && run.InnateCount==run.deck.Count?"牌库中的牌均已有天生":null));
-                            Add("一坛家酿","抵挡一次致命伤，保留 1 生命并恢复 30 点\n【消失】生效后从本局移除",()=>{
+                            Add("一坛家酿","抵挡一次致命伤，保留 1 生命并恢复 30 点\n【消失】生效后从本局游戏移除",()=>{
                                 run.FamilyWine=true;
-                                End("「这坛酒，原是要留到王师回来那天的。」\n抵挡一次致命伤，保留 1 生命再恢复 30\n【消失】生效后从本局移除");
+                                End("「{玩家}，这坛酒，原是要留到王师回来那天的。」\n抵挡一次致命伤，保留 1 生命再恢复 30\n【消失】生效后从本局游戏移除");
                             });
                             Add("一卷兵书","免费复制牌库中的一张牌，加入本局牌库",()=>SelectGiftCard(true),empty);
                             break;
@@ -2207,13 +2664,13 @@ namespace Shachang
                         // Keep the original reward indices for SC64 and SC65 recordings.
                         Page("家祭无忘告乃翁","祠中，白发老人展开父亲留下的诗稿。\n「爹，您临终嘱咐的事，儿没忘。」\n他把捷报念了两遍。第二遍，声音才没抖。");
                         Add("收下遗墨","获得「怒发冲冠」一张，打出后下次伤害翻倍",()=>{
-                            End("老人把诗稿交到你手里。\n「爹写这首诗时，手比我还稳。」\n"+Receive(Card.Fury));
+                            End("老人把诗稿交到你手里。\n「{玩家}，爹写这首诗时，手比我还稳。」\n"+Receive(Card.Fury));
                         },card:Card.Fury);
-                        Add("传示三军","本局此后每场守关战，开局士气 +3",()=>{
+                        Add("传示三军","本局游戏后续每场守关战开始时士气 +3",()=>{
                             run.ProclaimedVictory=true;
-                            End("你在营前念完捷报，身后有人轻声跟读。\n本局此后每场守关战，开局士气 +3");
+                            End("你在营前念完捷报，身后有人轻声跟读。\n本局游戏后续每场守关战开始时士气 +3");
                         });
-                        Add("置办祭田","支付 40 军功，本局生命上限 +8，恢复 8 生命",()=>{
+                        Add("置办祭田","支付 40 军功，本局游戏生命上限 +8，恢复 8 生命",()=>{
                             run.balance-=40;
                             run.limitLost-=8;
                             Heal(8);
@@ -2221,9 +2678,9 @@ namespace Shachang
                         },Price(40));
                         break;
                     case RoadKind.Zhao:
-                        Page("赵国后裔","「长平一役，廉颇虽败，仍收拢残军撤回赵地。\n先祖免遭坑杀，才有今日的我等。请受此礼。」");
-                        Add("收下赵氏兵符","每战首次受伤至半血或以下，防御 +50，抽两张",()=>End(Receive(Treasure.ZhaoToken)),item:Treasure.ZhaoToken);
-                        Add("习得众志成城","1 粮草 · 防御 +30，本战阵势 +2，消失",()=>End(Receive(Card.United)),card:Card.United);
+                        Page("赵国后裔","「{玩家}，长平一役，廉颇虽败，仍收拢残军撤回赵地。\n先祖免遭坑杀，才有今日的我等。请受此礼。」");
+                        Add("收下赵氏兵符","每战首次受伤至半血或以下，防御 +50，抽2张牌",()=>End(Receive(Treasure.ZhaoToken)),item:Treasure.ZhaoToken);
+                        Add("习得众志成城","1 粮草 · 防御 +30，本场战斗阵势 +2，消失",()=>End(Receive(Card.United)),card:Card.United);
                         Add("心意领了",$"谢绝礼物，恢复 {Gain(30)} 点生命",()=>{ Heal(30); End(LifeLine); });
                         break;
                 }
@@ -2232,7 +2689,7 @@ namespace Shachang
             void LostMenu()
             {
                 Origin="前缘 · 街亭守山八轮";
-                Page("街亭失物","老人捧出祖上在街亭拾到的军囊。\n囊口那几针，是你亲手缝的。\n「请留些冬衣钱，余下的就赠给守卒吧。」");
+                Page("街亭失物","老人捧出祖上在街亭拾到的军囊。\n囊口那几针，是你亲手缝的。\n「{玩家}，请留些冬衣钱，余下的就赠给守卒吧。」");
                 if(run.RecoverableItem) {
                     Treasure item=run.LostItem.Value;
                     string rest=run.LostCard.HasValue ? "，留下「"+Name(run.LostCard.Value)+"」" : "";
@@ -2263,7 +2720,7 @@ namespace Shachang
                 int loss=run.HealthLimit*risk/10, max=run.HealthLimit-loss;
                 int hp=System.Math.Min(max,run.Health+run.HealthLimit*(risk+1)/10);
                 string effect=(hp>=run.Health?"恢复 "+(hp-run.Health):"失去 "+(run.Health-hp))+" 生命";
-                if(loss>0) effect+="，本局上限 −"+loss;
+                if(loss>0) effect+="，本局游戏生命上限 −"+loss;
                 Add(label,effect+$"  →  {hp}/{max}",()=>{
                     run.limitLost+=loss; run.marchHealth=hp; End(LifeLine);
                 });
@@ -2326,7 +2783,7 @@ namespace Shachang
                 Picking=true;
                 removalOrder=poem || copy ? null : run.DeckDisplayOrder();
                 Confirmation=poem?"题诗":copy?"复制":burial && first<0?"选第一张":"移除";
-                Story=poem?Tactic.RetainRule:copy?"复制一张牌，下一战起手少抽 1 张":
+                Story=poem?Tactic.RetainRule:copy?"复制一张牌，下一战起手少抽1张牌":
                     !burial?"选择一张牌移除":first<0?"选择两张牌移除，选完第二张支付 50 军功":
                     $"已选第 {removalOrder.IndexOf(first)+1} 张「{Name(run.deck[first])}」\n再选一张，同时移除并支付 50 军功";
                 options.Clear();
@@ -2340,7 +2797,7 @@ namespace Shachang
                         } else if(copy) {
                             run.CopyDeckCard(index);
                             run.BoatPenalty=true;
-                            End("已复制「"+Name(card)+"」\n下一战起手少抽 1 张");
+                            End("已复制「"+Name(card)+"」\n下一战起手少抽1张牌");
                         } else if(!burial) End("移除「"+Name(run.RemoveDeckCard(index))+"」");
                         else if(first<0) SelectAftermathCard(index);
                         else {
@@ -2371,13 +2828,13 @@ namespace Shachang
                     Add(Name(card),CardPrompt(index,copy),()=>{
                         if(copy) {
                             run.CopyDeckCard(index);
-                            End("「好兵法，值得再抄一遍。」\n已复制一张「"+Name(card)+"」");
+                            End("「{玩家}，好兵法，值得再抄一遍。」\n已复制一张「"+Name(card)+"」");
                         } else if(innate) {
                             if(!run.GrantInnate(index)) return;
-                            End("「临阵时，先想想这封信。」\n「"+Name(card)+"」获得【天生】\n"+Tactic.InnateRule);
+                            End("「{玩家}，临阵时，先想想这封信。」\n「"+Name(card)+"」获得【天生】\n"+Tactic.InnateRule);
                         } else {
                             run.FamilyLetter=card;
-                            End("「临阵时，先想想这封信。」\n每战起手必抽「"+Name(card)+"」");
+                            End("「{玩家}，临阵时，先想想这封信。」\n每战起手必抽「"+Name(card)+"」");
                         }
                     },!copy && run.IsInnate(index)?"已有天生":null,card:card,innate:run.IsInnate(index),retained:run.IsRetained(index));
                 }
@@ -2490,7 +2947,7 @@ namespace Shachang
                 case Room.Mystery:
                     if(HistoricalEvent) {
                         if(Yiling) EventText=YilingBrief;
-                        else if(Yongwang) EventText="高适　守住江口，我在对岸接船。别忘了把太白也带回来。";
+                        else if(Yongwang) EventText="高适：“{玩家}，守住江口，我在对岸接船。\n别忘了把太白也带回来。”";
                         break;
                     }
                     if(CurrentRescue!=YilingTeam.None) {
@@ -2525,9 +2982,15 @@ namespace Shachang
             FerryPrize=null;
             ferryMerit=0;
             settled=false;
+            NewGroup=null;
+            foreach(var order in orders)
+                if(order.yinfu && !ActiveOrder(order.slot)) NextArmor+=10;
+            bookAtStart=Owns(Treasure.Sunzi);
             Fight=new Battle(Seed,RulesVersion,random,history,Current,Act,this);
             // Opening volleys can finish the encounter before the constructor returns.
             if(HasAftermath(RulesVersion) && Fight.EarnsRewards) VictoryRewards();
+            ravenGuard=WellWater=false;
+            for(int i=orders.Count-1;i>=0;i--) if(--orders[i].battles<=0) orders.RemoveAt(i);
             GrainRaid=false;
             if(ScoutPenaltyBattles>0) ScoutPenaltyBattles--;
             if(ProvisionBattles>0) ProvisionBattles--;
@@ -2541,9 +3004,23 @@ namespace Shachang
             AttackBonus=GuardBonus=0;
         }
 
+        internal bool LeaveCamp()
+        {
+            if(!HasCapacity(RulesVersion) || !AwaitingCamp || ExtraTraining) return false;
+            EventText="离开营地，继续行军。";
+            history.Append(new RunAction('S',1,-1));
+            return true;
+        }
+
         public bool Rest()
         {
             if(!AwaitingCamp) return false;
+            if(ExtraTraining || Owns(Treasure.BurnBoats)) {
+                EventText=ExtraTraining ? trainingResult : "焚舟军令在身，继续行军。";
+                history.Append(new RunAction('S',0,-1));
+                if(ExtraTraining) { ExtraTraining=false; AfterRemoval(); }
+                return true;
+            }
             int gain=RestAmount;
             marchHealth+=gain;
             EventText=gain==0 ? "休整完毕，生命已满。" : $"休整完毕，恢复 {gain} 点生命。\n我方生命  {Health} / {HealthLimit}";
@@ -2554,20 +3031,53 @@ namespace Shachang
         public bool Train(int index)
         {
             if(!AwaitingCamp || index<0 || index>=deck.Count) return false;
+            if(ExtraTraining) {
+                if(balance<100 || deck.Count<=1) return false;
+                balance-=100;
+                trainedTwice=true;
+                ExtraTraining=false;
+            }
             string name=Battle.Cards[(int)deck[index]].Name;
             RemoveDeckCard(index);
             EventText=$"个人训练完毕，已永久移除一张「{name}」。\n牌库剩余 {deck.Count} 张";
             // Two decimal digits identify the exact copy, including cards added after the starters.
             history.Append(new RunAction('T',index/10,index%10));
+            if(Owns(Treasure.Wumu) && !trainedTwice && balance>=100 && deck.Count>1) {
+                ExtraTraining=true;
+                trainingResult=EventText;
+                EventText=null;
+            } else AfterRemoval();
             return true;
         }
 
         public bool Decide(int choice)
         {
-            if(!AwaitingDecision || choice<1 || choice>(Bitiguan || Tumu || Yian || Mobei?3:2)) return false;
+            if(!AwaitingDecision || choice<1 || choice>DecisionCount || OrderBlocked(choice)!=null) return false;
             if(Yian && choice==2 && balance<UniteCost) return false;
-            if(Jieting && !Council && choice==2 && SupportedMaSu!=false) return false;
+            if(Jieting && !Council && !FanOrder && choice==2 && SupportedMaSu!=false) return false;
             history.Append(new RunAction('H',choice,-1));
+            if(FanOrder) {
+                Summit=true;
+                Relief=choice;
+                EventText="据守山顶 · "+FanLabels[choice-1]+"\n"+FanDetails[choice-1];
+                return true;
+            }
+            if(HasThirdOrder && choice==3) {
+                if(Changping) {
+                    CutSupply=true;
+                    StratagemAccepted=false;
+                    equipment.Remove(Treasure.Sunzi);
+                    balance-=100;
+                    EventText="交出孙子兵法，军功 −100。\n第三轮敌军行动前破三营，否则须击败廉颇。";
+                } else {
+                    Deadline=true;
+                    Obeyed=false;
+                    equipment.Remove(Treasure.JadeSeal);
+                    balance-=80;
+                    EventText="交出传国玉玺，军功 −80。\n四轮内击败金兀术，逾期失宝班师。";
+                }
+                return true;
+            }
             if(Wujiang) {
                 RiverOrder=(WujiangOrder)choice;
                 EventText=RiverOrder==WujiangOrder.Challenge ? "大丈夫当如是！我们一同杀回去！" :
@@ -2621,6 +3131,7 @@ namespace Shachang
                     $"夺得军功 100。回师遇伏，破绽两轮。\n桓齮仅余 {4*Scale} 点生命，第二轮将遭围杀。";
                 return true;
             }
+            if(Decision!=XiangfanEvent.None) DispatchChoice=choice;
             // Orders affect only subsequent formations. Keep the original boss branch.
             switch(Decision) {
                 case XiangfanEvent.Garrison:
@@ -2641,7 +3152,7 @@ namespace Shachang
             }
             if(Council) {
                 SupportedMaSu=choice==1;
-                if(SupportedMaSu.Value) equipment.Add(Treasure.FeatherFan);
+                if(SupportedMaSu.Value) GrantTreasure(Treasure.FeatherFan);
                 EventText=SupportedMaSu.Value ? "马谡领命出发，诸葛亮赠你羽扇。\n守关时只能据守山顶。" :
                     "你对任用马谡提出异议。\n抵达街亭时，仍可选择守城。";
                 return true;
@@ -2681,10 +3192,11 @@ namespace Shachang
             return true;
         }
 
+        internal string SummitLosses { get; private set; }
         void SettleSummitRetreat()
         {
             string treasure="无", card="无";
-            if(LosableCount>0) {
+            if(Relief!=3 && LosableCount>0) {
                 var items=equipment.FindAll(Losable);
                 var lost=items[random.Next(items.Count)];
                 if(HasConsequences(RulesVersion)) LostItem=lost;
@@ -2694,7 +3206,7 @@ namespace Shachang
             // Protect the five starter tactics. Other copies are sampled by deck slot.
             var candidates=new List<int>();
             for(int i=0;i<deck.Count;i++) if(!Battle.IsStarter(deck[i])) candidates.Add(i);
-            if(candidates.Count>0) {
+            if(Relief!=4 && candidates.Count>0) {
                 int index=candidates[random.Next(candidates.Count)];
                 if(HasConsequences(RulesVersion)) LostCard=deck[index];
                 lostInnate=IsInnate(index);
@@ -2702,28 +3214,32 @@ namespace Shachang
                 card=Battle.Cards[(int)deck[index]].Name;
                 RemoveDeckCard(index);
             }
-            string result="本战无奖励。";
+            string result="本场战斗无奖励。";
             if(SummitOffersUnyielding) {
                 var choices=RollCards(shop:false);
                 choices[0]=Card.Unyielding;
                 CardRewards=System.Array.AsReadOnly(choices);
                 result="可选「不屈」。";
             }
-            EventText=$"坚守八轮，撤离山顶。{result}\n失去宝物  {treasure}    失去卡牌  {card}";
+            SummitLosses=$"失去宝物  {treasure}    失去卡牌  {card}";
+            EventText=$"坚守八轮，撤离山顶。{result}\n{SummitLosses}";
         }
 
-        // C0X skips the offer. C1X through C4X take the corresponding card.
+        // C0X skips the offer. C1X through C5X take the corresponding card.
         public bool Continue(int cardChoice=0)
         {
-            if(OnMap || AwaitingDecision || AwaitingCamp || AwaitingVisit || (Complete && CardRewards.Count==0) ||
+            if(PendingTreasure.HasValue || OnMap || AwaitingDecision || AwaitingCamp || AwaitingVisit || (Complete && CardRewards.Count==0) ||
                 (Fight!=null && Fight.State!=Phase.Held && Fight.State!=Phase.Escaped) ||
                 cardChoice<0 || cardChoice>CardRewards.Count) return false;
             if(Current==Room.Boss || (NorthernExpedition && HistoricalEvent && Obeyed==true)) ArchiveChapter();
             if(cardChoice>0) TakeCard(CardRewards[cardChoice-1]);
+            else if(SkipBonus) { balance+=10; skipsPaid++; }
             ChapterCard=null;
+            NewGroup=null;
             EarnedBulwark=EarnedLastStand=false;
             CardRewards=System.Array.Empty<Card>();
             droppedTreasures.Clear();
+            treasureBatch=0;
             DroppedKit=null;
             KitOverflow=false;
             history.Append(new RunAction('C',cardChoice,-1));
@@ -2738,6 +3254,13 @@ namespace Shachang
             bankedEarnings+=Reward;
             balance=Merit;
             if(Current==Room.Elite && Fight?.State==Phase.Held) GuardBonus++;
+            if(Fight!=null && oath.HasValue) {
+                // The visit stays on the same tile. Bank the encounter only once.
+                Fight=null;
+                OpenVisit(RoadKind.Oath);
+                oath=null;
+                return true;
+            }
             bool departing=Current==Room.Boss || (NorthernExpedition && HistoricalEvent && Obeyed==true);
             if(departing && Act==Acts) {
                 Recalled=true;
@@ -2747,6 +3270,11 @@ namespace Shachang
             if(departing) {
                 if(Current==Room.Boss && HasConsequences(RulesVersion)) RememberOutcome();
                 encounters=default;
+                skipsPaid=0;
+                CutSupply=Deadline=false;
+                Relief=0;
+                SummitLosses=null;
+                trainedTwice=yinfuSpent=false;
                 Act++;
                 marchHealth=HealthLimit;
                 Row=0;
@@ -2839,13 +3367,56 @@ namespace Shachang
             return free!=0;
         }
 
+        // SC97. Each entry holds the reachable columns for one combination of
+        // earlier stops. Only accept a flag if every combination can take or skip it.
+        bool PlaceRescues(int row,int[] lanes,int stage)
+        {
+            int first=stage==0?2:stage==1?7:12;
+            int last=stage==0?5:stage==1?10:14;
+            Room room=stage==2 ? Room.Skirmish : Room.Mystery;
+            for(int r=row+1;r<=last;r++) {
+                for(int i=0;i<lanes.Length;i++) {
+                    int next=0;
+                    for(int j=0;j<widths[r-1];j++)
+                        if((lanes[i]&(1<<j))!=0) next|=exits[r-1,j];
+                    lanes[i]=next;
+                }
+                if(r<first) continue;
+                for(int col=0;col<widths[r];col++) {
+                    if(rooms[r,col]!=room) continue;
+                    int bit=1<<col;
+                    if(System.Array.Exists(lanes,m=>(m&bit)==0 || m==bit)) continue;
+                    if(stage<2) {
+                        var branches=new int[lanes.Length+1];
+                        for(int i=0;i<lanes.Length;i++) branches[i]=lanes[i]&~bit;
+                        // All histories that take this flag now share one column.
+                        branches[lanes.Length]=bit;
+                        if(!PlaceRescues(r,branches,stage+1)) continue;
+                    }
+                    if(flags==null) flags=new YilingTeam[MaxRow+1,Columns];
+                    flags[r,col]=stage==0 ? YilingTeam.Convoy : stage==1 ? YilingTeam.Boats : YilingTeam.Fu;
+                    return true;
+                }
+            }
+            return false;
+        }
+
         internal static RouteMap YilingMap(RunRandom random,string version,int act)
         {
             for(int i=0;i<12;i++) {
                 var map=new RouteMap(random,version,act);
-                if(map.SetFlags()) return map;
+                if(Campaign.HasPairedRescues(version) ? map.PlaceRescues(0,new[]{1},0) : map.SetFlags()) return map;
             }
-            return new RouteMap(act);
+            if(!Campaign.HasPairedRescues(version)) return new RouteMap(act);
+            return PairedFallback(act);
+        }
+
+        internal static RouteMap PairedFallback(int act)
+        {
+            // Fixed, tested layouts independent of the run's RNG.
+            var map=new RouteMap(new RunRandom(3),"SC97",act);
+            if(!map.PlaceRescues(0,new[]{1},0)) throw new System.InvalidOperationException("Invalid paired Yiling route");
+            return map;
         }
 
         // Frozen lanes, rooms, rescue markers (*) and edges (1-based). No second RNG.
@@ -2884,6 +3455,24 @@ namespace Shachang
         public bool Yiling => CurrentChapter==Chapter.Yiling;
         internal YilingTeam CurrentRescue => Yiling ? Map.FlagAt(Row,path[Row]) : YilingTeam.None;
         internal static readonly string[] RescueNames={"","伤兵","粮队","舟师","冯习","张南","傅肜"};
+        internal bool PairedRescues => HasPairedRescues(RulesVersion);
+        YilingTeam Companion(YilingTeam flag)
+        {
+            if(!PairedRescues) return YilingTeam.None;
+            switch(flag) {
+                case YilingTeam.Convoy: return YilingTeam.Wounded;
+                case YilingTeam.Boats: return YilingTeam.Feng;
+                case YilingTeam.Fu: return YilingTeam.Zhang;
+                default: return YilingTeam.None;
+            }
+        }
+        internal string RescueLabel(YilingTeam flag) => PairedRescues ?
+            RescueNames[(int)Companion(flag)]+"、"+RescueNames[(int)flag] : RescueNames[(int)flag];
+        void RescueGroup(YilingTeam flag)
+        {
+            RescueTeam(flag);
+            RescueTeam(Companion(flag));
+        }
         int rescued;
         public int RescueCount { get; private set; }
         internal bool GrainChosen { get; private set; }
@@ -2905,7 +3494,8 @@ namespace Shachang
                 for(int i=0;i<Map.Width(r-1);i++) if((lanes&(1<<i))!=0)
                     for(int j=0;j<Map.Width(r);j++) if(Map.Linked(r-1,i,j)) {
                         next|=1<<j;
-                        possible|=1<<(int)Map.FlagAt(r,j);
+                        var flag=Map.FlagAt(r,j);
+                        possible|=(1<<(int)flag)|(1<<(int)Companion(flag));
                     }
                 lanes=next;
             }
@@ -2918,16 +3508,17 @@ namespace Shachang
         internal string TeamSupply(YilingTeam team)
         {
             if(!Saved(team)) return team==YilingTeam.Fu ? "断后未归" : "失联";
+            if(PairedRescues) return "已归队";
             switch(team) {
                 case YilingTeam.Wounded: return "第 1 轮防御 +10";
                 case YilingTeam.Convoy: return "第 2 轮得"+(GrainChosen?"军粮":"车阵");
-                case YilingTeam.Boats: return WaterChosen?"第 3 轮末开水路":"第 3 轮额外抽 2 张";
+                case YilingTeam.Boats: return WaterChosen?"第 3 轮末开水路":"第 3 轮额外抽2张牌";
                 case YilingTeam.Feng: return "第 3 轮防御 +20";
                 case YilingTeam.Zhang: return "第 2 轮粮草 +1";
                 default: return "第 4 轮防御 +20";
             }
         }
-        internal string YilingBrief => "接应 "+RescueCount+"/6。击破中军或守完"+(WaterChosen?3:4)+"轮，下次起手先抽撤离牌。";
+        internal string YilingBrief => "第 "+(WaterChosen?4:5)+" 轮起手先抽撤离牌。\n提前击破封路盾兵，下次起手就能抽到。";
     }
 }
 
@@ -2965,7 +3556,7 @@ namespace Shachang
             if(!dead && !recall && !BossCleared && !(Current==Room.Boss && Mobei && f?.State==Phase.Escaped)) return null;
             int id=-1;
             if(!dead) {
-                if(Changping) id=StratagemAccepted==true?0:1;
+                if(Changping) id=f.CampsBroken?2:StratagemAccepted==true?0:1;
                 else if(Yian) id=f.Boss.Alive?0:1;
                 else if(Wujiang) id=f.XiangFell?0:1;
                 else if(Mobei) id=f.State==Phase.Escaped?0:f.SealedSummit?2:1;
@@ -2974,13 +3565,13 @@ namespace Shachang
                 else if(Jieting) id=f.HeldSummit?0:Summit==true?2:1;
                 else if(Tongguan) id=f.GuardingPass?0:f.Withdrew?2:1;
                 else if(Yongwang) id=f.Boats==Battle.FerryCount?2:f.Boats==0?0:1;
-                else if(NorthernExpedition) id=recall?0:1;
+                else if(NorthernExpedition) id=recall?0:Deadline?(f.TimedRetreat?3:2):1;
                 else if(Tumu) id=(Honors&TumuHonor.Perfect)!=0?3:f.EmperorSaved?1:f.SavedCount==3?2:f.SavedCount>0?0:4;
                 else if(Bitiguan) id=f.LiSaved?0:1;
             }
             int order=Yian?(int)Order:Wujiang?(int)RiverOrder:Mobei?(int)MarchOrder:Tumu?(int)RescueOrder:
-                Bitiguan?(int)Advance:Changping?(StratagemAccepted==true?1:2):Tongguan?(HoldPass==true?1:2):
-                Jieting?(Summit==true?1:2):NorthernExpedition?(recall?1:2):Xiangfan?correctOrders:0;
+                Bitiguan?(int)Advance:Changping?(CutSupply?3:StratagemAccepted==true?1:2):Tongguan?(HoldPass==true?1:2):
+                Jieting?(Summit==true?1:2):NorthernExpedition?(Deadline?3:recall?1:2):Xiangfan?correctOrders:0;
             var a=new Annal {chapter=BookChapter,ending=id,act=Act,step=Step,job=Archer?1:Infantry?2:Shield?3:0,
                 hp=Health,limit=HealthLimit,round=f?.Round??0,flags=Yiling?rescued:0,boats=Yongwang?(f?.Boats??0):0,
                 forces=f?.Tumu==true?f.SavedCount:0,emperor=f?.EmperorSaved==true,orders=order,merit=Merit,
@@ -3005,12 +3596,13 @@ namespace Shachang
 
         internal static readonly RoadKind[] EchoKinds={RoadKind.Zhao,RoadKind.Letter,RoadKind.Lost,RoadKind.Riders,
             RoadKind.Ferry,RoadKind.Bridge,RoadKind.Jiangdong,RoadKind.EmptySeat,RoadKind.PoetDream,RoadKind.RiverLights,
-            RoadKind.Baidi,RoadKind.Rearguard,RoadKind.Memorial};
+            RoadKind.Baidi,RoadKind.Rearguard,RoadKind.Memorial,RoadKind.Raven};
         internal static int EchoOf(Annal a)
         {
             if(a==null || a.ending<0) return 0;
             switch(a.chapter) {
-                case 0:return a.ending==1?1:2;
+                case 0:return a.ending==1?1:a.ending==0?2:0;
+                case 1:return a.survived?14:0;
                 case 6:return a.ending==0 && !string.IsNullOrEmpty(a.lost)?3:0;
                 case 3:return a.ending==0?4:0;
                 case 4:return a.ending==1?5:0;
@@ -3030,6 +3622,161 @@ namespace Shachang
             foreach(var a in Past) if(EchoOf(a)==id) {
                 a.echo=id; a.choice=decision; a.result=result;
                 return;
+            }
+        }
+    }
+}
+
+namespace Shachang
+{
+    // SC94. All choices use the existing T/S, J, H and C replay channels.
+    public sealed partial class Campaign
+    {
+        internal int Relief { get; private set; }
+        internal bool CutSupply { get; private set; }
+        internal bool Deadline { get; private set; }
+        internal bool FanOrder => Relics && Jieting && !Council && SupportedMaSu==true && Owns(Treasure.FeatherFan);
+        internal bool HasThirdOrder => Relics && (Changping && Owns(Treasure.Sunzi) || NorthernExpedition && Owns(Treasure.JadeSeal));
+        int DecisionCount => FanOrder ? 4 : HasThirdOrder || Bitiguan || Tumu || Yian || Mobei ? 3 : 2;
+        internal static readonly string[] FanLabels={"送水上山","绕后夹击","先运辎重","先运兵书"};
+        internal static readonly string[] FanDetails={
+            "起手加「王平送水」 · 0 粮，粮草 +2，固定防御 +30",
+            "起手加「两面夹击」 · 0 粮，本回合解除断水减攻，抽1张牌",
+            "撤离保住宝物，卡牌照常损失","撤离保住卡牌，宝物照常损失"
+        };
+        internal string OrderBlocked(int choice)
+        {
+            if(FanOrder) {
+                if(choice==3 && LosableCount==0) return "没有会失去的宝物";
+                if(choice==4 && !deck.Exists(c=>!Battle.IsStarter(c))) return "没有会失去的卡牌";
+            }
+            if(HasThirdOrder && choice==3 && balance<(Changping?100:80)) return $"军功还差 {(Changping?100:80)-balance}";
+            return null;
+        }
+
+        int skipsPaid;
+        bool bookAtStart, trainedTwice, yinfuSpent;
+        internal bool ExtraTraining { get; private set; }
+        string trainingResult;
+        internal bool SkipBonus => bookAtStart && skipsPaid<5 && CardRewards.Count>0 &&
+            (Current==Room.Skirmish || Current==Room.Elite) && Fight?.State==Phase.Held;
+        internal bool ravenGuard, WellWater;
+        Treasure? oath;
+        bool PrepareOath()
+        {
+            if(!Relics || Current!=Room.Elite || Fight?.State!=Phase.Held || Map.At(Row,path[Row])!=Room.Mystery ||
+               roadVisits[(int)RoadKind.Oath]>0) return false;
+            var candidates=new List<Treasure>();
+            for(var t=Treasure.BurnBoats;t<=Treasure.MeritSeal;t++) {
+                if(!ItemUnlocked(t) || Owns(t) || (t==Treasure.LoneMarch && !CavalryArts) ||
+                    (t==Treasure.LastStandFlag && HealthLimit<=20)) continue;
+                candidates.Add(t);
+            }
+            if(candidates.Count==0) return false;
+            oath=candidates[random.Next(candidates.Count)];
+            return true;
+        }
+
+        // Slot IDs follow permanent deck edits. Battle copies carry their own mark through shuffles.
+        sealed class OpeningOrder { internal int slot, battles; internal bool yinfu; }
+        readonly List<OpeningOrder> orders=new List<OpeningOrder>();
+        internal bool HasOpeningOrders => orders.Count!=0;
+        internal bool OrderedSlot(int slot) => orders.Exists(o=>o.slot==slot);
+        internal bool ActiveOrder(int slot) {
+            if(orders.Count==0) return false;
+            int n=InnateCount;
+            foreach(var o in orders) {
+                if(IsInnate(o.slot)) continue;
+                if(++n>InnateLimit) break;
+                if(o.slot==slot) return true;
+            }
+            return false;
+        }
+        bool CanOrder {
+            get {
+                int occupied=InnateCount;
+                foreach(var order in orders) if(!IsInnate(order.slot)) occupied++;
+                return occupied<InnateLimit && deck.Count>occupied;
+            }
+        }
+        void AfterRemoval()
+        {
+            if(yinfuSpent || !Owns(Treasure.Yinfu)) return;
+            yinfuSpent=true;
+            if(!CanOrder) {
+                NextArmor+=10;
+                EventText+="\n太公阴符 · 无可指定的牌，下战固定防御 +10";
+                return;
+            }
+            trainingResult=EventText;
+            EventText=null;
+            OpenVisit(RoadKind.Designate);
+        }
+
+        internal sealed partial class RoadVisit
+        {
+            void Oath()
+            {
+                var t=run.oath.Value;
+                Page("军中立誓","将士们围在缴来的军资旁，等你发话。\n今日若立下这道军令，往后的仗都要照此行事。");
+                Find=t;
+                string effect=t==Treasure.LastStandFlag ? $"本局游戏生命上限 {run.HealthLimit} → {run.HealthLimit-20}，失宝不返还" :
+                    t==Treasure.LoneMarch ? "禁召普通部队，剧情友军除外" : run.TreasureFull?"需替换一件旧宝物":"接受宝物及其代价，本局游戏不可上缴";
+                Add("立誓收下",effect,()=>{
+                    if(t==Treasure.LastStandFlag) {
+                        run.limitLost+=20;
+                        run.marchHealth=System.Math.Min(run.marchHealth,run.HealthLimit);
+                    }
+                    End(Receive(t)+"\n"+Battle.TreasureEffect(t,run.RulesVersion)+(run.LimitedTreasures?"\n【永久】不可丢弃，不可上缴。":""));
+                });
+                Add("放弃","放弃这件宝物，保留已结算的战果",()=>End("收兵整队，继续行军。"));
+            }
+            void Well()
+            {
+                Page("荒院","荒院里有一口井。士卒放下最后一只木桶，\n绳子一紧，怎么也提不动了。");
+                Add("沿井壁下去",$"失去 10 生命 · {run.Health} → {run.Health-10}",()=>{
+                    run.marchHealth-=10;
+                    Page("井下","木桶解开了，水下的井壁却塌了个洞。\n冷水涌了出来。\n「{玩家}，水够了！拉您上来？」");
+                    Add("拉我上去","带水归队，下战首回合粮草 +1",()=>{
+                        run.WellWater=true;
+                        End("装满水囊，继续行军。\n下战首回合粮草 +1");
+                    });
+                    Add("潜进洞里",$"再失去 15 生命 · {run.Health} → {run.Health-15}",()=>{
+                        run.marchHealth-=15;
+                        Title="井中得玺";
+                        End("你从淤泥里捞出漆匣。井口火光冲天，\n赤帻汉子俯身拉你。「孙将军，洛阳起火了！」\n醒来手中一方缺角白玉，金补其隅。\n受命于天，既寿永昌。\n"+Receive(Treasure.JadeSeal));
+                    },Life(15));
+                },Life(10));
+                Leave("继续赶路");
+            }
+            void Raven()
+            {
+                Origin="前缘 · 宜安救下桓齮";
+                Page("隔世回哨","远处有人应了三声短哨。老骑卒道，\n「{玩家}，祖上传下这三声。听见了，便有人要从死地里出来。」");
+                Add("派作前哨","指定一张牌，接下来两战获得【天生-临时】",
+                    ()=>ChooseStarter(true),run.CanOrder?null:"无可指定的起手位");
+                Add("留守中军","下战开场固定防御 +40，该战黑鸦哨不发动半血奇袭",()=>{
+                    run.ravenGuard=true;
+                    End("旧骑护卫中军。下战固定防御 +40，黑骑停袭一战。");
+                },run.Owns(Treasure.RavenWhistle)?null:"未持有黑鸦哨");
+                Leave("让他们回家");
+            }
+            void ChooseStarter(bool scout)
+            {
+                Page(scout?"派作前哨":"太公阴符",(scout?"接下来两战":"下一战")+"指定一张牌获得【天生-临时】\n占用正常起手位，战后移除词条");
+                Picking=true;
+                Confirmation="指定";
+                removalOrder=run.DeckDisplayOrder();
+                for(int i=0;i<run.deck.Count;i++) {
+                    int index=i;
+                    Card card=run.deck[index];
+                    Add(Name(card),CardPrompt(index,false),()=>{
+                        run.orders.Add(new OpeningOrder { slot=index, battles=scout?2:1, yinfu=!scout });
+                        End("「"+Name(card)+"」"+(scout?"接下来两战":"下战")+"获得【天生-临时】");
+                    },run.IsInnate(i) || run.OrderedSlot(i)?"已指定":null,card:card,innate:run.IsInnate(i),retained:run.IsRetained(i));
+                }
+                if(scout) Back();
+                else Add("放弃","本关不再触发，将保留本次删牌结果",()=>End(run.trainingResult));
             }
         }
     }

@@ -9,18 +9,56 @@ namespace Shachang
         internal Campaign Run => campaign;
         Texture2D mapArt => PixelSheet("QMap");
         Texture2D routeClouds => PixelSheet("RouteClouds");
-        const float MapTop=88, MapFooter=172, CampInset=98;
+        const float MapTop=98, MapFooter=162, CampInset=116;
         float MapBottom => Mathf.Max(height,MinHeight)-MapFooter;
         float Ridge => MapTop+(MapBottom-MapTop)*.115f;
         float CloudLine => Ridge-12;
         // Fit whole rows between the camp and the ridge when focused, also on tall screens.
-        float RouteSpan => MapBottom-CampInset-Ridge-64;
+        float RouteSpan => MapBottom-CampInset-Ridge-94;
         float Stride => RouteSpan/Mathf.Max(1,Mathf.RoundToInt(RouteSpan/148));
-        float MaxScroll => campaign.Map.BossRow*Stride-RouteSpan;
-        float FocusScroll => Mathf.Min(MaxScroll,campaign.Row*Stride);
+        // Narrative stops occupy space on the map, never a turn in the seeded campaign.
+        static readonly int[] riverStops={4,10,14}, ferryStops={4,9}, noStops={};
+        int[] StoryStops => campaign.Wujiang ? riverStops : campaign.Yongwang ? ferryStops : noStops;
+        string OpeningName => campaign.Changping?"白起夜访":campaign.Wujiang?"垓下突围":campaign.Yongwang?"秦州入梦":
+            campaign.Yiling?"火起猇亭":campaign.Jieting?"中军议事":OpeningBrief?.Title;
+        string StoryName(int row) => row==0 ? OpeningName : campaign.Wujiang ?
+            (row==4?"淮水南岸":row==10?"东城坡顶":"东城急报") : row==4?"梁宋旧游":"空船归来";
+        bool StoryAfter(int row) => row==0 ? OpeningName!=null : System.Array.IndexOf(StoryStops,row)>=0;
+        int RouteLevel(int row)
+        {
+            int level=OpeningName==null ? row-1 : row;
+            foreach(int after in StoryStops) if(row>after) level++;
+            return level;
+        }
+        int StoryLevel(int row) => row==0 ? 0 : RouteLevel(row)+1;
+        int LastLevel => RouteLevel(campaign.Map.BossRow);
+        int readStoryRow=-1;
+        bool councilOpened;
+        bool CouncilOnMap => campaign.Council && campaign.AwaitingDecision && !councilOpened && !Replaying;
+        internal bool ShowingMap => campaign!=null && (campaign.OnMap || CouncilOnMap);
+        internal bool StoryPending => CouncilOnMap || (campaign.OnMap && !Replaying &&
+            !campaign.Jieting && readStoryRow!=campaign.Row && StoryAfter(campaign.Row));
+        internal bool StoryPanel => briefingOpen || changpingIntro || yilingIntro || ferryBeat!=0 || riverBeat!=0;
+        int NextLevel => StoryPending ? StoryLevel(campaign.Row) : RouteLevel(campaign.Row+1);
+        float MaxScroll => Mathf.Max(0,LastLevel*Stride-RouteSpan);
+        float FocusScroll => Mathf.Clamp((NextLevel-3)*Stride,0,MaxScroll);
         float scroll, downScroll;
-        internal Room? HighlightedRoom { get; private set; }
-        int LegendCount => campaign.HasQuartermasters?5:4;
+        float chartRevealStart=float.NegativeInfinity;
+
+        // The first five entries follow Room. Special marks never enter the rule model.
+        enum MapMark { Mystery, Training, Skirmish, Elite, Quartermaster, Pursuit, Rescue, Story, Boss }
+        static readonly string[] markNames={"奇遇","营地","小战","精英","军需","追击","接应","剧情"};
+        MapMark? highlight;
+        internal Room? HighlightedRoom => highlight.HasValue && (int)highlight.Value<=(int)MapMark.Quartermaster
+            ? (Room?)highlight.Value : null;
+        bool HasPursuits => campaign.HasPursuitMarkers;
+        int BaseMarks => campaign.HasQuartermasters ? 5 : 4;
+        int LegendCount => BaseMarks+(HasPursuits || campaign.Yiling ? 1 : 0)+
+            (OpeningName!=null || campaign.Map.HistoricalRow.HasValue ? 1 : 0);
+        MapMark LegendMark(int index) => index<BaseMarks ? (MapMark)index :
+            index==BaseMarks && HasPursuits ? MapMark.Pursuit :
+            index==BaseMarks && campaign.Yiling ? MapMark.Rescue : MapMark.Story;
+
         int pressedLegend;
         bool mapPressed, panning;
         Vector2 mapDown;
@@ -31,22 +69,25 @@ namespace Shachang
         string RoomName(Room room) => room==Room.Training && Campaign.HasCampChoices(campaign.RulesVersion)
             ? "营地" : RoomNames[(int)room];
 
-        void StartOfficialCampaign(int seed,StarterSet professionChoice)
+        void StartOfficialCampaign(int seed,StarterSet professionChoice,bool firstMarch=false)
         {
             StartCampaign(seed,starters:professionChoice);
+            if(firstMarch) {
+                EndActIntro();
+                guide=Guide.FirstMarch;
+            }
             if(LiveCampaign) journal.resumeNumber=bookNumber=journal.book.Begin();
             checkpointEnabled=true;
             SaveCheckpoint();
         }
 
         internal void StartCampaign(int seed,string version=Campaign.Version,int? snapshot=null,StarterSet starters=StarterSet.Cavalry,
-            bool? recordedTutorial=null,bool? recordedMemorial=null,int? recordedTian=null)
+            bool recordedTutorial=false,bool? recordedMemorial=null,int? recordedTian=null,int? recordedWins=null)
         {
-            bool tutorial=recordedTutorial ?? (!PreviewClock && journal.tutorialBattlePending &&
-                Campaign.HasRandomOpening(version) && starters==StarterSet.Cavalry);
             bool memorial=recordedMemorial ?? (!PreviewClock && Campaign.HasMemorial(version) && journal.northernVictory);
             int tian=recordedTian ?? (PreviewClock ? 0 : journal.tianUnlocks & Campaign.TianMaskFor(version));
-            SetCampaign(new Campaign(seed,version,snapshot ?? (version==Campaign.Version ? journal.shopUnlocks : 0),starters,tutorial,memorial,tian));
+            int wins=recordedWins ?? (PreviewClock || !Campaign.HasCardProgress(version) ? 0 : journal.Wins(starters));
+            SetCampaign(new Campaign(seed,version,snapshot ?? (version==Campaign.Version ? journal.shopUnlocks : 0),starters,recordedTutorial,memorial,tian,wins));
             BeginActIntro();
         }
 
@@ -55,8 +96,10 @@ namespace Shachang
             bookNumber=0;
             bookObserved=null;
             newPage=null;
+            ResetGuide();
             campaign=run;
-            ferryBeat=riverBeat=0; yilingIntro=yilingRoster=false;
+            chartRevealStart=float.NegativeInfinity;
+            ResetRouteStory();
             currentRun=null;
             playbackRun=false;
             recordedDefeat=null;
@@ -69,7 +112,7 @@ namespace Shachang
             visitPage=0;
             ResetShop();
             mapPressed=panning=false;
-            HighlightedRoom=null;
+            highlight=null;
             replay=null;
             cursor=0;
             FocusRoute();
@@ -79,11 +122,6 @@ namespace Shachang
         internal void EnterRoom(int column)
         {
             if(!campaign.Enter(column)) return;
-            if(campaign.TutorialOpening && campaign.Fight!=null && !playbackRun && !PreviewClock) {
-                journal.introduced=true;
-                journal.tutorialBattlePending=false;
-                SaveJournal();
-            }
             ResetShop();
             visitSelection=-1;
             visitPage=0;
@@ -92,19 +130,52 @@ namespace Shachang
 
         internal void ContinueRoute(int cardChoice=0)
         {
+            if(FirstReward && (cardChoice==0 || !pickedReward)) return;
             int previousAct=campaign.Act;
             if(!campaign.Continue(cardChoice) || campaign.Complete) return;
-            if(campaign.Row==0) HighlightedRoom=null;
+            highlight=null;
+            if(campaign.Act!=previousAct) ResetRouteStory();
             FocusRoute();
             ShowBattle(campaign.Fight);
-            if(campaign.Yongwang && campaign.OnMap && !Replaying && !PreviewClock &&
-                (campaign.Row==4 || campaign.Row==9)) ferryBeat=campaign.Row;
-            if(campaign.Wujiang && campaign.OnMap && !Replaying && !PreviewClock &&
-                (campaign.Row==4 || campaign.Row==10 || campaign.Row==14)) riverBeat=campaign.Row;
+            if(campaign.OnMap && campaign.ChartHint is string chart) {
+                chartRevealStart=Time.unscaledTime;
+                Notify(chart);
+            }
             if(campaign.Act!=previousAct) {
                 RecordProgress();
                 BeginActIntro();
             }
+        }
+
+        void ResetRouteStory()
+        {
+            ferryBeat=riverBeat=0;
+            briefingOpen=changpingIntro=yilingIntro=yilingRoster=councilOpened=false;
+            readStoryRow=-1;
+        }
+
+        void OpenRouteStory()
+        {
+            int beat=campaign.Row==0?1:campaign.Row;
+            if(campaign.Jieting) councilOpened=true;
+            else if(campaign.Changping) changpingIntro=true;
+            else if(campaign.Wujiang) riverBeat=beat;
+            else if(campaign.Yongwang) ferryBeat=beat;
+            else if(campaign.Yiling) yilingIntro=true;
+            else briefingOpen=true;
+            highlight=null;
+            pressed=default;
+        }
+
+        internal void FinishRouteStory()
+        {
+            if(!StoryPanel) return;
+            readStoryRow=campaign.Row;
+            ferryBeat=riverBeat=0;
+            briefingOpen=changpingIntro=yilingIntro=false;
+            FocusRoute();
+            // Reading does not add a replay action, so save even at unchanged history length.
+            if(checkpointEnabled && LiveCampaign) SaveJournal();
         }
 
         void FocusRoute()
@@ -115,7 +186,7 @@ namespace Shachang
         internal Vector2 MapPoint(int row,int column)
         {
             int count=campaign.Map.Width(row);
-            float y=MapBottom-CampInset-Stride*row+scroll;
+            float y=LevelY(RouteLevel(row));
             float x=Width/2;
             if(count>1) {
                 // Leave room for the river on the left and the wider watchtowers on the right.
@@ -126,33 +197,31 @@ namespace Shachang
             return new Vector2(x,y);
         }
 
+        float LevelY(int level) => MapBottom-CampInset-Stride*level+scroll;
+        internal Vector2 StoryPoint(int row) => new Vector2(Width/2,LevelY(StoryLevel(row)));
+
         // Input uses the legend bounds from the last frame drawn.
-        float legendInset=82;
-        const float DeckSlotWidth=120;
-        float LegendWidth => Replaying ? Width : Width-DeckSlotWidth;
+        float legendInset;
         internal Rect LegendRect(int index)
         {
-            float width=LegendWidth/LegendCount;
+            float width=Width/LegendCount;
             return new Rect(index*width,MapBottom+legendInset,width,MapFooter-legendInset);
         }
 
         void MapDeckButton(bool enabled)
         {
-            var hit=new Rect(LegendWidth,MapBottom+legendInset,DeckSlotWidth,MapFooter-legendInset);
-            bool compact=hit.height<100;
-            float x=hit.center.x, y=hit.center.y;
-            var face=new Rect(x-53,y-(compact?41:64),106,compact?82:128);
-            ButtonFace(face,enabled && hit.Contains(Event.current.mousePosition)?Rule:Panel,false,enabled);
-            Icon(Symbol.Deck,x,y-(compact?14:20),compact?44:68);
+            var hit=new Rect(482,0,116,MapTop);
+            ButtonFace(new Rect(487,8,106,82),enabled && hit.Contains(Event.current.mousePosition)?Rule:Panel,false,enabled);
+            Icon(Symbol.Deck,540,32,43);
             string label=$"牌库 {campaign.Deck.Count}";
-            Text(x-48,y+(compact?2:14),96,36,label,FitLabel(label,96,23,true),Gold,true,true);
+            Text(490,49,100,36,label,FitLabel(label,100,23,true),Gold,true,true);
             if(enabled && Click(hit)) OpenRunDeck();
         }
 
         internal void MapInput(EventType type,Vector2 point,float wheel=0)
         {
-            if(Inspecting || EnlargedCard.HasValue || yilingIntro || yilingRoster || ferryBeat>0 || riverBeat>0 || ShowingActIntro ||
-                dialog!=GameDialog.None || journalPage!=JournalPage.Closed || !campaign.OnMap || Replaying) return;
+            if(Inspecting || EnlargedCard.HasValue || StoryPanel || yilingRoster || ShowingActIntro ||
+                dialog!=GameDialog.None || journalPage!=JournalPage.Closed || !ShowingMap || Replaying) return;
             bool inside=point.x>=0 && point.x<Width && point.y>=MapTop && point.y<MapBottom;
             if(type==EventType.ScrollWheel && inside) {
                 scroll=Mathf.Clamp(scroll-wheel*32,0,MaxScroll);
@@ -173,8 +242,8 @@ namespace Shachang
                 if(type==EventType.MouseUp) {
                     mapPressed=false;
                     if(!panning && LegendRect(pressedLegend).Contains(point)) {
-                        Room room=(Room)pressedLegend;
-                        HighlightedRoom=HighlightedRoom==room?(Room?)null:room;
+                        MapMark mark=LegendMark(pressedLegend);
+                        highlight=highlight==mark?(MapMark?)null:mark;
                     }
                 }
                 return;
@@ -184,11 +253,17 @@ namespace Shachang
             mapPressed=false;
             if(panning || !inside) return;
             if(point.y<Ridge || mapDown.y<Ridge) return;
+            if(StoryPending) {
+                Vector2 at=StoryPoint(campaign.Row);
+                var storyHit=new Rect(at.x-70,at.y-60,140,166);
+                if(at.y>=Ridge && storyHit.Contains(point) && storyHit.Contains(mapDown)) OpenRouteStory();
+                return;
+            }
             int row=campaign.Row+1;
             for(int i=0;i<campaign.Map.Width(row);i++) {
                 var center=MapPoint(row,i);
                 if(center.y<Ridge) continue;
-                var hit=new Rect(center.x-60,center.y-60,120,120);
+                var hit=new Rect(center.x-60,center.y-60,120,row==campaign.Map.HistoricalRow?166:120);
                 if(campaign.CanEnter(i) && hit.Contains(point) && hit.Contains(mapDown)) {
                     EnterRoom(i);
                     return;
@@ -213,50 +288,54 @@ namespace Shachang
             Tile(new Rect(center.x-size/2,center.y-size/2,size,size),marks,(int)room);
         }
 
-        void PursuitIcon(Vector2 center,float radius)
+        void MapIcon(MapMark mark,Vector2 center,float size,bool past=false)
         {
-            Icon(Symbol.Flag,center.x+radius*.31f,center.y-radius*.33f,radius*.94f);
-            Icon(Symbol.Horse,center.x-radius*.13f,center.y+radius*.08f,radius*1.52f);
-            float x=center.x-35, y=center.y+22;
-            Box(x-2,y-2,74,34,Ink);
-            Box(x,y,70,30,Gold);
-            Box(x+2,y+2,66,26,Hex(0x8c241a));
-            Text(x,y,70,30,"追击",22,Paper,true,true);
-        }
-
-        string PursuitHint()
-        {
-            int row=campaign.Row+1;
-            for(int col=0;col<campaign.Map.Width(row);col++) {
-                var enemy=campaign.PursuitAt(row,col);
-                if(enemy==Encounter.None) continue;
-                if(enemy==Encounter.FerryScout || enemy==Encounter.MarshRiders)
-                    return "追击 · "+(enemy==Encounter.FerryScout?"渡口探骑":"大泽弩骑")+" · 第 "+(campaign.NextPursuitRounds(enemy)+1)+" 轮援军到";
-                string name=enemy==Encounter.ZhaoScout ? "赵军斥候" : enemy==Encounter.WeiScout ? "魏军斥候" : "匈奴游骑";
-                return $"追击 · {name} · 第 {campaign.NextPursuitRounds(enemy)} 轮末撤离";
+            if(mark==MapMark.Story || mark==MapMark.Pursuit || mark==MapMark.Rescue) {
+                Symbol icon=mark==MapMark.Story ? Symbol.Replay : mark==MapMark.Rescue ? Symbol.Flag : Symbol.Horse;
+                if(!past) { Icon(icon,center.x,center.y,size); return; }
+                Rect src=symbols[(int)icon];
+                float scale=size/Mathf.Max(src.width,src.height);
+                float w=src.width*scale,h=src.height*scale;
+                GUI.DrawTextureWithTexCoords(new Rect(center.x-w/2,center.y-h/2,w,h),GreySheet(dialogs,ref greySymbols),
+                    new Rect(src.x/1254,1-src.yMax/1254,src.width/1254,src.height/1254));
+                return;
             }
-            return null;
+            var room=mark==MapMark.Boss ? Room.Boss : (Room)mark;
+            if(!past) RoomIcon(room,center,size);
+            else Tile(new Rect(center.x-size/2,center.y-size/2,size,size),GreySheet(marks,ref greyMarks),(int)room);
         }
 
-        void Road(int row,int from,int to)
+        // Two small, immutable grayscale copies. Never cache the download placeholder.
+        RenderTexture greyMarks,greySymbols;
+        Material mapGrey;
+        Texture GreySheet(Texture2D source,ref RenderTexture target)
         {
-            var a=MapPoint(row,from);
-            var b=MapPoint(row+1,to);
+            if(source.width<=2) return source;
+            if(target && target.IsCreated()) return target;
+            if(!mapGrey) mapGrey=new Material(Resources.Load<Shader>("Jieting/MapGrey"));
+            if(!target) target=new RenderTexture(384,384,0) { name=source.name, filterMode=FilterMode.Point };
+            var previous=RenderTexture.active;
+            Graphics.Blit(source,target,mapGrey);
+            RenderTexture.active=previous;
+            return target;
+        }
+
+        void Road(Vector2 a,Vector2 b,int endLevel,bool linked,int column)
+        {
             if(a.y<roadTop-5 || b.y>roadBottom) return;
-            bool route=campaign.Column(row)==from && (row==campaign.Row || campaign.Column(row+1)==to);
-            if(route) {
-                float length=Vector2.Distance(a,b)*RouteLight(to);
+            bool past=endLevel<NextLevel;
+            if(linked && endLevel==NextLevel) {
+                float length=Vector2.Distance(a,b)*RouteLight(column);
                 if(length<=0) return;
                 var saved=GUI.matrix;
                 float angle=Mathf.Atan2(b.y-a.y,b.x-a.x)*Mathf.Rad2Deg;
                 GUI.matrix=saved*Matrix4x4.TRS(a,Quaternion.Euler(0,0,angle),Vector3.one);
                 Box(0,-5,length,10,Hex(0xfce6a3));
-                Box(0,-3,length,6,row==campaign.Row?Hex(0x007965):Red);
+                Box(0,-3,length,6,Hex(0x007965));
                 GUI.matrix=saved;
                 return;
             }
-            Color ink=Hex(0x543126);
-            ink.a=row<=campaign.Row?.22f:.86f;
+            Color ink=past?Hex(0x83817a):Hex(0x643b27);
             int n=Mathf.CeilToInt(Vector2.Distance(a,b)/14);
             for(int i=1;i<n;i++) {
                 var p=Vector2.Lerp(a,b,(float)i/n);
@@ -297,65 +376,122 @@ namespace Shachang
             return count>=2 ? $"第 {row} 步 · {rooms}" : null;
         }
 
+        // All concentric rims use the same mask so thin rings stay continuous on small screens.
+        Texture2D routeDisc;
+        void RouteDisc(Vector2 center,float radius,Color color)
+        {
+            if(!routeDisc) {
+                const int side=96;
+                routeDisc=new Texture2D(side,side,TextureFormat.RGBA32,false) {
+                    filterMode=FilterMode.Bilinear, wrapMode=TextureWrapMode.Clamp
+                };
+                var pixels=new Color32[side*side];
+                for(int y=0;y<side;y++) for(int x=0;x<side;x++) {
+                    var delta=new Vector2(x+.5f-side/2,y+.5f-side/2);
+                    float alpha=Mathf.Clamp01(side/2-.5f-delta.magnitude);
+                    pixels[y*side+x]=new Color32(255,255,255,(byte)(255*alpha));
+                }
+                routeDisc.SetPixels32(pixels);
+                routeDisc.Apply(false,true);
+            }
+            GUI.color=color;
+            GUI.DrawTexture(new Rect(center.x-radius,center.y-radius,2*radius,2*radius),routeDisc);
+            GUI.color=Color.white;
+        }
+
+        void ActiveRing(Vector2 center,float radius)
+        {
+            float pulse=.5f+.5f*Mathf.Sin(Time.unscaledTime*Mathf.PI);
+            Color glow=Hex(0xfffeed);
+            glow.a=.2f+.25f*pulse;
+            RouteDisc(center,radius+18+6*pulse,glow);
+            RouteDisc(center+Vector2.up*7,radius+12,Hex(0x65442c));
+            RouteDisc(center,radius+14,Hex(0xfffad5));
+            RouteDisc(center,radius+11,Hex(0x034840));
+            RouteDisc(center,radius+7,Hex(0x1ce7c2));
+        }
+
+        void DrawChartRoom(Vector2 center,float radius,Color face,Room room,int column)
+        {
+            // Flip only the face. The selection ring and hit area stay fixed.
+            float t=Mathf.Clamp01((Time.unscaledTime-chartRevealStart-.08f-.04f*column)/.44f);
+            var saved=GUI.matrix;
+            if(t<1) {
+                float width=Mathf.Max(.05f,Mathf.Abs(Mathf.Cos(t*Mathf.PI)));
+                float lift=Mathf.Sin(t*Mathf.PI);
+                GUI.matrix=saved*Matrix4x4.TRS(center+Vector2.up*(7*lift),Quaternion.identity,
+                    new Vector3(width,1+.12f*lift,1));
+                center=Vector2.zero;
+            }
+            RouteDisc(center,radius-7,face);
+            if(t<.5f) MapIcon(MapMark.Mystery,center,radius*1.46f);
+            else {
+                string label=room==Room.Mystery?"奇遇":room==Room.Elite?"大战":"小战";
+                Text(center.x-radius,center.y-radius,radius*2,radius*2,label,28,
+                    room==Room.Mystery?Hex(0x006755):room==Room.Elite?Red:Ink,true,true);
+            }
+            if(t<1) GUI.matrix=saved;
+        }
+
+        void Badge(Vector2 center,MapMark mark,bool past,bool open,bool done,string title=null,
+            Room? revealed=null,int row=-1,int column=0)
+        {
+            if(center.y<roadTop-104 || center.y>roadBottom+100) return;
+            float radius=open?44:mark==MapMark.Boss?43:36;
+            if(open) ActiveRing(center,radius);
+            else RouteDisc(center+Vector2.up*5,radius+1,past?Hex(0x696868):Hex(0x793b24));
+            if(!past && highlight==mark) {
+                float edge=radius+(open?17:4);
+                RouteDisc(center,edge+6,Hex(0x994509));
+                RouteDisc(center,edge+4,Hex(0xffbf00));
+                RouteDisc(center,edge,Hex(0xfff5b0));
+                if(open) {
+                    RouteDisc(center,radius+11,Hex(0x034840));
+                    RouteDisc(center,radius+7,Hex(0x1ce7c2));
+                }
+            }
+            RouteDisc(center,radius,past?Hex(0x515256):open?Hex(0x104442):Hex(0x562b24));
+            RouteDisc(center,radius-4,past?Hex(0xb6b6b6):Hex(0xffc149));
+            Color face=past?Hex(0xdfdfdf):open?Hex(0xfffbe3):Hex(0xffefcc);
+            if(revealed.HasValue) DrawChartRoom(center,radius,face,revealed.Value,column);
+            else {
+                RouteDisc(center,radius-7,face);
+                // Keep the fight visible before the player commits to rescuing the rearguard.
+                bool rescueFight=mark==MapMark.Rescue && campaign.PairedRescues && campaign.Map.At(row,column)==Room.Skirmish;
+                MapIcon(rescueFight?MapMark.Skirmish:mark,center,radius*1.46f,past);
+            }
+            if(mark==MapMark.Rescue) DrawRescueFlag(center,radius,row,column);
+            if(done) CheckMark(center+new Vector2(.75f,.7f)*radius,18);
+            if(!past && title!=null && center.y>=roadTop) {
+                float w=Mathf.Max(92,title.Length*24+24);
+                // Keep the label clear of the active ring in the row below.
+                bool beside=!open && center.y+Stride>LevelY(NextLevel)-20 && center.y<LevelY(NextLevel);
+                float x=beside ? center.x+radius+14 : center.x-w/2;
+                float y=beside ? center.y-20 : center.y+radius+(open?16:9);
+                Box(x-2,y-2,w+4,44,Hex(0xffdb8b));
+                Box(x,y,w,40,open?Hex(0x064842):Hex(0x482923));
+                Text(x,y,w,40,title,24,Paper,true,true);
+            }
+        }
+
         void MapNode(int row,int column)
         {
             Vector2 center=MapPoint(row,column);
-            if(center.y<roadTop-90 || center.y>roadBottom+80) return;
+            if(center.y<roadTop-104 || center.y>roadBottom+100) return;
             Room? revealed=campaign.Revealed(row,column);
             Room room=revealed ?? campaign.Map.At(row,column);
             if(ShowingActIntro && room==Room.Boss) {
                 DrawActFort(center);
                 return;
             }
-            bool visited=campaign.Column(row)==column;
-            bool here=visited && row==campaign.Row;
-            bool open=row==campaign.Row+1 && (ShowingActIntro ?
-                campaign.Map.Linked(0,0,column) && RouteLight(column)>.8f : campaign.CanEnter(column));
-            bool faded=!ShowingActIntro && !visited && !open && row<=campaign.Row+1;
-            float radius=open || here?42:room==Room.Boss?44:32;
-            Color rim=open?Hex(0x006755):visited?Red:Hex(0x573128);
-            Color ivory=Hex(0xffefcc);
-            bool match=HighlightedRoom==room;
-            float edge=radius+(open || here?8:0);
-            Disc(center+new Vector2(0,4),edge+1,Hex(0x4a2a26));
-            Disc(center+new Vector2(0,3),edge,Hex(0xad632d));
-            if(match) {
-                Disc(center,edge+10,Hex(0x994509));
-                Disc(center,edge+8,Hex(0xffc20f));
-                Disc(center,edge+2,Hex(0xfff5b0));
-            }
-            if(open || here) {
-                Disc(center,radius+8,ivory);
-                Disc(center,radius+6,rim);
-                Disc(center,radius+1,Gold);
-            }
-            Disc(center,radius,rim);
-            float step=Mathf.Round(radius*.16f);
-            Disc(center,radius-2,Hex(0xe3a248),step);
-            Disc(center-new Vector2(0,2),radius-4,Hex(0xfff9dc),step);
-            Disc(center,radius-5,match?Hex(0xffde77):ivory,step);
-            if(here) {
-                float approach=ShowingActIntro ? ActEase(3.42f,3.93f) : 1;
-                if(approach<1) RoomIcon(room,center,radius*1.46f);
-                var rider=campaign.Archer ? TroopMesh.Archer(0) : campaign.Shield ? TroopMesh.Shieldman(0) : campaign.Infantry ? TroopMesh.Swordsman(0) : TroopMesh.Rider(0);
-                float scale=2*radius/rider.Height;
-                GUI.color=new Color(1,1,1,ShowingActIntro?ActEase(3.22f,3.5f):1);
-                GUI.DrawTextureWithTexCoords(new Rect(center.x+rider.Left*scale,center.y-radius-4+120*(1-approach),
-                    rider.Width*scale,2*radius),campaign.Archer?archerSheet:campaign.Shield?shieldSheet:campaign.Infantry?infantrySheet:riderSheet,rider.UV);
-                GUI.color=Color.white;
-            } else if(revealed.HasValue) {
-                string label=room==Room.Mystery?"奇遇":room==Room.Elite?"大战":"小战";
-                Text(center.x-radius,center.y-radius,radius*2,radius*2,label,30,
-                    room==Room.Mystery?Hex(0x006755):room==Room.Elite?Red:Ink,true,true);
-            } else if(open && campaign.PursuitAt(row,column)!=Encounter.None) {
-                PursuitIcon(center,radius);
-            } else RoomIcon(room,center,radius*1.46f);
-            if(faded || (HighlightedRoom.HasValue && !match && !open && !here))
-                Disc(center,radius,new Color(.94f,.86f,.72f,faded && !match ? .67f : .45f));
-            if(campaign.Map.FlagAt(row,column)!=YilingTeam.None)
-                DrawRescueFlag(center,radius,row,column);
-            if(Cleared(row,column))
-                CheckMark(center+new Vector2(.75f,.7f)*radius,17);
+            bool open=!StoryPending && row==campaign.Row+1 && campaign.CanEnter(column) && RouteLight(column)>.8f;
+            bool history=row==campaign.Map.HistoricalRow;
+            MapMark mark=history ? MapMark.Story : room==Room.Boss ? MapMark.Boss :
+                campaign.Map.FlagAt(row,column)!=YilingTeam.None ? MapMark.Rescue :
+                open && campaign.PursuitAt(row,column)!=Encounter.None ? MapMark.Pursuit : (MapMark)room;
+            string title=history ? (campaign.Jieting?"街亭设防":campaign.HistoryTitle) :
+                room==Room.Boss ? campaign.BossName : null;
+            Badge(center,mark,row<=campaign.Row,open,Cleared(row,column),title,revealed,row,column);
         }
 
         void DrawRouteClouds()
@@ -383,21 +519,41 @@ namespace Shachang
             roadTop=top;
             roadBottom=bottom;
             var map=campaign.Map;
-            for(int row=0;row<map.BossRow;row++)
-                for(int i=0;i<map.Width(row);i++)
+            for(int row=0;row<map.BossRow;row++) {
+                if(StoryAfter(row)) {
+                    var stop=StoryPoint(row);
+                    if(row>0) for(int i=0;i<map.Width(row);i++)
+                        Road(MapPoint(row,i),stop,StoryLevel(row),campaign.Column(row)==i,0);
                     for(int j=0;j<map.Width(row+1);j++)
-                        if(map.Linked(row,i,j)) Road(row,i,j);
-            for(int row=0;row<=map.BossRow;row++)
+                        Road(stop,MapPoint(row+1,j),RouteLevel(row+1),row==campaign.Row && campaign.CanEnter(j),j);
+                } else if(row>0) {
+                    for(int i=0;i<map.Width(row);i++)
+                        for(int j=0;j<map.Width(row+1);j++)
+                            if(map.Linked(row,i,j)) Road(MapPoint(row,i),MapPoint(row+1,j),
+                                RouteLevel(row+1),campaign.Column(row)==i,j);
+                }
+            }
+            for(int row=1;row<=map.BossRow;row++)
                 for(int i=0;i<map.Width(row);i++) MapNode(row,i);
+            if(OpeningName!=null) DrawStoryStop(0);
+            foreach(int row in StoryStops) DrawStoryStop(row);
+        }
+
+        void DrawStoryStop(int row)
+        {
+            int level=StoryLevel(row);
+            bool past=level<NextLevel;
+            Badge(StoryPoint(row),MapMark.Story,past,level==NextLevel && RouteLight(0)>.8f,past,StoryName(row));
         }
 
         void DrawCampaign()
         {
             Event e=Event.current;
             if(Inspecting && e.type!=EventType.Repaint && e.type!=EventType.Layout) { Overlay(); return; }
-            if(campaign.OnMap && e.button==0) MapInput(e.type,e.mousePosition,e.delta.y);
+            if(ShowingMap && e.button==0) MapInput(e.type,e.mousePosition,e.delta.y);
             if(game!=null) return;
-            if(campaign.OnMap && e.type==EventType.Repaint) {
+            bool map=ShowingMap;
+            if(map && e.type==EventType.Repaint) {
                 GUI.DrawTexture(new Rect(0,MapTop,Width,MapBottom-MapTop),mapArt);
                 DrawRoute(CloudLine,MapBottom);
                 DrawRouteClouds();
@@ -405,10 +561,10 @@ namespace Shachang
             PanelBand(0,MapTop);
             bool blocked=dialog!=GameDialog.None || Inspecting;
             string title=campaign.Shopping?"军需官":campaign.ActName;
-            int year=campaign.OnMap ? ActYear : 0;
-            bool roster=campaign.OnMap && campaign.Yiling;
-            if(campaign.OnMap && !blocked && !roster && !Replaying && !yilingIntro && ferryBeat==0 && riverBeat==0 &&
-               campaign.BookChapter>=0 && Click(new Rect(0,0,144,MapTop))) {
+            int year=map ? ActYear : 0;
+            bool roster=map && campaign.Yiling;
+            bool mapControls=map && !blocked && !Replaying && !StoryPanel;
+            if(mapControls && !roster && campaign.BookChapter>=0 && Click(new Rect(0,0,144,MapTop))) {
                 OpenChronicle(campaign.BookChapter);
                 return;
             }
@@ -419,37 +575,50 @@ namespace Shachang
                 Text(8,2,134,41,title,27,Gold,true,true);
                 Text(8,43,134,35,"接应 "+campaign.RescueCount+"/6",22,Gold,true);
             } else Text(16,0,132,MapTop,title,title.Length>4?25:31,Gold,false,true);
+            string progress=$"第{campaign.Act}/{Campaign.Acts}关 · {campaign.Step}/{RouteMap.Steps}步";
+            float span=campaign.HasQuartermasters?208:328;
+            if(Campaign.HasCampChoices(campaign.RulesVersion)) {
+                Text(148,6,span,42,progress,FitLabel(progress,span,24),Paper,true);
+                string hp=$"生命 {campaign.Health}/{campaign.HealthLimit}";
+                Text(148,49,span,40,hp,FitLabel(hp,span,24),Jade,true);
+            } else Text(148,0,span,MapTop,progress,24,Paper,true);
             if(campaign.HasQuartermasters) {
-                string progress=campaign.Map.IsExtra(campaign.Row) && !campaign.OnMap
-                    ? "额外房间 · 不计步" : $"第 {campaign.Act}/{Campaign.Acts} 关   {campaign.Step}/{RouteMap.Steps} 步";
-                if(Campaign.HasCampChoices(campaign.RulesVersion)) {
-                    Text(148,4,248,40,progress,23,Paper,true);
-                    Text(148,43,248,38,$"我方生命  {campaign.Health} / {campaign.HealthLimit}",23,Jade,true);
-                } else Text(148,0,248,MapTop,progress,25,Paper,true);
-                Coin(404,roster?5:24,roster?34:40);
-                Text(450,0,128,roster?44:MapTop,(campaign.Shopping?"军需 ":"军功 ")+campaign.Merit,24,Gold,false,true);
+                float x=map && !Replaying ? 360 : 380;
+                float w=map && !Replaying ? 120 : 180;
+                string merit=campaign.Merit.ToString();
+                if(!roster) Text(x,6,w,40,campaign.Shopping?"军需":"军功",23,Gold,true);
+                float y=roster ? 8 : 48;
+                Coin(x+4,y+2,34);
+                Text(x+40,y,w-42,38,merit,FitLabel(merit,w-42,24,true),Gold,true,true);
                 if(roster) {
-                    Text(404,44,168,36,"接应 "+campaign.RescueCount+"/6",22,Gold,true);
-                    if(!blocked && !Replaying && !yilingIntro &&
-                       (Click(new Rect(398,0,176,MapTop)) || Click(new Rect(0,0,144,MapTop)))) {
+                    Text(x,49,w,40,"接应 "+campaign.RescueCount+"/6",22,Gold,true);
+                    if(mapControls && (Click(new Rect(x,0,w,MapTop)) || Click(new Rect(0,0,144,MapTop)))) {
                         yilingRoster=!yilingRoster;
                         mapPressed=panning=false;
                     }
                 }
-            } else Text(164,0,402,MapTop,ProgressLabel,27,Paper,true);
+            }
+            if(map && !Replaying && !StoryPanel && !yilingRoster) MapDeckButton(!blocked);
             if(Replaying) {
                 if(Button(580,12,122,64,WatchOnly?"返回":"接管",true)) StopReplay();
             } else if(HeaderButton(options:true,MapTop,!blocked)) return;
 
-            if(!campaign.OnMap) {
+            if(!map) {
                 if(campaign.FinalReady) return;
                 if(blocked || campaign.Recalled) { Overlay(); return; }
+                if(campaign.ExtraTraining && trainingPage<0) {
+                    trainingOrder=campaign.DeckDisplayOrder();
+                    trainingPage=0;
+                    trainingCard=-1;
+                }
                 if(campaign.Visit!=null) DrawVisit();
                 else if(campaign.Shopping) DrawShop();
                 else if(campaign.AwaitingCamp && trainingPage>=0) DrawTraining();
                 else DrawRoomPage();
                 return;
             }
+            if(briefingOpen && !blocked && !Replaying) { DrawBriefing(); return; }
+            if(changpingIntro && !blocked && !Replaying) { DrawChangpingIntro(); return; }
             if(yilingIntro && campaign.Yiling && !blocked && !Replaying) { DrawYilingIntro(); return; }
             if(yilingRoster && !blocked) { DrawYilingRoster(); return; }
             if(ferryBeat>0 && !blocked) { DrawFerryBeat(); return; }
@@ -457,38 +626,23 @@ namespace Shachang
             PanelBand(MapBottom,MapFooter);
             bool enabled=!blocked && !Replaying;
             bool locate=Mathf.Abs(scroll-FocusScroll)>10;
-            string hint=locate?"拖动查看路线，定位返回当前房间":
-                campaign.Row==0 ? "" : DecisionHint() ?? "点青圈前进 · 点图例高亮";
-            if(HighlightedRoom.HasValue && (locate || campaign.Row>0))
-                hint="金圈标出"+RoomName(HighlightedRoom.Value)+" · 再点取消";
-            if(!locate && (!HighlightedRoom.HasValue || HighlightedRoom==Room.Elite)) {
-                int next=campaign.Row+1;
-                for(int col=0;col<campaign.Map.Width(next);col++)
-                    if(campaign.CanEnter(col) && campaign.GuaranteesTreasure(next,col)) {
-                        hint="本关首次击败精英必得宝物 · 问号除外";
-                        break;
-                    }
-            }
-            if(!locate && (!HighlightedRoom.HasValue || HighlightedRoom==Room.Skirmish))
-                hint=PursuitHint() ?? hint;
-            if(!locate && (campaign.AttackBonus>0 || campaign.GuardBonus>0))
+            bool details=!locate && !StoryPending;
+            string hint="";
+            if(details && (campaign.AttackBonus>0 || campaign.GuardBonus>0))
                 hint=WithBonuses("下一战");
-            if(!locate && campaign.Map.IsExtra(campaign.Row+1))
-                hint=campaign.Map.HistoricalRow==campaign.Row+1?campaign.HistoryTitle+" · 不计步":"必经"+RoomName(Room.Training)+" · 不计步";
-            if(!locate && campaign.Row+1==campaign.Map.BossRow)
+            if(details && campaign.Row+1==campaign.Map.BossRow)
                 hint=WithBonuses("迎战"+campaign.BossName);
-            if(!locate && (!HighlightedRoom.HasValue || HighlightedRoom==Room.Mystery))
-                hint=campaign.ChartHint ?? hint;
-            if(!locate && Time.unscaledTime<until) hint=notice;
+            bool notifying=!locate && Time.unscaledTime<until;
+            if(notifying) hint=notice;
             string effects=!locate ? campaign.MarchEffects : "";
             string leak=Campaign.HasScoutPursuit(campaign.RulesVersion) ? "军机泄露" : "斥候报信";
             const float hintWidth=Width-48;
             bool showEffects=effects.Length>0 || (!locate && campaign.ScoutPenaltyBattles>0);
-            bool legendOnly=!showEffects && string.IsNullOrEmpty(hint);
-            legendInset=legendOnly ? 0 : 82;
+            bool legendOnly=!locate && !showEffects && string.IsNullOrEmpty(hint);
+            legendInset=legendOnly ? 0 : 74;
             if(showEffects) {
                 string penalty=$"{leak} · 阵势 −1   剩余 {campaign.ScoutPenaltyBattles} 战";
-                if(effects.Length>0 && campaign.ScoutPenaltyBattles>0) hint=penalty;
+                if(!notifying && effects.Length>0 && campaign.ScoutPenaltyBattles>0) hint=penalty;
                 string second=effects.Length>0 ? effects : penalty;
                 Text(24,MapBottom+3,hintWidth,36,hint,FitLabel(hint,hintWidth,23,true),Jade,true,true);
                 Text(24,MapBottom+38,hintWidth,37,second,FitLabel(second,hintWidth,23,true),effects.Length>0?Gold:Coral,true,true);
@@ -496,18 +650,19 @@ namespace Shachang
                 float width=locate?482:hintWidth;
                 Text(24,MapBottom+4,width,72,hint,FitLabel(hint,width,26,true),Jade,true,true);
             }
-            if(locate && Button(526,MapBottom+10,176,60,"定位",false,enabled)) FocusRoute();
-            if(!legendOnly) Box(20,MapBottom+80,680,2,Rule);
+            if(locate && Button(272,MapBottom+6,176,60,"定位",false,enabled)) FocusRoute();
+            if(!legendOnly) Box(20,MapBottom+72,680,2,Rule);
             for(int i=0;i<LegendCount;i++) {
                 Rect cell=LegendRect(i);
-                bool selected=HighlightedRoom==(Room)i;
-                if(selected) Fill(cell,Gold);
-                else if(enabled && cell.Contains(e.mousePosition)) Fill(cell,Panel);
-                float x=cell.center.x;
-                RoomIcon((Room)i,new Vector2(x,cell.y+(legendOnly?60:25)),legendOnly?68:44);
-                Text(cell.x,cell.y+(legendOnly?101:44),cell.width,42,RoomName((Room)i),22,selected?Ink:Paper,true,selected);
+                var mark=LegendMark(i);
+                bool selected=highlight==mark;
+                if(selected) {
+                    Fill(cell,Rule);
+                    Box(cell.x,cell.yMax-6,cell.width,6,Gold);
+                } else if(enabled && cell.Contains(e.mousePosition)) Fill(cell,Panel);
+                MapIcon(mark,new Vector2(cell.center.x,cell.y+(legendOnly?60:24)),legendOnly?68:44);
+                Text(cell.x,cell.y+(legendOnly?98:43),cell.width,40,markNames[(int)mark],25,selected?Gold:Paper,true,selected);
             }
-            if(!Replaying) MapDeckButton(enabled);
             if(blocked) Overlay();
         }
 
@@ -528,6 +683,8 @@ namespace Shachang
             int scene=!history ? (camp?0:1) :
                 campaign.Changping?2:campaign.Council?3:campaign.Jieting?4:5;
             float artHeight=Mathf.Min(480,450+(height-MinHeight)*.45f);
+            if(history && campaign.HasThirdOrder) artHeight-=110;
+            if(history && campaign.Council) artHeight-=72;
             bool order=campaign.Decision!=XiangfanEvent.None;
             if(order) scene=6+(int)campaign.Decision-1;
             var uv=CellUV(scene,3,3,.012f);
@@ -555,7 +712,9 @@ namespace Shachang
             float space=MapBottom-top;
             float extra=space-570;
             string title=history?campaign.HistoryTitle:RoomName(campaign.Current);
-            float heading=top+18+extra*.13f;
+            bool fixedTop=campaign.AwaitingDecision && (campaign.Bitiguan || campaign.Tongguan || campaign.Tumu ||
+                campaign.Mobei || campaign.Yian || campaign.FanOrder);
+            float heading=top+18+(fixedTop?0:extra*.13f);
             Text(0,heading,Width,82,title,48,Gold,true,true);
             for(int i=0;i<2;i++) {
                 Box(i==0?62:496,heading+39,162,2,Rule);
@@ -566,7 +725,8 @@ namespace Shachang
                 return;
             }
             if(campaign.AwaitingDecision) {
-                if(campaign.Bitiguan) DrawBitiOrder(top,space);
+                if(campaign.FanOrder) DrawRelicOrders(top,space,Campaign.FanLabels,Campaign.FanDetails);
+                else if(campaign.Bitiguan) DrawBitiOrder(top,space);
                 else if(campaign.Tongguan) DrawTongguanOrder(top,space);
                 else if(campaign.Tumu) DrawTumuOrder(top,space);
                 else if(campaign.Mobei) DrawMobeiOrder(top,space);
@@ -575,21 +735,27 @@ namespace Shachang
                 return;
             }
 
+            if(history && campaign.Changping) { DrawChangpingOrder(top,space); return; }
             bool recall=campaign.NorthernExpedition && campaign.Obeyed==true;
-            float mid=top+space*(history ? .48f : .55f);
+            float mid=top+space*(history ? .38f : .55f);
             if(!history) RoomIcon(campaign.Current,new Vector2(360,mid-52),136);
-            else if((campaign.Council && campaign.SupportedMaSu==true) || (campaign.NorthernExpedition && !recall))
-                StoryArt(new Rect(289,mid-123,142,142),campaign.Council?1:0);
+            else if((campaign.Council && campaign.SupportedMaSu==true) || (campaign.NorthernExpedition && !recall && !campaign.Deadline)) {
+                if(campaign.Council) HoldItem(new Rect(22,mid-102,676,space*.62f+22),new Offer(Treasure.FeatherFan,0));
+                StoryArt(new Rect(310,mid-102,100,100),campaign.Council?1:0);
+            }
             else {
-                string outcome=campaign.Bitiguan ? BitiOrders[(int)campaign.Advance-1] : campaign.Tongguan ? (campaign.HoldPass==true?"留关坚守":"领兵出关") : campaign.Tumu ? TumuOrders[(int)campaign.RescueOrder-1] : campaign.Mobei ? MobeiOrders[(int)campaign.MarchOrder-1] : campaign.Yian ? (campaign.Order==YianOrder.GuardCamp?"坚守秦营":campaign.Order==YianOrder.Unite?"合兵迎敌":"回师遇伏") : order ? "军令已下" : campaign.Changping ? (campaign.StratagemAccepted==true?"离间计成":"廉颇固守") :
+                string outcome=campaign.Deadline?"限日进兵":campaign.Bitiguan ? BitiOrders[(int)campaign.Advance-1] : campaign.Tongguan ? (campaign.HoldPass==true?"留关坚守":"领兵出关") : campaign.Tumu ? TumuOrders[(int)campaign.RescueOrder-1] : campaign.Mobei ? MobeiOrders[(int)campaign.MarchOrder-1] : campaign.Yian ? (campaign.Order==YianOrder.GuardCamp?"坚守秦营":campaign.Order==YianOrder.Unite?"合兵迎敌":"回师遇伏") : order ? "军令已下" :
                     campaign.Council ? "保留异议" : recall ? "奉旨班师" :
                     campaign.Summit==true ? "据守山顶" : "守城中";
                 Text(0,mid-94,Width,90,outcome,37,Jade,true,true);
             }
-            Text(22,mid+38,676,140,campaign.EventText,29,Paper,true);
-            if(history && !order) {
+            if(history) {
+                Lines(22,mid+8,676,90,OrderReply,27,Gold,true);
+                Lines(22,mid+102,676,space*.62f-180,campaign.EventText,26,Paper,true);
+            } else Text(22,mid+38,676,140,campaign.EventText,29,Paper,true);
+            if(history && !order && !recall) {
                 string hint=campaign.Council?"议事结束，选择行军路线":
-                    recall?"跳过守关战，保留军功和宝物":"下一战 · "+campaign.BossName;
+                    "下一战 · "+campaign.BossName;
                 if(Campaign.HasChapterCards(campaign.RulesVersion) && !campaign.Council) {
                     if(campaign.Archer && campaign.Yian) hint="获胜且桓齮生还，可选「神射」";
                     if(campaign.Archer && campaign.Tumu && campaign.RescueOrder==TumuOrder.Both)
@@ -598,7 +764,7 @@ namespace Shachang
                     if(campaign.Shield && campaign.Jieting) hint=campaign.Summit==true ?
                         "击败张郃可选「死战不退」，守满撤离可选「不屈」" : "击败张郃可选「万夫莫开」";
                     if(campaign.Profession==StarterSet.Cavalry) {
-                        if(campaign.Mobei && campaign.MarchOrder==MobeiOrder.Vanguard) hint="封狼居胥可选「千里奔袭」";
+                        if(campaign.Mobei && campaign.MarchOrder==MobeiOrder.Vanguard) hint="封狼居胥可选「千里冲锋」";
                         if(campaign.Tongguan && campaign.HoldPass==false) hint="击败崔乾祐可选「长驱直入」";
                     }
                 }
@@ -609,10 +775,16 @@ namespace Shachang
             if(Button(48,MapBottom+35,624,94,proceed,true,!Replaying)) ContinueRoute();
         }
 
-        int visitSelection=-1, visitPage;
-        void SubmitVisit(int index)
+        internal int visitSelection=-1;
+        int visitPage;
+        internal void SubmitVisit(int index,int replace=-1)
         {
-            if(!campaign.ChooseVisit(index)) return;
+            if(!Replaying && replace<0 && campaign.TreasureFull && campaign.VisitGift(index).HasValue) {
+                swapVisit=index;
+                treasureStep=TreasureStep.Pick;
+                return;
+            }
+            if(!campaign.ChooseVisit(index,replace)) return;
             visitSelection=-1;
             visitPage=0;
         }
@@ -632,20 +804,21 @@ namespace Shachang
             Banner(y,scene,campaign.CurrentRescue!=YilingTeam.None?"夷陵军情":visit.Origin ?? (kind==Campaign.RoadKind.Zhao?"长平旧事":"行军途中"),visit.Title);
             if(!campaign.AwaitingVisit) {
                 Icon(Symbol.Flag,360,y+360,148);
-                Paragraph(62,y+474,596,220,campaign.EventText,30,Paper);
+                Lines(62,y+474,596,220,campaign.EventText,30,Paper,true);
                 Text(56,y+730,608,60,$"我方生命  {campaign.Health} / {campaign.HealthLimit}     军功  {campaign.Merit}",26,Jade,true,true);
                 if(Button(68,y+972,584,82,"继续行军",true,!Replaying)) ContinueRoute();
                 return;
             }
             string story=visit.Story;
             if(kind==Campaign.RoadKind.EmptySeat && visitSelection==0 && !visit.Picking)
-                story=Battle.TreasureEffect(Treasure.LegacyOfXiang,DisplayVersion)+"\n"+Battle.XiangInscription;
+                story=Battle.TreasureEffect(Treasure.LegacyOfXiang,DisplayVersion)+"\n"+
+                    (campaign.Permanent(Treasure.LegacyOfXiang)?PermanentText:Battle.XiangInscription);
             if(kind==Campaign.RoadKind.Lost && visitSelection>=0 && visitSelection<visit.Options.Count) {
                 var relic=visit.Options[visitSelection];
                 if(relic.Card.HasValue) story=campaign.CardDetails(relic.Card.Value).Detail;
                 if(relic.Item.HasValue) story=Battle.TreasureEffect(relic.Item.Value,DisplayVersion);
             }
-            Paragraph(60,y+176,600,116,story,visit.Origin==null?25:story.Length>78?19:23,Paper);
+            Lines(60,y+176,600,116,story,visit.Origin==null?25:23,Paper,true);
             Box(68,y+299,584,2,Rule);
             var options=visit.Options;
             if(visit.Picking) DrawVisitTargets(visit,y);
@@ -657,9 +830,18 @@ namespace Shachang
                 }
                 if(visit.Find.HasValue) {
                     var item=visit.Find.Value;
+                    HoldItem(new Rect(62,top,596,184),new Offer(item,0));
                     DrawTreasure(item,new Rect(83,top+35,136,136));
                     Text(247,top+12,388,65,Battle.TreasureTitles[(int)item],32,Gold,false,true);
                     Paragraph(235,top+73,390,104,Battle.TreasureEffect(item,DisplayVersion),24,Jade);
+                    if(campaign.Permanent(item)) {
+                        Text(60,top+181,600,42,"【永久】不可丢弃，不可上缴。",24,Gold,true,true);
+                        top+=38;
+                    }
+                    if(campaign.TreasureFull) {
+                        Text(60,top+181,600,42,"宝物已满  12/12",24,Coral,true,true);
+                        top+=38;
+                    }
                     top+=218;
                 }
                 float stride=(y+943-top)/options.Count;
@@ -670,7 +852,11 @@ namespace Shachang
                     PixelPanel(r,chosen?Gold:Rule,chosen?Hex(0x304759):Panel,7);
                     float x=r.x+24;
                     var icon=new Rect(x,r.y+22,88,88);
-                    if(option.Item.HasValue) { DrawTreasure(option.Item.Value,icon); x+=104; }
+                    if(option.Item.HasValue) {
+                        HoldItem(r,new Offer(option.Item.Value,0));
+                        DrawTreasure(option.Item.Value,icon);
+                        x+=104;
+                    }
                     if(option.Card.HasValue) { DrawCardIcon(option.Card.Value,icon); x+=104; }
                     Text(x,r.y+8,r.xMax-x-54,50,option.Label,30,locked?Grey:Gold,false,true);
                     string detail=option.Detail+(locked?"\n"+option.Lock:"");
@@ -685,6 +871,7 @@ namespace Shachang
             string label=ready ? "确认 · "+options[visitSelection].Label : "请选择一项";
             if(ready && visit.Confirmation!=null && visitSelection<options.Count-1)
                 label="确认"+visit.Confirmation+" · "+options[visitSelection].Label;
+            if(ready && campaign.TreasureFull && campaign.VisitGift(visitSelection).HasValue) label="选择替换";
             if(Button(68,y+972,584,82,label,ready,ready && !Replaying)) SubmitVisit(visitSelection);
         }
 
@@ -701,15 +888,16 @@ namespace Shachang
                 var option=options[index];
                 bool chosen=index==visitSelection;
                 var rect=new Rect(x,top,128,182);
-                if(option.Card.HasValue) SmallCard(option.Card.Value,new Rect(x,top,128,128),chosen);
+                if(option.Card.HasValue) SmallCard(option.Card.Value,new Rect(x,top,128,128),chosen,option.Innate,option.Retained);
                 else {
                     PixelPanel(rect,chosen?Jade:Rule,Panel,6);
-                    if(option.Item.HasValue) DrawTreasure(option.Item.Value,new Rect(x+12,top+12,104,104));
+                    if(option.Item.HasValue) {
+                        HoldItem(rect,new Offer(option.Item.Value,0));
+                        DrawTreasure(option.Item.Value,new Rect(x+12,top+12,104,104));
+                    }
                     else Icon(Symbol.Back,x+64,top+66,78);
                     Text(x,top+122,128,52,option.Label,FitLabel(option.Label,120,23,true),Gold,true,true);
                 }
-                if(option.Innate) KeywordBadge(x+5,top+90);
-                if(option.Retained) KeywordBadge(x+67,top+90,true);
                 if(option.Lock!=null) {
                     Fill(rect,new Color(.07f,.12f,.14f,.45f));
                     Text(x,top+59,128,48,option.Lock,21,Paper,true,true);
@@ -733,9 +921,10 @@ namespace Shachang
             if(Button(48,y,624,86,"个人训练",true,canTrain && !Replaying)) OpenTraining();
             Text(16,y+90,688,60,canTrain?"从牌库中永久移除一张牌":"牌库已空",25,Gold,true);
             y=top+394+extra*.81f;
-            if(Button(48,y,624,86,"休整",false,!Replaying)) campaign.Rest();
+            bool burned=campaign.Owns(Treasure.BurnBoats);
+            if(Button(48,y,624,86,burned?"离开营地":"休整",false,!Replaying)) campaign.Rest();
             string gain=campaign.RestAmount==0?"生命已满":$"本次恢复 {campaign.RestAmount} 点";
-            Text(16,y+90,688,60,"恢复生命上限的 20%  ·  "+gain,25,Paper,true);
+            Text(16,y+90,688,60,burned?"焚舟军令 · 无法休整":"恢复生命上限的 20%  ·  "+gain,25,Paper,true);
             Box(36,MapBottom+6,648,2,Rule);
             Text(0,MapBottom,Width,MapFooter,"每次到达营地只能选择一项",25,Jade,true);
         }
@@ -755,7 +944,9 @@ namespace Shachang
 
         internal void ConfirmTraining()
         {
-            if(trainingPage>=0 && campaign.Train(trainingCard)) trainingPage=-1;
+            if(trainingPage<0 || Replaying || !campaign.Train(trainingCard)) return;
+            trainingPage=trainingCard=-1;
+            if(campaign.ExtraTraining) OpenTraining();
         }
 
         void DrawTraining()
@@ -763,7 +954,7 @@ namespace Shachang
             const int pageSize=12;
             int count=campaign.Deck.Count, pages=(count+pageSize-1)/pageSize;
             Text(0,MapTop+10,Width,74,"个人训练",42,Gold,true,true);
-            Text(0,MapTop+85,Width,52,"选择一张牌永久移除，长按查看详情",25,Paper,true);
+            Text(0,MapTop+85,Width,52,campaign.ExtraTraining?$"可再移除一张 · 100 军功（现有 {campaign.Merit}）":"选择一张牌永久移除，长按查看详情",25,Paper,true);
             int start=trainingPage*pageSize, shown=Mathf.Min(pageSize,count-start);
             int rows=(shown+3)/4;
             float top=MapTop+150+(MapBottom-MapTop-252-rows*228)/2;
@@ -772,11 +963,9 @@ namespace Shachang
                 float x=Width/2-74+(i%4-(across-1)*.5f)*167;
                 float y=top+row*228;
                 var card=campaign.Deck[index];
-                SmallCard(card,new Rect(x,y,148,148),index==trainingCard);
                 bool innate=campaign.IsInnate(index);
-                if(innate) KeywordBadge(x+5,y+109);
                 bool retained=campaign.IsRetained(index);
-                if(retained) KeywordBadge(x+87,y+109,true);
+                SmallCard(card,new Rect(x,y,148,148),index==trainingCard,innate,retained);
                 if(CardClick(new Rect(x,y,148,202),card,innate,retained)) SelectTrainingCard(index);
             }
             float bar=MapBottom-97;
@@ -788,13 +977,17 @@ namespace Shachang
             Box(36,MapBottom,648,2,Rule);
             string hint=trainingCard<0?"尚未选牌":$"将永久移除一张「{DisplayedCard(campaign.Deck[trainingCard]).Name}」";
             Text(0,MapBottom+3,Width,60,hint,26,trainingCard<0?Grey:Gold,true);
-            if(Button(36,MapBottom+65,230,84,"返回营地")) trainingPage=-1;
-            if(Button(286,MapBottom+65,398,84,"确认移除",true,trainingCard>=0)) ConfirmTraining();
+            if(Button(36,MapBottom+65,230,84,campaign.ExtraTraining?"结束训练":"返回营地",false,!Replaying)) {
+                if(campaign.ExtraTraining) campaign.Rest();
+                trainingPage=trainingCard=-1;
+                return;
+            }
+            if(Button(286,MapBottom+65,398,84,campaign.ExtraTraining?"支付并移除":"确认移除",true,!Replaying && trainingCard>=0)) ConfirmTraining();
         }
 
         void DrawYianOrder(float top,float space)
         {
-            Text(22,top+114,676,100,"桓齮道：「李牧避战，我亲率主力攻肥。\n你留下，替我守住大营。」",30,Paper,true);
+            Lines(22,top+114,676,100,"桓齮道：「{玩家}，李牧避战，我亲率主力攻肥。\n你留下，替我守住大营。」",30,Paper,true);
             float step=(space-222)/3;
             for(int i=0;i<3;i++) {
                 float y=top+224+i*step;
@@ -810,6 +1003,32 @@ namespace Shachang
             Text(0,MapBottom,Width,MapFooter,"桓齮在场时占据左翼，不能被召唤替换\n保他生还，额外获得「黑鸦哨」",25,Gold,true);
         }
 
+        void DrawRelicOrders(float top,float space,string[] labels,string[] details)
+        {
+            bool fan=campaign.FanOrder;
+            string story=fan?"王平「山道将断。我还能再走一趟，带什么？」":
+                campaign.Changping?ChangpingCouncil:RecallOrder;
+            // The room heading moves down on tall screens. Keep both lines below it.
+            float extra=space-570;
+            float start=fan?154:222+extra*.33f;
+            if(!fan) Lines(18,top+100+extra*.26f,684,112,story,27,Paper,true);
+            else Text(18,top+90,684,60,story,FitLabel(story,678,25),Paper,true);
+            float step=(space-start)/labels.Length;
+            for(int i=0;i<labels.Length;i++) {
+                float y=top+start+i*step;
+                string reason=campaign.OrderBlocked(i+1);
+                if(Button(48,y,624,step*.56f,labels[i],i==0,!Replaying && reason==null)) {
+                    campaign.Decide(i+1);
+                    return;
+                }
+                Text(10,y+step*.56f,700,step*.44f,reason??details[i],23,reason==null?Paper:Coral,true);
+            }
+            string footer=fan?"山顶士气 −5，每轮粮草 −2，坚守八轮撤离\n撤离时随机失去宝物和非初始牌各一":
+                campaign.Changping?"仅破营可选牌，无击杀奖励\n第三轮敌军开始行动后须击败廉颇":"金兀术 400 生命，中军 60 生命护卫\n限日进兵无「怒发冲冠」，获胜不解锁家祭";
+            Box(36,MapBottom,648,2,Rule);
+            Text(0,MapBottom,Width,MapFooter,footer,24,Jade,true);
+        }
+
         void DrawDecision(float top,float extra)
         {
             bool changping=campaign.Changping, council=campaign.Council, north=campaign.NorthernExpedition;
@@ -817,43 +1036,43 @@ namespace Shachang
             string story,first,cost,second,effect,footer;
             bool special=campaign.ChapterEncounters;
             if(campaign.Decision==XiangfanEvent.Garrison) {
-                story="吕蒙称病退回，江上吴军日渐稀少。\n樊城久攻不下，是否调荆州守军北上？";
+                story="关羽来信「吕蒙称病，江上少见吴船。\n樊城久攻不下，可调荆州守军北上么？」";
                 first="调守军北上";
                 cost=special?"后续吴军突袭更强，士气 −2":"抽调沿江守军，增援樊城前线";
                 second="留兵守荆州";
                 effect=special?"后续吴军失去突袭优势":"各处烽火台仍按原部署戒备";
                 footer="江面风平浪静，吴军虚实难辨。";
             } else if(campaign.Decision==XiangfanEvent.Commanders) {
-                story="江陵、公安送来的军资又误了期限。\n守将糜芳、士仁该如何处置？";
+                story="糜芳登门「我与士仁误了粮期，认罚。\n我随皇叔多年，如今连你也信不过我？」";
                 first="另派将领接防";
                 cost=special?"白衣渡江时，吴军两翼次轮停攻":"换掉糜芳、士仁，收回两地兵符";
                 second="命二将留任";
                 effect="仍由糜芳、士仁守城，催办军资";
                 footer="两城扼守归路，前军粮草也全赖此地。";
             } else if(campaign.Decision==XiangfanEvent.Reinforcements) {
-                story="魏军援兵将至，上庸又刚刚归附。\n是否要求刘封、孟达出兵支援？";
+                story="关羽的急信迟了三日才到。刘封遣人来问\n「上庸初定，我与孟达可要出兵援樊？」";
                 first="遣使上庸求援";
                 cost=special?"遭遇曹军援军时，获得一队援骑":"要求刘封、孟达率军支援樊城";
                 second="让二将留守";
                 effect="由前军独自迎敌";
                 footer="信使已备好快马，在帐外等候军令。";
             } else if(changping) {
-                story="廉颇坚守不出，秦军久攻不下。\n范雎请以重金散布流言，诱赵王换将。";
-                first="采纳离间计  ·  迎战赵括";
+                story=ChangpingCouncil;
+                first="愿用离间计  ·  迎战赵括";
                 cost=$"失去 {campaign.StratagemCost} 军功，随机失去 {campaign.TreasureCost} 件宝物";
-                second="不采纳  ·  迎战廉颇";
+                second="末将愿破坚壁  ·  迎战廉颇";
                 effect=Campaign.HasSc84Balance(DisplayVersion) ?
                     "保留军功和宝物 · 最迟第 4 轮出击，第 6 轮起士气 +1" : "保留军功和全部宝物";
                 footer="离间计至多消耗 200 军功和 3 件宝物\n不足时扣除现有数量，锦囊不受影响";
             } else if(council) {
-                story="诸葛亮召集诸将，提议由马谡镇守街亭。\n你是否支持这一任命？";
-                first="支持诸葛亮 · 任用马谡";
+                story="你是诸葛亮亲选的参军，与马谡共事多年。\n诸葛亮「幼常请守街亭。{玩家}，\n你与他相交最久，你以为如何？」";
+                first="支持马谡 · 我愿与你共守街亭";
                 cost="获得宝物「羽扇」，守关时只能据守山顶";
-                second="不支持任用马谡";
+                second="反对任用 · 军国大事，不可徇私";
                 effect="不获得羽扇，抵达街亭后可自行选择阵地";
-                footer="此项决定会影响街亭守关战\n羽扇暂无战斗效果";
+                footer=campaign.Relics?"山顶士气 −5，每回合粮草 −2，坚守八轮可撤离\n王平可送水、夹击或抢运物资":"此项决定会影响街亭守关战\n羽扇暂无战斗效果";
             } else if(north) {
-                story="金兀术大军在前，朝廷却连发金牌，\n催岳飞班师。将军如何决断？";
+                story=RecallOrder;
                 first="遵旨 · 班师回朝";
                 cost="跳过本关守将，保留军功与宝物";
                 second="抗旨 · 迎战金兀术";
@@ -862,7 +1081,7 @@ namespace Shachang
                     $"失去 {campaign.Merit} 军功和全部 {campaign.Equipment.Count} 件宝物，获得 3 张怒发冲冠";
                 footer="怒发冲冠 · 下次伤害翻倍，可叠加\n两层四倍，三层八倍";
             } else {
-                story="山顶易守，水源却在山下。\n马谡主张上山，王平请守城中。";
+                story="马谡「居高临下，何愁不胜？」\n王平「可水在山下。将军，守城吧。」";
                 first="据守山顶";
                 cost="断水绝道 · 每回合粮草 −2，士气 −5";
                 second=locked?"守城中 · 已锁定":"守城中 · 迎战张郃";
@@ -870,8 +1089,15 @@ namespace Shachang
                 footer=(campaign.SummitOffersUnyielding ? "山顶坚守八轮撤离，四选一可选「不屈」" : "山顶坚守八轮可撤离，无奖励")+
                     "\n随机失去一件宝物和一张非初始牌";
             }
-            Text(24,top+100+extra*.26f,672,112,story,30,Paper,true);
+            if(campaign.HasThirdOrder) {
+                string third=changping?"绝其粮道 · 孙子兵法及 100 军功":"限日进兵 · 传国玉玺及 80 军功";
+                string terms=changping?"第三轮敌军行动前破三营，或击败廉颇":"四轮内击败金兀术，逾期再失一宝，无选牌";
+                DrawRelicOrders(top,570+extra,new[]{first,second,third},new[]{cost,effect,terms});
+                return;
+            }
+            Lines(24,top+100+extra*.26f,672,council?139:112,story,28,Paper,true);
             float y=top+236+extra*.53f;
+            if(council) HoldItem(new Rect(48,y,624,150),new Offer(Treasure.FeatherFan,0));
             if(Button(48,y,624,86,first,true,!Replaying)) campaign.Decide(1);
             Text(16,y+90,688,60,cost,25,Gold,true);
             y=top+404+extra*.81f;

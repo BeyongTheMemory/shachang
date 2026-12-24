@@ -9,11 +9,12 @@ namespace Shachang
             Tile(new Rect(x,y,size,size),marks,7);
         }
 
-        int shopSelection=-1;
+        internal int shopSelection=-1;
+        int returnToOffer=-1;
         enum ShopPanel { Home, Exchange, TurnIn, Refresh }
         ShopPanel shopPanel;
         Texture2D quartermaster => PixelSheet("Quartermaster");
-        int inventoryPage;
+        internal int inventoryPage;
         bool ViewingShopCard => shopPanel==ShopPanel.Exchange && shopSelection>=0 &&
             campaign.Stock[shopSelection].Tactic.HasValue;
 
@@ -26,6 +27,7 @@ namespace Shachang
 
         void ResetShop()
         {
+            returnToOffer=-1;
             shopSelection=-1;
             inventoryPage=0;
             shopPanel=ShopPanel.Home;
@@ -35,7 +37,13 @@ namespace Shachang
         {
             var offer=campaign.CarriedOffer(slot);
             if(!campaign.TurnIn(slot)) return;
+            int target=offer.Equipment.HasValue?returnToOffer:-1;
             ResetShop();
+            if(target>=0 && campaign.PurchaseBlocked(target)==null) {
+                shopPanel=ShopPanel.Exchange;
+                shopSelection=target;
+            }
+            else if(target>=0) shopPanel=ShopPanel.Exchange;
             Notify($"已上缴{OfferName(offer)}    军需 +{offer.TurnInValue}");
         }
 
@@ -71,7 +79,10 @@ namespace Shachang
             float y=(height+MapTop-384)*.5f;
             PixelPanel(new Rect(56,y,608,384),Gold,Ink);
             Text(70,y+10,580,76,"刷新货架？",32,Gold,true,true);
-            Text(70,y+90,580,52,"更换宝物、锦囊和卡牌",27,Paper,true);
+            int kits=0;
+            for(int i=0;i<Battle.KitNames.Length;i++) if(campaign.KitUnlocked((Kit)i)) kits++;
+            string hint=kits<6 ? $"更换宝物和卡牌，锦囊有 {6-kits} 种与上批相同" : "更换宝物、锦囊和卡牌";
+            Text(70,y+90,580,52,hint,FitLabel(hint,568,27,true),Paper,true);
             Text(70,y+142,580,48,"本店限刷新 1 次",25,Coral,true);
             Text(74,y+196,572,68,$"军需  {campaign.Merit} → {campaign.Merit-Campaign.ShopRefreshPrice}",28,Jade,true,true);
             if(Button(86,y+280,196,76,"取消")) { CancelTrade(); return; }
@@ -157,7 +168,7 @@ namespace Shachang
                     if(!campaign.Stock[i].Tactic.HasValue && campaign.Stock[i].Equipment.HasValue==equipment && campaign.ShowOffer(i)) count++;
                 ShopSection(top);
                 Text(54,top,162,62,equipment?"宝物":"锦囊",30,Gold,false,true);
-                string summary=equipment ? (count==0?"宝物已全部拥有":"自动装备 · 本局持续生效") :
+                string summary=equipment ? (count==0?"宝物已全部拥有":"自动装备 · 本局游戏生效") :
                     $"携带 {campaign.Supplies.Count}/{campaign.SupplyCapacity} · 可重复兑换";
                 Text(222,top,458,62,summary,24,Paper,true);
                 top+=63;
@@ -176,7 +187,7 @@ namespace Shachang
             Text(26,bottom-62,668,55,hint,25,Jade,true,true);
         }
 
-        const int GoodsPerPage=6;
+        internal const int GoodsPerPage=6;
         const float InventoryRow=108;
         int InventoryPages => Mathf.Max(1,(campaign.InventoryCount+GoodsPerPage-1)/GoodsPerPage);
 
@@ -211,7 +222,7 @@ namespace Shachang
                 if(slot==start || slot==campaign.Supplies.Count) {
                     bool kit=slot<campaign.Supplies.Count;
                     ShopSection(top);
-                    Text(54,top,162,62,kit?"锦囊":"宝物",30,Gold,false,true);
+                    Text(54,top,162,62,kit?"锦囊":campaign.LimitedTreasures?$"宝物 {campaign.Equipment.Count}/12":"宝物",25,Gold,false,true);
                     string note=kit?$"携带 {campaign.Supplies.Count}/{campaign.SupplyCapacity} · 上缴腾出空位":"上缴后失去对应效果";
                     Text(222,top,458,62,note,24,Paper,true);
                     top+=62;
@@ -303,11 +314,13 @@ namespace Shachang
         void ConfirmTrade(bool buy)
         {
             var offer=buy?campaign.Stock[shopSelection]:campaign.CarriedOffer(shopSelection);
+            if(buy && campaign.TreasureFull && offer.Equipment.HasValue) { FullShop(offer); return; }
             string action=buy?"兑换":"上缴";
             int change=buy?-offer.Price:offer.TurnInValue;
             float h=buy?400:454,y=(height+MapTop-h)*.5f;
             PixelPanel(new Rect(56,y,608,h),Gold,Ink);
             Text(70,y+8,580,76,action+"「"+OfferName(offer)+"」？",32,Gold,true,true);
+            HoldItem(new Rect(70,y+8,580,196),offer);
             var icon=new Rect(98,y+96,100,100);
             if(offer.Equipment.HasValue) DrawTreasure(offer.Equipment.Value,icon);
             else DrawKit(offer.Consumable.Value,icon);
@@ -330,6 +343,7 @@ namespace Shachang
         {
             bool buy=shopPanel==ShopPanel.Exchange;
             var offer=buy?campaign.Stock[index]:campaign.CarriedOffer(index);
+            HoldItem(new Rect(40,y-row/2,632,row),offer);
             float size=Mathf.Min(92,row-8);
             var icon=new Rect(94-size/2,y-size/2,size,size);
             string effect;
@@ -343,8 +357,24 @@ namespace Shachang
                 effect=KitSummary(kit);
             }
             if(!buy && offer.TurnInValue==0) {
+                if(offer.Equipment.HasValue && campaign.Permanent(offer.Equipment.Value)) effect="不可丢弃，不可上缴";
                 Text(151,y-42,350,38,OfferName(offer),26,Paper,false,true);
                 Lines(151,y-4,350,50,effect,21,Jade);
+            } else if(offer.Equipment>=Treasure.HanManual) {
+                string summary=offer.Equipment switch {
+                    Treasure.HanManual => "首队新兵立即行动",
+                    Treasure.SilverStirrup => $"每轮首次用{Battle.ChargeCardLabel}\n消耗距离时保留一半",
+                    Treasure.MilitiaRoll => "随机骑兵或盾兵\n骑兵解除孤骑",
+                    Treasure.HeavyArmor => "跨轮保留至多 30 防御\n开场距离至多 1",
+                    Treasure.Repeater => "每轮首张低费单攻\n追加 10 固定伤害",
+                    Treasure.Sunzi => "跳过选牌军功 +10\n长平另备 100 可断粮",
+                    Treasure.Wumu => "每关一次 · 训练后\n付 100 军功再删一张",
+                    Treasure.Yinfu => "每关首删指定一张\n下战【天生-临时】",
+                    Treasure.Warrant => "精英战选牌五选一",
+                    _ => effect
+                };
+                Text(151,y-40,243,34,OfferName(offer),25,Gold,false,true);
+                Lines(151,y-7,243,48,summary,19,Jade);
             } else if(offer.Equipment.HasValue && Battle.IsCavalryTreasure(offer.Equipment.Value)) {
                 Text(151,y-40,243,34,"骑兵 · "+OfferName(offer),24,Gold,false,true);
                 Lines(151,y-7,243,48,effect,19,Jade);
@@ -353,7 +383,7 @@ namespace Shachang
                 Text(151,y-6,243,45,effect,19,Jade,false,true);
             } else if(offer.Equipment.HasValue && TumuLoot.Rank(offer.Equipment.Value)==CardRank.Di) {
                 Text(151,y-40,243,34,"地级 · "+OfferName(offer),24,Hex(0xd7acff),false,true);
-                string tip=offer.Equipment==Treasure.ImperialToken?"粮草、抽牌各 +2，首牌免费":
+                string tip=offer.Equipment==Treasure.ImperialToken?"粮草 +2，多抽2张牌，首牌免费":
                     offer.Equipment==Treasure.Artillery?"第三轮全敌 4×3，力竭一轮":
                     campaign.ParasolLevel==3?$"开战召骑，每轮防御 +{2*DisplayScale}\n骑兵生命 +{3*DisplayScale}":campaign.ParasolLevel==2?$"开战召骑，每轮防御 +{2*DisplayScale}":"开战召一队骑兵";
                 Text(151,y-8,243,48,tip,18,Jade);
@@ -368,12 +398,14 @@ namespace Shachang
                 Coin(395,y-20,40);
                 Text(439,y-32,74,64,buy?offer.Price.ToString():"+"+offer.TurnInValue,28,Gold,false,true);
             }
-            string blocked=buy?ShopBlock(index):offer.TurnInValue>0?null:"不可上缴";
+            bool permanent=offer.Equipment.HasValue && campaign.Permanent(offer.Equipment.Value);
+            string blocked=buy?ShopBlock(index):permanent?"【永久】":offer.TurnInValue>0?null:"不可上缴";
+            if(buy && blocked=="宝物已满") blocked=null;
             float button=Mathf.Min(72,row-14);
             var r=new Rect(517,y-button/2,149,button);
             if(blocked!=null) {
                 Fill(r,Panel);
-                Text(r.x,r.y,r.width,r.height,blocked,24,blocked=="已装备"?Jade:Grey,true,true);
+                Text(r.x,r.y,r.width,r.height,blocked,24,permanent?Gold:blocked=="已装备"?Jade:Grey,true,true);
             } else if(Button(r.x,r.y,r.width,r.height,buy?"兑换":"上缴",true,!Replaying)) {
                 if(buy) shopSelection=index;
                 else PreviewTurnIn(index);

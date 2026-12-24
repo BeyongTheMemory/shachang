@@ -4,6 +4,10 @@
 
 [出击与迂回穿插同手](Chibi/Cavalry/CavalryArt.png) · [迂回穿插详情](Chibi/Cavalry/CavalryOutflank.png) · [战后奖励](Chibi/Cavalry/CavalryReward.png) · [商店详情](Chibi/Cavalry/CavalryShopDetail.png) · [剑士](Chibi/Infantry/SwordIntent.png) · [弓手](Chibi/Archer/ArcherOpening.png) · [盾兵](Chibi/Shield/ShieldOpening.png)
 
+## 宝物事件临时牌
+
+[RelicOrders](../../../Assets/Resources/Jieting/Pixel/RelicOrders.png) 单行三格，从左到右为王平送水、两面夹击、换令。与职业卡牌使用相同的点采样和每边 1.4% 留边。用[手牌和长按详情](../RelicsSC94/README.md#临时牌)检查角标遮挡与动作辨识度。宝物图标单独存放在 [Relics](../../../Assets/Resources/Jieting/Pixel/Relics.png)。
+
 ## 取图顺序
 
 每页从左到右、从上到下读取 4 列 3 行。原图 1448 × 1086 像素，每格 362 × 362。Unity 使用与基础牌相同的点采样设置，取图时每边留出格宽的 1.4% 避开分隔线。共 96 幅，覆盖 98 个牌号。
@@ -12,9 +16,9 @@
 
 | 图集 | 第一行 | 第二行 | 第三行 |
 | --- | --- | --- | --- |
-| [CavalryCards1](../../../Assets/Resources/Jieting/Pixel/CavalryCards1.png) | 扬鞭、星夜兼程、养精蓄锐、宝马良驹 | 蓄势待击、千里奔袭、募骑、披甲 | 整军、精兵强将、骁骑突袭、铁骑洪流 |
+| [CavalryCards1](../../../Assets/Resources/Jieting/Pixel/CavalryCards1.png) | 扬鞭、星夜兼程、养精蓄锐、宝马良驹 | 蓄势待击、千里冲锋、募骑、披甲 | 整军、精兵强将、骁骑突袭、铁骑洪流 |
 | [CavalryCards2](../../../Assets/Resources/Jieting/Pixel/CavalryCards2.png) | 勒马、燕回枪、轻骑冲锋、回马再战 | 卷土重来、七进七出、飞石、佯退 | 走马射敌、袭扰、迂回穿插、来去如风 |
-| [CavalryCards3](../../../Assets/Resources/Jieting/Pixel/CavalryCards3.png) | 破甲枪、踏阵、乘胜、摧锋陷阵 | 横扫千军、长驱直入、独闯敌阵、单骑护身 | 遣散部众、单骑当关、人马合一、万军取首 |
+| [CavalryCards3](../../../Assets/Resources/Jieting/Pixel/CavalryCards3.png) | 破甲枪、踏阵、乘胜、摧锋陷阵 | 全线冲锋、长驱直入、独闯敌阵、单骑护身 | 遣散部众、单骑当关、人马合一、斩将冲锋 |
 | [SwordCards1](../../../Assets/Resources/Jieting/Pixel/SwordCards1.png) | 飞燕、流星赶月、行云流水、其疾如风 | 剑鸣、剑落星沉、养剑、剑隐于鞘 | 凝神、长虹贯日、一剑封喉、一剑开天 |
 | [SwordCards2](../../../Assets/Resources/Jieting/Pixel/SwordCards2.png) | 踏雪无痕、燕子回身、移形换影、凌波微步 | 逍遥游、千里不留行、回锋、飞剑 | 剑引、燕去燕归、以气御剑、万剑归宗 |
 | [SwordCards3](../../../Assets/Resources/Jieting/Pixel/SwordCards3.png) | 寻隙、穿心、绝影、见血封喉 | 拂衣去、十步杀一人、清风徐来、剑胆 | 收剑入鞘、独酌、青莲剑歌、人剑合一 |

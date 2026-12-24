@@ -19,12 +19,14 @@ public static class WeChatBuild
         project.DST = Path.GetFullPath(project.relativeDST);
         project.Orientation = 0;
         project.CDN = project.StreamCDN = "http://127.0.0.1:8618";
-        project.assetLoadType = 0;
+        project.assetLoadType = 1; // Ship Unity startup data alongside wasmcode, keep StreamingAssets on CDN.
         project.compressDataPackage = true;
         project.MemorySize = 256;
         config.CompileOptions.Webgl2 = true;
         config.CompileOptions.DevelopBuild = false;
         config.CompileOptions.Il2CppOptimizeSize = true;
+        // Favor the smaller WASM download over faster parallel compression.
+        config.CompileOptions.brotliMT = false;
         EditorUtility.SetDirty(config);
         AssetDatabase.SaveAssets();
         var result = WXConvertCore.DoExport(build);

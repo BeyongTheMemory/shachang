@@ -32,6 +32,8 @@ namespace Shachang
                 } else {
                     sheet.Texture.SetPixels32(new Color32[4]);
                     sheet.Texture.Apply();
+                    // Promote the same bridge job if the player got here early.
+                    if(fetching.Remove(name)) sheet.Attempts=1;
                     pending.Add(sheet);
                 }
 #else
@@ -61,6 +63,11 @@ namespace Shachang
 #if SHACHANG_WECHAT && !UNITY_EDITOR
         const int Budget=48*1024*1024, Parallel=3;
         static readonly List<Sheet> pending=new List<Sheet>();
+        static readonly List<string> fetching=new List<string>(Parallel-1);
+        static readonly Dictionary<string,byte[]> packed=new Dictionary<string,byte[]>();
+        static string[] warm, later;
+        static string retained;
+        static int cursor;
         static int resident;
         static float since;
         public static bool Loading { get; private set; }
@@ -92,9 +99,68 @@ namespace Shachang
             return true;
         }
 
-        public static void Tick()
+        static byte[] Read(string name,int size)
         {
-            int active=0;
+            var bytes=new byte[size];
+            ShachangReadSheet(name,bytes,size);
+            return bytes;
+        }
+
+        // Only the current guide step can enqueue work. Finish in-flight jobs on a
+        // skip, but don't decode stale pages or let them block input / trigger Retry.
+        static void Prefetch(int active,bool canDecode)
+        {
+            for(int i=fetching.Count-1;i>=0;i--) {
+                string name=fetching[i];
+                int size=ShachangSheetSize(name);
+                if(size==0) continue;
+                fetching.RemoveAt(i);
+                active--;
+                if(size>0) {
+                    var bytes=Read(name,size);
+                    if(warm!=null) packed[name]=bytes;
+                }
+            }
+            if(warm==null || Loading) return;
+            if(canDecode && packed.Count>0) {
+                foreach(string name in warm) {
+                    if(!packed.TryGetValue(name,out var bytes) || sheets.ContainsKey(name)) continue;
+                    // Packed atlas PNGs have big-endian dimensions in the IHDR.
+                    if(bytes.Length<24 || (bytes[16]|bytes[17]|bytes[20]|bytes[21])!=0) {
+                        packed.Remove(name);
+                        continue;
+                    }
+                    int w=(bytes[18]<<8)+bytes[19], h=(bytes[22]<<8)+bytes[23];
+                    if(w==0 || h==0 || w>2048 || h>2048) { packed.Remove(name); continue; }
+                    if(!MakeRoom(w*h*4)) continue;
+                    packed.Remove(name);
+                    var sheet=new Sheet { LastFrame=-10, Texture=new Texture2D(2,2,TextureFormat.RGBA32,false){name=name} };
+                    if(Decode(sheet,bytes)) sheets.Add(name,sheet);
+                    else Object.Destroy(sheet.Texture);
+                    break;
+                }
+            }
+            // One pass per step, including on failure or eviction. Reserve a slot
+            // for an unpredicted screen and leave distant assets compressed.
+            while(active<Parallel-1 && cursor<warm.Length+(later?.Length??0)) {
+                string name=cursor<warm.Length ? warm[cursor] : later[cursor-warm.Length];
+                cursor++;
+                if(sheets.ContainsKey(name) || packed.ContainsKey(name) || fetching.Contains(name)) continue;
+                ShachangFetchSheet(name,0);
+                fetching.Add(name);
+                active++;
+            }
+        }
+
+        public static void Tick(string[] upcoming=null,string[] distant=null,string retain=null)
+        {
+            retained=retain;
+            if(warm!=upcoming || later!=distant) {
+                warm=upcoming;
+                later=distant;
+                cursor=0;
+            }
+            int active=fetching.Count;
             foreach(var sheet in pending)
                 if(sheet.Attempts>0 && sheet.RetryAt==0) active++;
             bool waiting=false, decoded=false;
@@ -111,6 +177,19 @@ namespace Shachang
                 if(sheet.RetryAt!=0 || sheet.Attempts==0) {
                     // Skip screens passed during a fast replay or while switching rooms.
                     if(!visible) continue;
+                    if(packed.TryGetValue(sheet.Texture.name,out var ready)) {
+                        if(decoded) { waiting=true; continue; }
+                        packed.Remove(sheet.Texture.name);
+                        decoded=true;
+                        if(Decode(sheet,ready)) {
+                            pending.RemoveAt(i--);
+                            continue;
+                        }
+                        sheet.Attempts=1; // Bypass a corrupt cached PNG.
+                        sheet.RetryAt=now+.01f;
+                        waiting=true;
+                        continue;
+                    }
                     waiting=true;
                     if(active>=Parallel) continue;
                     ShachangFetchSheet(sheet.Texture.name,sheet.Attempts++);
@@ -123,8 +202,7 @@ namespace Shachang
                 if(size==0 || decoded) { waiting|=visible; continue; }
                 active--;
                 if(size>0) {
-                    var bytes=new byte[size];
-                    ShachangReadSheet(name,bytes,size);
+                    var bytes=Read(name,size);
                     decoded=true; // Limit WebGL image decoding to one per frame.
                     if(Decode(sheet,bytes)) {
                         pending.RemoveAt(i--);
@@ -137,17 +215,34 @@ namespace Shachang
             }
             if(waiting && !Loading) since=now;
             Loading=waiting;
-            while(resident>Budget) {
+            if(warm==null && packed.Count>0) packed.Clear();
+            if(warm!=null || fetching.Count>0) Prefetch(active,!decoded);
+            MakeRoom(0);
+        }
+
+        // Don't evict a coming animation just because the previous screen is
+        // still in its three-frame grace period. Leave the PNG compressed instead.
+        static bool MakeRoom(int extra)
+        {
+            int cutoff=Time.frameCount-(warm!=null && extra==0 ? 1 : 3);
+            while(resident+extra>Budget) {
                 string oldest=null;
-                int frame=Time.frameCount-3;
+                int frame=int.MaxValue;
+                bool protectedPage=true;
                 foreach(var entry in sheets) {
-                    if(entry.Value.Bootstrap || entry.Value.Bytes==0 || entry.Value.LastFrame>=frame) continue;
+                    var sheet=entry.Value;
+                    if(sheet.Bootstrap || sheet.Bytes==0 || sheet.LastFrame>=cutoff) continue;
+                    bool keep=entry.Key==retained || (warm!=null && System.Array.IndexOf(warm,entry.Key)>=0);
+                    if(keep && (extra>0 || !protectedPage)) continue;
+                    if(keep==protectedPage && sheet.LastFrame>=frame) continue;
+                    protectedPage=keep;
                     oldest=entry.Key;
-                    frame=entry.Value.LastFrame;
+                    frame=sheet.LastFrame;
                 }
-                if(oldest==null) break;
+                if(oldest==null) return false;
                 Release(oldest);
             }
+            return true;
         }
 
         public static void Retry()
@@ -165,6 +260,11 @@ namespace Shachang
 #if SHACHANG_WECHAT && !UNITY_EDITOR
             foreach(var sheet in sheets.Values) Object.Destroy(sheet.Texture);
             pending.Clear();
+            fetching.Clear();
+            packed.Clear();
+            warm=later=null;
+            retained=null;
+            cursor=0;
             resident=0;
             Loading=Failed=false;
 #endif

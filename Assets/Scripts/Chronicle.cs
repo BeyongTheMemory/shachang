@@ -27,13 +27,17 @@ namespace Shachang
         public int version,serial,legacy,tracked=-1;
         public List<Entry> pages=new List<Entry>();
         public List<Count> counts=new List<Count>();
-        public int[] visits=new int[12],entered=new int[12],echoCounts=new int[14];
+        public int[] visits=new int[12],entered=new int[12],echoCounts=new int[15];
+        internal void UpgradeLetters()
+        {
+            if(echoCounts?.Length==14) System.Array.Resize(ref echoCounts,15);
+        }
         public int memorialRun;
         public string memorialChoice,memorialResult;
         public bool Valid => version==1 && pages!=null && counts!=null && visits?.Length==12 && entered?.Length==12 &&
-            echoCounts?.Length==14 && pages.TrueForAll(e=>e?.page!=null && e.page.chapter>=0 && e.page.chapter<12 &&
+            echoCounts?.Length==15 && pages.TrueForAll(e=>e?.page!=null && e.page.chapter>=0 && e.page.chapter<12 &&
                 e.page.ending>=-1 && e.page.ending<ChronicleText.Chapters[e.page.chapter].Ends.Length &&
-                e.page.job>=0 && e.page.job<4 && e.page.echo>=0 && e.page.echo<=13) && counts.TrueForAll(x=>x!=null) &&
+                e.page.job>=0 && e.page.job<4 && e.page.echo>=0 && e.page.echo<=14) && counts.TrueForAll(x=>x!=null) &&
             pages.TrueForAll(e=>Stat(e.Key)!=null) && counts.TrueForAll(x=>First(x.key)!=null);
         public Count Stat(int key) => counts.Find(x=>x.key==key);
         public Entry First(int key) => pages.Find(x=>x.Key==key);

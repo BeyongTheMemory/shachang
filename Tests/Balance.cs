@@ -22,7 +22,8 @@ static class Balance
 
     static Card[] Pool(StarterSet role)
     {
-        var c=new Campaign(0,Version,0,role,tianUnlocks:Campaign.TianMask);
+        var c=new Campaign(0,Version,0,role,tianUnlocks:Campaign.TianMask,
+            startingWins:Campaign.HasCardProgress(Version)?CardGroup.Limit:0);
         return c.RegularCards().Concat(c.TianCards(false)).Concat(c.Deck).Distinct().OrderBy(x=>x).ToArray();
     }
     static string Row(params object[] cells) => string.Join("\t",cells);
@@ -98,6 +99,7 @@ static class Balance
         var cards=g.ChoiceCards(i);
         int count=g.RequiredPicks(k,cards.Count), mask=0;
         foreach(int j in Enumerable.Range(0,cards.Count).OrderBy(j=>(k==ScoutPath?-1:1)*Draft(cards[j]))) {
+            if(k==ChangeOrder && !Battle.CanExchange(cards[j])) continue;
             if(count==0 || (count<0 && Draft(cards[j])>1)) break;
             mask|=1<<j;
             count--;
@@ -225,13 +227,17 @@ static class Balance
                 // Scoring it above a basic card loops forever (Cavalry seed 1552).
                 .OrderByDescending(i=>opts[i].Item.HasValue?11:opts[i].Card.HasValue?Draft(opts[i].Card.Value,c):
                     c.Visit.Picking?int.MinValue:2).First();
-            Require(c.ChooseVisit(pick),"visit");
+            if(c.TreasureFull && c.VisitGift(pick).HasValue && c.HasRemovable)
+                Require(c.ChooseVisit(pick,Enumerable.Range(0,c.Equipment.Count).First(c.CanRemoveTreasure)),"swap gift");
+            else Require(c.ChooseVisit(pick),"visit");
         }
         if(c.AwaitingCamp) {
             int remove=Enumerable.Range(0,c.Deck.Count).FirstOrDefault(i=>Battle.Cards[(int)c.Deck[i]].Unplayable);
             if(c.Deck.Count==0 || c.RestAmount>0 || !Battle.Cards[(int)c.Deck[remove]].Unplayable) c.Rest();
             else c.Train(remove);
         }
+        if(c.ExtraTraining) c.Rest();
+        if(c.AwaitingVisit) Travel(c);
         if(c.Shopping) {
             foreach(int i in Enumerable.Range(0,c.Stock.Count).OrderByDescending(j=>c.Stock[j].Equipment.HasValue?11:
                 c.Stock[j].Tactic.HasValue?Draft(c.Stock[j].Tactic.Value,c):0)) {
@@ -320,6 +326,7 @@ static class Balance
                 if(outcome=="Overrun" || outcome=="Limit" || c.Complete) break;
             }
             prefix=null; // A second fight at the same node has no independent Enter.
+            while(c.PendingTreasure.HasValue) Require(c.ResolveTreasure(Campaign.TreasureLimit),"decline overflow");
             Require(c.Continue(Reward(c)),"continue "+c.ReplayCode);
         }
         if(sample!=null) { samples.WriteLine(sample); counts[bucket]++; }
@@ -376,6 +383,8 @@ static class Balance
         if(args.Contains("--sc90")) Version="SC90";
         if(args.Contains("--sc91")) Version="SC91";
         if(args.Contains("--sc92")) Version="SC92";
+        if(args.Contains("--sc98")) Version="SC98";
+        if(args.Contains("--sc99")) Version="SC99";
         skipSchoolBridges=args.Contains("--skip-schools");
         skipBloodRecruit=args.Contains("--skip-blood-recruit");
         skipHoldGround=args.Contains("--skip-hold-ground");

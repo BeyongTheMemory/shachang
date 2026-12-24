@@ -5,11 +5,12 @@ from functools import partial
 from http.server import ThreadingHTTPServer
 import json
 from pathlib import Path
+import re
 import shutil
 import struct
 import subprocess
 
-from wechat import BUILDS, OUTPUT, ResourceHandler, read, write
+from wechat import BUILDS, OUTPUT, ResourceHandler, decompress_startup, framework_path, read, version_framework, write
 
 CHUNK = 4 * 1024 * 1024
 MAGIC = b'UnityWebData1.0\0'
@@ -67,13 +68,9 @@ def prepare(export, address, checkpoints=None):
     config = read(source / 'wx-game-kit/config.json')
     data = config['launch']['data']
     key = data['fileMD5']
-    blob = export / 'remote' / (key + '.data.bin')
-    if data['isCompressed']:
-        node = shutil.which('node') or '/Applications/ChatGPT.app/Contents/Resources/node'
-        script = "process.stdout.write(require('zlib').brotliDecompressSync(require('fs').readFileSync(process.argv[1])))"
-        raw = subprocess.check_output([node, '-e', script, str(blob)])
-    else:
-        raw = blob.read_bytes()
+    folder = source / 'data-package' if data['loadFromSubpackage'] else export / 'remote'
+    blob = folder / (key + '.data.bin')
+    raw = decompress_startup(blob) if data['isCompressed'] else blob.read_bytes()
     if len(raw) != data['fileSize']:
         raise ValueError('资源长度与导出配置不符')
     files = dict(entries(raw))
@@ -89,15 +86,23 @@ def prepare(export, address, checkpoints=None):
         if (export / 'remote' / folder).is_dir():
             shutil.copytree(export / 'remote' / folder, remote / folder, dirs_exist_ok=True)
     dest = remote.parent / 'minigame'
-    shutil.copytree(source, dest, dirs_exist_ok=True, ignore=shutil.ignore_patterns('project.private.config.json'))
+    previous = framework_path(dest) if (dest / 'game.js').is_file() else None
+    shutil.copytree(source, dest, dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns('project.private.config.json', 'data-package'))
+    # Only the diagnostic copy streams a reduced data file from the local server.
+    manifest = read(dest / 'game.json')
+    for field in ('subpackages', 'parallelPreloadSubpackages'):
+        manifest[field] = [p for p in manifest[field] if p['name'] != 'data-package']
+    write(dest / 'game.json', manifest)
     project = read(dest / 'project.config.json')
     project['projectname'] = '无限沙场本地分块试玩'
     project['setting']['urlCheck'] = False
     write(dest / 'project.config.json', project)
-    data.update(fileMD5=digest, fileSize=len(small), optFileSize=len(small), isCompressed=False)
+    data.update(fileMD5=digest, fileSize=len(small), optFileSize=len(small), isCompressed=False,
+                loadFromSubpackage=False, subPrefix='')
     config['network'].update(dataFileCDN=address, streamingCDN=address)
     write(dest / 'wx-game-kit/config.json', config)
-    path = dest / 'framework.js'
+    path = framework_path(dest)
     js = path.read_text()
     start = 'var dataWaitStart=Date.now()'
     ready = 'if(!FS.analyzePath("/Il2CppData/Metadata/global-metadata.dat").exists)'
@@ -112,11 +117,19 @@ def prepare(export, address, checkpoints=None):
     if checkpoints:
         codes = [s.strip() for s in checkpoints.read_text().splitlines() if s.strip()]
         args = ['-jietingPreview', '-checkConsequences', ','.join(codes)]
-        anchor = 'var arguments_=[];'
-        if js.count(anchor) != 1 or not codes:
+        # esbuild may rename the inner Unity Module to avoid shadowing the SDK wrapper.
+        modules = re.findall(r'arguments_=(Module\d*)\["arguments"\];', js)
+        if len(modules) != 1 or not codes:
             raise ValueError('无法传入回放')
-        js = js.replace(anchor, anchor + 'Module["arguments"]=' + json.dumps(args) + ';')
+        target = modules[0] + '["arguments"]'
+        anchor = f'if({target})arguments_={target};'
+        if js.count(anchor) != 1:
+            raise ValueError('无法定位 Unity 回放参数入口')
+        js = js.replace(anchor, target + '=' + json.dumps(args) + ';' + anchor)
     path.write_text(js)
+    version_framework(dest)
+    if previous and previous != framework_path(dest):
+        previous.unlink(missing_ok=True)
     print(f'本地副本 {dest}，原资源 {key}，代码 {config["launch"]["code"]["fileMD5"]}', flush=True)
     return dest
 

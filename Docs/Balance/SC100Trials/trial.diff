@@ -1,0 +1,78 @@
+--- a/Battle.cs
++++ b/Battle.cs
+@@ -629 +629 @@
+-                Health=MaxHealth=owner.Points(baseLife)+extraLife;
++                Health=MaxHealth=owner.TrialLife(this,owner.Points(baseLife))+extraLife;
+@@ -940 +940,3 @@
+-        internal static (int group,int count) Draw(SkirmishTier tier,RunRandom random,int previous=-1)
++        static readonly (int id,int weight)[] pressureStandard={(Wolves,30),(Bandits,25)};
++        static readonly (int id,int weight)[] pressureLate={(Wolves,20),(Bandits,20),(Thief,15),(Marauders,15)};
++        internal static (int group,int count) Draw(SkirmishTier tier,RunRandom random,int previous=-1,bool pressure=false)
+@@ -944,0 +947 @@
++            if(pressure) pool=tier==SkirmishTier.Advanced ? pressureLate : pressureStandard;
+@@ -952,0 +956 @@
++                    if(pressure && item.id==Wolves) count=3;
+@@ -1105,0 +1110,18 @@
++        static readonly string Trial=Environment.GetEnvironmentVariable("VARIANT");
++        static readonly bool Extra=Trial=="surge" || Trial=="plus10" || Trial=="plus20";
++        static readonly bool TrialHP=Extra || Trial=="hp" || Trial=="full" || Trial=="poolhp";
++        static readonly bool TrialFirst=Extra || Trial=="full" || Trial=="poolhp" || Trial=="first";
++        static readonly bool TrialPressure=Extra || Trial=="full";
++        readonly int trialAct;
++        readonly Room trialRoom;
++        bool LaterSkirmish => TrialFirst && trialAct==1 && trialRoom==Room.Skirmish && campaign.SkirmishesThisAct>=4;
++        internal int TrialLife(Enemy e,int life) {
++            if(LaterSkirmish && ZhaoVanguard && e.Slot==Slot.Center) return 50;
++            if(Extra && LaterSkirmish && !ZhaoVanguard && PursuitRounds(Special,false)==0)
++                return life+(Trial=="plus20"?20:10);
++            if(!TrialHP || FinalBoss) return life;
++            int extra=trialAct==2 ? (trialRoom==Room.Skirmish?20:trialRoom==Room.Elite?25:0) :
++                      trialAct==3 ? (trialRoom==Room.Skirmish?35:trialRoom==Room.Elite?40:
++                      trialRoom==Room.Boss && e.Slot==Slot.Boss?20:0) : 0;
++            return (life*(100+extra)+50)/100;
++        }
+@@ -1112,0 +1135,12 @@
++        {
++            int prior=OriginalSchedule(unit,round);
++            if(!TrialPressure || FinalBoss || prior!=0 || !unit.Alive) return prior;
++            if(Trial=="surge" && LaterSkirmish && round==3 && !ZhaoVanguard && PursuitRounds(Special,false)==0) return 1;
++            if(trialAct==2 && trialRoom!=Room.Boss && round==4 && unit==(Leaderless?Center:Boss)) return 1;
++            if(trialAct==3) {
++                if(trialRoom==Room.Skirmish && round==3 && unit==(Leaderless?Center:Boss)) return 1;
++                if(trialRoom!=Room.Skirmish && (round==3 || round==5) && unit==Boss) return 1;
++            }
++            return 0;
++        }
++        internal int OriginalSchedule(Enemy unit,int round)
+@@ -2558,0 +2593 @@
++            trialAct=act; trialRoom=room;
+@@ -2671 +2706 @@
+-                        (group,poolCount)=SkirmishPools.Draw(tier,random,previous);
++                        (group,poolCount)=SkirmishPools.Draw(tier,random,previous,LaterSkirmish);
+@@ -4401 +4436 @@
+-            if(!target.Alive && target.IsWolf && NewOrders)
++            if(!target.Alive && target.IsWolf && NewOrders && (!LaterSkirmish || System.Linq.Enumerable.Count(Enemies,e=>e.Alive)==1))
+@@ -4873 +4908 @@
+-            if(!IsExtraTurn && (Boss.ScorchedEarth || LimitedRampart || secondActElite || (thirdActBoss && Tumu))) {
++            if(!IsExtraTurn && (TrialPressure || Boss.ScorchedEarth || LimitedRampart || secondActElite || (thirdActBoss && Tumu))) {
+@@ -4977,0 +5013,4 @@
++            if(TrialPressure && secondActElite && Round==3 && !IsExtraTurn) {
++                if(ScriptedEncounter) count=Math.Max(1,count-1);
++                else turnFormation--;
++            }
+--- a/Balance.cs
++++ b/Balance.cs
+@@ -325 +325 @@
+-                    g.Health,g.HealthLimit,g.Round,deck,outcome,g.Withdrew?1:0));
++                    g.Health,g.HealthLimit,g.Round,deck,outcome,g.Withdrew?1:0,c.BossWins,g.TimedRetreat?1:0,c.SkirmishesThisAct));
+@@ -334 +334 @@
+-        Require(c.ClearedActs==copy.ClearedActs && c.Health==copy.Health && c.Fight?.State==copy.Fight?.State &&
++        Require(c.BossWins==copy.BossWins && c.ClearedActs==copy.ClearedActs && c.Health==copy.Health && c.Fight?.State==copy.Fight?.State &&
+@@ -340 +340 @@
+-        runs.WriteLine(Row(policy,seed,c.ClearedActs,c.Act,c.Row,c.Complete?"Clear":c.Fight.State==Phase.Command?"Limit":"Overrun",c.ReplayCode));
++        runs.WriteLine(Row(policy,seed,c.ClearedActs,c.Act,c.Row,c.Complete?"Clear":c.Fight.State==Phase.Command?"Limit":"Overrun",c.ReplayCode,c.BossWins,string.Join(",",c.Chapters)));
+@@ -411,2 +411,2 @@
+-            runs.WriteLine("policy\tseed\tcleared\tact\trow\tresult\treplay");
+-            fights.WriteLine("policy\tseed\tact\tchapter\trow\troom\tenemy\tname\tformation\tstart\tend\tlimit\trounds\tdeck\tresult\twithdraw");
++            runs.WriteLine("policy\tseed\tcleared\tact\trow\tresult\treplay\tbossWins\tchapters");
++            fights.WriteLine("policy\tseed\tact\tchapter\trow\troom\tenemy\tname\tformation\tstart\tend\tlimit\trounds\tdeck\tresult\twithdraw\tbossWins\ttimed\tindex");

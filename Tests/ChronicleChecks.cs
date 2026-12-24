@@ -11,8 +11,13 @@ static class ChronicleChecks
     static void Check(bool ok,string msg) { if(!ok) throw new Exception(msg); }
     static void Main()
     {
+        Console.OutputEncoding=new System.Text.UTF8Encoding(false);
         var book=new Chronicle();
         var migrated=new Chronicle{version=1};
+        migrated.echoCounts=new int[14];
+        migrated.echoCounts[13]=1;
+        migrated.UpgradeLetters();
+        Check(migrated.Valid && migrated.echoCounts[13]==1 && migrated.echoCounts[14]==0,"SC93 letters");
         migrated.Prove(54);
         migrated.Prove(54);
         Check(migrated.Collected()==1 && migrated.First(54).run==0 && !migrated.Unread(),"proof only");
@@ -44,7 +49,7 @@ static class ChronicleChecks
         }
         Console.WriteLine("Campaigns "+book.serial+" collected "+book.Collected()+" echoes "+string.Join(",",book.echoCounts.Skip(1)));
         var catalog=ChronicleText.Chapters;
-        Check(catalog.Length==12 && catalog.Sum(c=>c.Ends.Length)==34,"catalog");
+        Check(catalog.Length==12 && catalog.Sum(c=>c.Ends.Length)==37,"catalog");
         for(int c=0;c<12;c++) {
             Console.WriteLine(catalog[c].Name+" "+book.Collected(c)+"/"+catalog[c].Ends.Length);
             Check(book.visits[c]>0 && book.Collected(c)>0,"missing chapter "+c);
@@ -54,8 +59,12 @@ static class ChronicleChecks
                 Check(book.Stat(key)!=null && keys.Contains(key),"missing replay "+key);
             }
         }
-        Check(book.Valid && book.Collected()==34 && !book.Unread(),"all outcomes");
+        Check(book.Valid && book.Collected()==37 && !book.Unread(),"all outcomes");
         Check(book.echoCounts.Skip(1).All(n=>n>0),"all letters");
+        for(int i=1;i<=14;i++) if(i!=13) Check(book.pages.Exists(e=>e.page.echo==i),"lost letter "+i);
+        Check(book.memorialRun>0 && book.Latest(91)!=null,"missing memorial");
+        Check(ChronicleText.Names.Length==15 && ChronicleText.Lives.Length==15 &&
+              ChronicleText.Home.Length==15 && ChronicleText.Home.All(ch=>book.Collected(ch)>0),"people");
         var shop=File.ReadLines("Tests/Yiling.txt").First(l=>l.StartsWith("ShopExit ")).Split(' ')[1];
         Check(RunAction.TryRead(shop,out _,out _,out _,out _,out var yiling),"shop fixture");
         migrated.tracked=51;
@@ -64,6 +73,12 @@ static class ChronicleChecks
         for(int j=0;j<10;j++) migrated.Observe(yiling,migrated.Begin());
         Check(migrated.Stat(51).total==11 && migrated.First(51).run==1 && migrated.Latest(51).run==11 &&
             migrated.pages.Count==3 && migrated.Best(51)==migrated.First(51),"first/latest/best");
+        // Force eviction even when the fixture transcripts are short.
+        foreach(var e in book.pages) e.replay=new string('X',RunAction.MaxCodeLength);
+        book.Observe(yiling,book.Begin());
+        Check(book.Valid && book.Collected()==37 && book.pages.Exists(e=>e.replay==null) &&
+            book.pages.Sum(e=>e.replay?.Length??0)<=160*1024 && !string.IsNullOrEmpty(book.Latest(51).replay),
+            "eviction should preserve the collection and the latest replay");
         Console.WriteLine("PASS Chronicle");
     }
 }

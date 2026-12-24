@@ -13,15 +13,17 @@ namespace Shachang
         static int PassResult(Battle fight) => fight.GuardingPass?0:fight.Withdrew?2:1;
         string PassTitle => game.State==Phase.Held ? PassTitles[PassResult(game)] : "潼关失守";
         string PassEnding => game.State!=Phase.Held ? "关上又擂了一遍鼓。关外无人应声。" :
-            game.Withdrew ? "最后一骑过桥，老军侯才把木板抽走。\n保留军功、牌库与物品，本战无选牌。" :
+            game.Withdrew ? "最后一骑过桥，老军侯才把木板抽走。\n保留军功、牌库与物品，本场战斗无选牌。" :
             game.GuardingPass ? "贼营拔栅东去。长安城里照常打了五更。" :
-            "河北捷报送到时，哥舒翰正在帐前数归来的旗。";
+            "哥舒翰「听，长安又打更了。」";
 
         void PassReport(float y,float h,string line)
         {
             string copy=passHistory ? "唐军在灵宝遇伏，败退时受阻于三堑。\n据《资治通鉴》，入关者仅八千余人。" : line;
             if(!passHistory && campaign.CardRewards.Count>0)
-                copy+=game.Sortie && !campaign.Complete ? "\n获得哥舒军刀，首次破敌前排得粮草和防御。" : campaign.Reward>0?"\n斩将 · 军功 +50":"";
+                copy+=game.Sortie && !campaign.Complete && campaign.Owns(Treasure.GeshuSaber) ? "\n获得哥舒军刀，首次破敌前排得粮草和防御。" : campaign.Reward>0?"\n斩将 · 军功 +50":"";
+            if(!passHistory && campaign.CardRewards.Count>0 && game.Sortie && !campaign.Complete)
+                HoldItem(new Rect(Left,y,Span-84,h),new Offer(Treasure.GeshuSaber,0));
             Text(Left,y,Span-84,h,copy,22,Paper,true);
             if(Button(Left+Span-80,y+(h-56)/2,80,56,passHistory?"战报":"史实",false,!Replaying))
                 passHistory=!passHistory;
@@ -54,7 +56,7 @@ namespace Shachang
         }
         void DrawTongguanOrder(float top,float space)
         {
-            Text(20,top+110,680,134,"中使「陕郡贼兵不足四千，速出潼关！」\n哥舒翰「若当真兵少，岂肯教咱们看见？」\n老军侯「小将军，关外的桥板……还收么？」",26,Paper,true);
+            Text(20,top+110,680,134,"中使「陕郡贼兵不足四千，速出潼关！」\n哥舒翰「若当真兵少，岂肯教咱们看见？」\n老军侯「{玩家}，关外的桥板……还收么？」",26,Paper,true);
             float y=top+266;
             if(Button(48,y,624,86,"请留关坚守",true,!Replaying)) campaign.Decide(1);
             Text(16,y+88,688,62,"三险占满召唤栏，各挡一击。坚守六轮或击败敌将。",24,Paper,true);
@@ -93,6 +95,9 @@ namespace Shachang
                 case Card.RegimentalRest: return game.CavalryDefense(game.CavalryCount);
                 case Card.LoneGuard: return game.CavalryDefense(game.Lone ? 5 : 2);
                 case Card.RangeGuard: return game.RangeGuardValue;
+                case Card.CoverShot: return game.CoverShotGuard;
+                case Card.AwaitOpening: return game.PowerGuard;
+                case Card.DesperateCounter: return game.DesperateGuard;
                 case Card.CavalryCover: return game.CoverGuard;
                 case Card.ReinIn: return game.ReinGuard;
                 case Card.ReformRanks: return game.ReformGuard;

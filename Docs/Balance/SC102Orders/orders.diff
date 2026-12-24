@@ -1,0 +1,92 @@
+--- a/Balance.cs
++++ b/Balance.cs
+@@ -212,11 +212,19 @@
+         if(room==Room.Elite) return c.Seed%3==2 && c.Health*4>=c.HealthLimit*3?8:1;
+         return 5;
+     }
++    static bool reserve;
++    static int order, funds;
++    static string atDecision;
+     static void Travel(Campaign c)
+     {
+         if(c.AwaitingDecision) {
+             int d=c.Mobei || c.Bitiguan?3:c.Council || c.Decision==XiangfanEvent.Garrison?2:
+                 c.Jieting || c.Changping || c.NorthernExpedition || c.Wujiang?1+c.Seed%2:1;
++            if(c.Act==1 && (c.Changping || c.Yian)) {
++                atDecision=c.ReplayCode;
++                funds=c.Merit;
++                d=order;
++            }
+             Require(c.Decide(d),"decision");
+         }
+         for(int n=0;c.AwaitingVisit;n++) {
+@@ -242,6 +250,7 @@
+             foreach(int i in Enumerable.Range(0,c.Stock.Count).OrderByDescending(j=>c.Stock[j].Equipment.HasValue?11:
+                 c.Stock[j].Tactic.HasValue?Draft(c.Stock[j].Tactic.Value,c):0)) {
+                 var o=c.Stock[i];
++                if(reserve && c.Yian && c.Act==1 && c.Merit-o.Price<Campaign.UniteCost) continue;
+                 if(o.Tactic==SwordTraining && c.Deck.Contains(SwordTraining)) continue;
+                 if(o.Equipment.HasValue || o.Consumable==Kit.Medicine ||
+                     (o.Tactic.HasValue && Draft(o.Tactic.Value,c)>=8 && Battle.RankOf(o.Tactic.Value)!=CardRank.Tian)) c.Buy(i);
+@@ -296,6 +305,8 @@
+         StreamWriter samples,int[] counts,int quota,StreamWriter bridges)
+     {
+         var c=new Campaign(seed,Version,0,role);
++        bool yian=c.Yian, rescued=false;
++        atDecision=null;
+         var played=new HashSet<Card>();
+         string policy=careful?"guard":"rush",prefix=null, sample=null;
+         int col=-1, bucket=-1, windGains=0;
+@@ -320,6 +331,7 @@
+                     bucket=group;
+                 }
+                 string outcome=Fight(g,careful,played,out int gains);
++                if(yian && c.Act==1 && c.Current==Room.Boss && outcome=="Held") rescued=g.HuanSurvived;
+                 windGains+=gains;
+                 fights.WriteLine(Row(policy,seed,c.Act,c.ActName,c.Row,c.Current,enemy,name,formation,hp,
+                     g.Health,g.HealthLimit,g.Round,deck,outcome,g.Withdrew?1:0));
+@@ -333,6 +345,8 @@
+         var copy=Replay(c.ReplayCode);
+         Require(c.ClearedActs==copy.ClearedActs && c.Health==copy.Health && c.Fight?.State==copy.Fight?.State &&
+             c.Deck.SequenceEqual(copy.Deck) && c.Fight?.Round==copy.Fight?.Round,"run mismatch "+c.ReplayCode);
++        Console.WriteLine(Row(role,seed,policy,yian?"宜安":"长平",atDecision==null?0:order,atDecision==null?0:funds,
++            c.ClearedActs,rescued?1:0,c.BossWins,atDecision,c.ReplayCode,reserve?1:0));
+         if(role==StarterSet.Archer) bridges.WriteLine(Row(policy,seed,played.Contains(StringWind)?1:0,windGains,played.Contains(VolleyPower)?1:0));
+         else if(role==StarterSet.Infantry) bridges.WriteLine(Row(policy,seed,played.Contains(SwordTraining)?1:0,played.Contains(DodgeIntent)?1:0));
+         else if(role==StarterSet.Shield) bridges.WriteLine(Row(policy,seed,played.Contains(BloodRecruit)?1:0,played.Contains(HoldGround)?1:0));
+@@ -390,6 +404,14 @@
+         skipHoldGround=args.Contains("--skip-hold-ground");
+         skipStringWind=args.Contains("--skip-string-wind");
+         skipTraining=args.Contains("--skip-training");
++        if(args[0]=="check-orders") {
++            foreach(string code in File.ReadLines("replays.txt")) {
++                var c=Replay(code);
++                Require(c.AwaitingDecision && (c.Changping || c.Yian),"not an order");
++                Console.WriteLine(Row(c.Seed,c.ActName,c.Merit,c.Equipment.Count,c.Deck.Count,c.Health));
++            }
++            return;
++        }
+         if(args[0]=="opening") { BalanceOpening.Check(int.Parse(args[1])); return; }
+         if(args[0]=="audit") { Audit(); return; }
+         var role=(StarterSet)Enum.Parse(typeof(StarterSet),args[1]);
+@@ -412,7 +434,19 @@
+             fights.WriteLine("policy\tseed\tact\tchapter\trow\troom\tenemy\tname\tformation\tstart\tend\tlimit\trounds\tdeck\tresult\twithdraw");
+             int[] counts=new int[3];
+             for(int i=0;i<n;i++) foreach(bool careful in new[]{true,false})
+-                Run(role,i,careful,runs,fights,samples,counts,quota,bridges);
++            {
++                var start=new Campaign(i,Version,0,role);
++                if(!start.Yian && !start.Changping) continue;
++                Require(Version=="SC102","expected SC102");
++                for(int mode=0;mode<=(start.Yian?1:0);mode++) {
++                    reserve=mode==1;
++                    foreach(int d in (start.Yian?new[]{1,3,2}:new[]{1,2})) {
++                        order=d;
++                        Run(role,i,careful,runs,fights,samples,counts,quota,bridges);
++                        if(atDecision==null || (d==3 && funds<Campaign.UniteCost)) break;
++                    }
++                }
++            }
+             Console.Error.WriteLine(role+" pairs by room "+string.Join(",",counts));
+         }
+     }

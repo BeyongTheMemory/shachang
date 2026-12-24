@@ -76,9 +76,9 @@ namespace Shachang
         internal bool Preparing { get; private set; }
         internal bool Rumor { get; private set; }
         internal bool Stationary => Summoning || Buffing || Preparing || Rumor;
-        internal int VisibleBandits => troops.FindAll(f=>battle.Bandits && f.Frame.Sheet==TroopMesh.Sheet.QOutlaws && f.Scale>0).Count;
+        internal int VisibleBandits => troops.FindAll(f=>battle.Bandits && (f.Frame.Sheet==TroopMesh.Sheet.QOutlaws || f.Frame.Sheet==TroopMesh.Sheet.EnemyHits) && f.Scale>0).Count;
         internal bool Summoning { get; private set; }
-        internal int VisibleWolves => troops.FindAll(f=>battle.WolfPack && f.Frame.Sheet==TroopMesh.Sheet.QWild && f.Scale>0).Count;
+        internal int VisibleWolves => troops.FindAll(f=>battle.WolfPack && (f.Frame.Sheet==TroopMesh.Sheet.QWild || f.Frame.Sheet==TroopMesh.Sheet.EnemyHits) && f.Scale>0).Count;
         bool BossCharging => Moving && !Stationary && Attacker==Slot.Boss;
         bool Swinging => HasLianPo && BossCharging;
         internal float ChargeLane { get; private set; }
@@ -172,14 +172,14 @@ namespace Shachang
             int shown=0;
             foreach(var f in troops) {
                 if(!f.Red || f.Scale<=0) continue;
-                if(!sprites.HasChapterFrame(f.Unit,f.Frame)) return false;
+                if(!sprites.HasChapterFrame(battle,f.Unit,f.Frame)) return false;
                 shown|=1<<(int)f.Unit;
             }
             foreach(var enemy in battle.Enemies)
                 if(enemy.Alive && (shown & (1<<(int)enemy.Slot))==0) return false;
             return shown!=0;
         }
-        internal int VisibleTowerGuards => troops.FindAll(f=>f.Red && f.Rank!=Rank.General && f.Frame.Sheet==TroopMesh.Sheet.Chibi && f.Scale>0).Count;
+        internal int VisibleTowerGuards => troops.FindAll(f=>f.Red && f.Rank!=Rank.General && (f.Frame.Sheet==TroopMesh.Sheet.Chibi || f.Frame.Sheet==TroopMesh.Sheet.EnemyHits) && f.Scale>0).Count;
         internal float UnitScale => Mathf.Clamp(.85f+Extra*(Extra<0?.00135f:.00087f),.73f,1.06f);
 
         enum Rank { Center, Wing, General, Cavalry }
@@ -262,8 +262,11 @@ namespace Shachang
                     if(!HumanEnemy(f.Unit)) continue;
                     if(f.Rank==Rank.General && HasLianPo) continue; // chair and weapon share one scale
                     if(ShowingDefeat(f.Unit)) {
-                        // Preserve the last standing scale and the pose's retreat fade.
-                        f.Scale*=EnemyHeight(f.Unit)/(UnitScale*Mathf.Max(f.StandingHeight,-f.Frame.Top));
+                        // The hit cell has its own boot pivot. For prone cells
+                        // preserve the last standing scale and the retreat fade.
+                        float reference=f.Frame.Sheet==TroopMesh.Sheet.EnemyHits ? -f.Frame.Top :
+                            Mathf.Max(f.StandingHeight,-f.Frame.Top);
+                        f.Scale*=EnemyHeight(f.Unit)/(UnitScale*reference);
                         continue;
                     }
                     f.StandingHeight=-f.Frame.Top;
@@ -316,6 +319,93 @@ namespace Shachang
         bool holdLine;
         const float FallDuration=1.02f;
         readonly float[] fallStart=new float[4];
+        // Reactions belong to the recipient, not to the attacker's blade clock.
+        // A combo may switch targets while the previous soldier is still recovering.
+        struct Reaction
+        {
+            public float Age, Strength, Side;
+            public float Duration => Strength<1 ? .16f : Strength>1 ? .32f : .23f;
+        }
+        readonly Reaction[] reactions=new Reaction[4];
+
+        internal void LandHit(Enemy enemy,int damage,int blocked)
+        {
+            if(damage<=0 && blocked<=0) return;
+            int id=(int)enemy.Slot;
+            bool broken=blocked>0 && enemy.Guard==0;
+            bool heavy=broken || damage>=3*battle.Scale ||
+                damage>0 && Moving && !EnemyTurn && (Battle.IsCharge(attack) || ChargedShot);
+            float strength=heavy ? 1.55f : damage>0 ? 1f : .48f;
+            ref var hit=ref reactions[id];
+            // Keep the strongest of several procs resolved at the same contact.
+            if(hit.Age==0 && hit.Strength>=strength) return;
+            float side=enemy.Slot==Slot.Left ? -1 : enemy.Slot==Slot.Right ? 1 : ReverseBlade ? -1 : 1;
+            hit=new Reaction { Strength=strength, Side=side };
+        }
+
+        internal void DeferHit(Slot slot) => reactions[(int)slot]=default;
+
+        internal float ReactionStrength(Slot slot)
+        {
+            var hit=reactions[(int)slot];
+            return hit.Age<0 || hit.Age>=hit.Duration ? 0 : hit.Strength;
+        }
+
+        // Special ally cut-ins freeze the march and volley clocks, not the victim.
+        internal void StepReactions(float dt,bool redraw=true)
+        {
+            for(int i=0;i<reactions.Length;i++) reactions[i].Age+=dt;
+            if(redraw) Pose();
+        }
+
+        internal bool InHitPose(Slot slot) => ReactionStrength(slot)>0;
+
+        internal bool ShowsHitFrame(Slot slot) => troops.Exists(f=>f.Red && f.Unit==slot &&
+            f.Scale>0 && sprites.HasHitFrame(battle,slot,f.Frame));
+
+        // Hand off to the first prone/retreat cell of the existing defeat sequence.
+        // Units without a prone drawing keep the hit cell until they fade out.
+        float HitBeforeDefeat(Slot slot)
+        {
+            if(battle.Bitiguan || battle.ZhaoTroops && battle.Special==Encounter.None ||
+                slot==Slot.Boss && (battle.Tumu || battle.Tongguan)) return FallDuration;
+            if(GunFormation || battle.ZhaoTroops) return .12f;
+            if(battle.ScriptedEncounter || battle.Wujiang || HasLianPo && slot==Slot.Boss) return .14f;
+            if(battle.Rebels) return .15f;
+            if(battle.WolfPack) return .18f;
+            if(battle.Boss.IsTiger) return .17f;
+            if(battle.Boss.IsBear || battle.Routed) return .21f;
+            if(battle.Marauders) return .19f;
+            return SingleUnits ? .13f : .26f;
+        }
+
+        void React(Fighter f)
+        {
+            if(battle==null) return;
+            int id=(int)f.Unit;
+            var hit=reactions[id];
+            if(hit.Strength==0 || battle.Enemies[id].Escaped) return;
+            float lag=f.Rank==Rank.General || SingleUnits || GunFormation || battle.ZhaoTroops ? 0 : f.Delay;
+            float age=hit.Age-lag, fall=clock-fallStart[id];
+            float cut=fall>=0 ? HitBeforeDefeat(f.Unit) : hit.Duration;
+            if(age<0 || (fall>=0 ? fall-lag : age)>=cut) return;
+
+            f.Frame=sprites.Recoil(battle,f.Unit,hit.Strength>1 && age>=.13f);
+            f.FlipPose=false;
+            f.Flash=Mathf.Max(f.Flash,.68f*Mathf.Clamp01(1-age/.10f)*Mathf.Min(1,hit.Strength));
+            if(HasLianPo && f.Unit==Slot.Boss || battle.Enemies[id].IsBarricade ||
+                ShieldPush>0 && f.Unit==Attacker) return;
+            // Move the whole figure, including its shadow. The drawing keeps its aspect ratio.
+            float duration=Mathf.Min(hit.Duration,cut);
+            float t=age/duration;
+            float push=hit.Strength*Mathf.SmoothStep(.2f,1,t/.25f)*(1-Mathf.SmoothStep(0,1,(t-.3f)/.7f));
+            float back=Mathf.Min(12*UnitScale*push,Mathf.Max(0,f.Feet.y-GroundStart));
+            var shift=new Vector2(hit.Side*push*5*UnitScale,-back);
+            f.Feet+=shift;
+            if(SingleUnits || battle.ZhaoTroops && f.File==1 || GunFormation && f.File==0)
+                enemyPositions[id]+=shift;
+        }
+
         public bool Falling {
             get {
                 foreach(float start in fallStart)
@@ -391,6 +481,7 @@ namespace Shachang
 
         void OnDestroy()
         {
+            if(battle!=null) battle.HitLanded-=LandHit;
             if(eye) ReleaseImage();
             sprites?.Release();
         }
@@ -412,7 +503,10 @@ namespace Shachang
 
         public void ResetFormation(Battle game)
         {
+            if(battle!=null) battle.HitLanded-=LandHit;
             battle=game;
+            battle.HitLanded+=LandHit;
+            System.Array.Clear(reactions,0,reactions.Length);
             sprites.SetBattleSheets(game);
             HasLianPo=game.Boss.Name=="廉颇";
             FitSquads();
@@ -522,6 +616,7 @@ namespace Shachang
 
         internal void ScheduleSwordHit(Slot slot,float delay)
         {
+            reactions[(int)slot].Age=-delay;
             if(!battle.Enemies[(int)slot].Alive) fallStart[(int)slot]=clock+delay;
         }
 
@@ -535,11 +630,22 @@ namespace Shachang
         public int Step(float dt)
         {
             clock+=dt;
+            StepReactions(dt,false);
             if(ShowingStronghold) StrongholdTime+=dt;
             if(ShowingFlood) FloodTime+=dt;
             // Only the part of this frame after the cavalry ride may move the line.
             float formationTime=Mathf.Max(0,dt-riderTime);
+            float beforeContact=RideImpactAge;
             riderTime=Mathf.Max(0,riderTime-dt);
+            if(beforeContact<0 && RideImpactAge>=0) {
+                foreach(var enemy in battle.Enemies) {
+                    int i=(int)enemy.Slot;
+                    var contact=battle.RiderImpacts[i];
+                    if(contact.Hits==0) continue;
+                    LandHit(enemy,contact.Lost,contact.Blocked);
+                    reactions[i].Age=beforeContact+dt;
+                }
+            }
             wingAdvance=Mathf.MoveTowards(wingAdvance,holdLine?1:0,formationTime/FormSeconds);
             brace=Mathf.Max(0,brace-dt);
             retreatTime=Mathf.Max(0,retreatTime-dt);
@@ -611,11 +717,6 @@ namespace Shachang
                     returning=true;
                     if(t>1.12f && t<1.79f) pose=Footstep((1-progress)*distance,f.Beat);
                 }
-            } else if(Moving && !EnemyTurn && AimedAt(f.Unit) && age>=0) {
-                float recoil=Mathf.Sin(Mathf.PI*Mathf.Clamp01(age/.39f));
-                f.Feet.y-=recoil*12;
-                f.Flash=Mathf.Clamp01(1-age/.16f);
-                if(age<.28f) pose=5;
             }
             if(YieldLane(f,out float distanceMoved)) pose=Footstep(distanceMoved,f.Beat);
             if(battle?.Mobei==true) {
@@ -694,8 +795,7 @@ namespace Shachang
                 f.Frame=TroopMesh.OrderAxe(OrderPose);
                 return;
             }
-            bool flinch=Moving && !EnemyTurn && AimedAt(Slot.Boss) && ImpactAge>=0 && ImpactAge<.26f;
-            if(AxePose==0 && !flinch) {
+            if(AxePose==0) {
                 f.Frame=TroopMesh.OrderAxe(0);
                 return;
             }
@@ -914,6 +1014,7 @@ namespace Shachang
         internal void ReinforcementArrived(Slot slot)
         {
             // A vacant position can be reused even after its first occupant fell.
+            DeferHit(slot);
             fallStart[(int)slot]=float.PositiveInfinity;
             Pose();
         }
@@ -944,9 +1045,6 @@ namespace Shachang
                     if(!chief) pose=1+((int)(t*7)%2);
                     f.Feet.y-=Mathf.Abs(Mathf.Sin(t*7*Mathf.PI))*6*UnitScale;
                 }
-            } else if(Moving && !EnemyTurn && AimedAt(f.Unit) && ImpactAge>=0) {
-                f.Feet.y-=12*Mathf.Sin(Mathf.PI*Mathf.Clamp01(ImpactAge/.4f));
-                f.Flash=Mathf.Clamp01(1-ImpactAge/.16f);
             } else if(!chief && YieldLane(f,out float shift)) pose=1+((int)(shift/22)%2);
             // Alternate the lead foot and the chief's saber without changing his lane.
             f.FlipPose=pose==2 || (pose==8 && Moving && MultiStrike && !ReverseBlade);
@@ -956,8 +1054,6 @@ namespace Shachang
         void ThiefPose(Fighter f,bool thief,float age)
         {
             if(age>=FallDuration) { f.Scale=0; return; }
-            bool struck=Moving && !EnemyTurn && AimedAt(f.Unit) && ImpactAge>=0;
-            if(struck) f.Flash=Mathf.Clamp01(1-ImpactAge/.17f);
             if(!thief) {
                 f.Frame=TroopMesh.Thief(age>=0 ? 8 : 7);
                 return;
@@ -969,7 +1065,7 @@ namespace Shachang
                 f.Feet+=new Vector2(440*t,-12*t-6*Mathf.Abs(Mathf.Sin(t*18)));
                 f.Scale*=1-.4f*t;
                 pose=6;
-            } else if(age>=0) pose=5;
+            } else if(age>=0) pose=age<.13f ? 0 : 5;
             else if(Moving && Attacker==Slot.Boss) {
                 AdvanceEnemy(f);
                 // Go around the fixed spikes on the way in and on the way back.
@@ -980,7 +1076,7 @@ namespace Shachang
                     pose=ImpactAge>0 ? 6 : 1+(int)(TimeInAction*8)%2;
                     f.Feet.y-=Mathf.Abs(Mathf.Sin(TimeInAction*8*Mathf.PI))*6*UnitScale;
                 }
-            } else if(struck) f.Feet.y-=12*Mathf.Sin(Mathf.PI*Mathf.Clamp01(ImpactAge/.4f));
+            }
             f.FlipPose=pose==2 || (pose==6 && (int)(clock*7)%2==1);
             f.Frame=TroopMesh.Thief(pose);
         }
@@ -1012,9 +1108,6 @@ namespace Shachang
                     pose=t>Contact ? 6 : 1+(int)(t*8)%2;
                     f.Feet.y-=Mathf.Abs(Mathf.Sin(t*8*Mathf.PI))*5*UnitScale;
                 }
-            } else if(Moving && !EnemyTurn && AimedAt(f.Unit) && ImpactAge>=0) {
-                f.Flash=Mathf.Clamp01(1-ImpactAge/.16f);
-                if(ImpactAge<.34f) pose=7;
             } else if(YieldLane(f,out float shift)) pose=1+(int)(shift/22)%2;
             f.FlipPose=pose==2;
             f.Frame=TroopMesh.Marauder(pose);
@@ -1045,9 +1138,6 @@ namespace Shachang
                         f.Feet.y-=Mathf.Abs(Mathf.Sin(t*8*Mathf.PI))*5*UnitScale;
                     }
                 }
-            } else if(Moving && !EnemyTurn && AimedAt(f.Unit) && ImpactAge>=0) {
-                f.Flash=Mathf.Clamp01(1-ImpactAge/.16f);
-                if(ImpactAge<.34f) pose=7;
             }
             f.Frame=TroopMesh.Routed(pose);
         }
@@ -1095,9 +1185,6 @@ namespace Shachang
                     else if(t<1.84f) pose=(returning?6:4)+(int)(t*8+f.Beat)%2;
                     f.Feet.y-=Mathf.Abs(Mathf.Sin(t*22+f.Beat))*5*progress;
                 }
-            } else if(Moving && !EnemyTurn && AimedAt(f.Unit) && ImpactAge>=0) {
-                f.Feet.y-=12*Mathf.Sin(Mathf.PI*Mathf.Clamp01(ImpactAge/.4f));
-                f.Flash=Mathf.Clamp01(1-ImpactAge/.16f);
             } else if(!Stationary) YieldLane(f,out _);
             if(battle.Special==Encounter.None) f.Frame=TroopMesh.Zhao(pose);
             else {
@@ -1134,9 +1221,6 @@ namespace Shachang
                     pose=6;
                     f.Feet.y-=Mathf.Abs(Mathf.Sin(back*3*Mathf.PI))*8*UnitScale;
                 }
-            } else if(Moving && !EnemyTurn && AimedAt(f.Unit) && ImpactAge>=0) {
-                f.Flash=Mathf.Clamp01(1-ImpactAge/.18f);
-                if(ImpactAge<.32f) pose=7;
             }
             f.Frame=TroopMesh.Tiger(pose);
         }
@@ -1165,9 +1249,6 @@ namespace Shachang
                     pose=t<.63f ? 3 : t<Contact ? 4 : t<1.15f ? 5 : 0;
                     f.Feet.x+=Mathf.Sin(Mathf.PI*swipe)*9;
                 }
-            } else if(Moving && !EnemyTurn && AimedAt(f.Unit) && ImpactAge>=0) {
-                f.Flash=Mathf.Clamp01(1-ImpactAge/.18f);
-                if(ImpactAge<.34f) pose=7;
             }
             f.Frame=TroopMesh.Bear(pose);
         }
@@ -1200,9 +1281,6 @@ namespace Shachang
                     if(AdvanceFraction>.01f && AdvanceFraction<.97f)
                         f.Feet.y-=Mathf.Abs(Mathf.Sin(t*7*Mathf.PI))*5*UnitScale;
                 }
-            } else if(Moving && !EnemyTurn && AimedAt(f.Unit) && ImpactAge>=0) {
-                f.Flash=Mathf.Clamp01(1-ImpactAge/.18f);
-                f.Feet.x+=5*UnitScale*Mathf.Sin(ImpactAge*48)*f.Flash;
             }
             f.Frame=sprites.ChapterFrame(f.Unit,pose);
         }
@@ -1257,10 +1335,6 @@ namespace Shachang
                     if(!king) pose=1+((int)stride%2);
                     f.Feet.y-=Mathf.Abs(Mathf.Sin(stride*Mathf.PI))*6*UnitScale;
                 }
-            } else if(Moving && !EnemyTurn && AimedAt(f.Unit) && ImpactAge>=0) {
-                f.Feet.y-=12*Mathf.Sin(Mathf.PI*Mathf.Clamp01(ImpactAge/.4f));
-                f.Flash=Mathf.Clamp01(1-ImpactAge/.16f);
-                if(!king && ImpactAge<.28f) pose=4;
             } else if(!king && YieldLane(f,out float sidestep)) pose=1+((int)(sidestep/22)%2);
             f.Frame=TroopMesh.Wolf(pose);
             enemyPositions[(int)f.Unit]=f.Feet;
@@ -1337,9 +1411,6 @@ namespace Shachang
                         f.Feet.y-=Mathf.Abs(Mathf.Sin(step))*4*UnitScale;
                     }
                 }
-            } else if(Moving && !EnemyTurn && AimedAt(f.Unit) && ImpactAge>=0) {
-                f.Feet.y-=12*Mathf.Sin(Mathf.PI*Mathf.Clamp01(ImpactAge/.4f));
-                f.Flash=Mathf.Clamp01(1-ImpactAge/.16f);
             } else if(f.Rank!=Rank.General && !EnemyVolley && YieldLane(f,out _)) pose=1;
             if(age<0 && !Moving && battle.Special==Encounter.FordAmbush && f.Unit==Slot.Center && battle.Center.Guard>0)
                 pose=2;
@@ -1376,10 +1447,6 @@ namespace Shachang
                 else AdvanceEnemy(f);
             } else {
                 if(f.Unit==Slot.Center || wing && (BossCharging || feintLane>0)) YieldLane(f,out _);
-                if(Moving && !EnemyTurn && AimedAt(f.Unit) && ImpactAge>=0) {
-                    f.Flash=Mathf.Clamp01(1-ImpactAge/.18f);
-                    f.Feet.y-=9*Mathf.Sin(Mathf.PI*Mathf.Clamp01(ImpactAge/.32f));
-                }
             }
             if(f.File==0) enemyPositions[id]=wing?feet:f.Feet;
         }
@@ -1442,11 +1509,6 @@ namespace Shachang
                             YieldLane(f,out _);
                         } else if(BossCharging && f.Rank==Rank.Wing) {
                             f.Feet.x+=(f.Mirrored?40:-38)*ChargeLane;
-                        } else if(!EnemyTurn && AimedAt(f.Unit) && ImpactAge>=0) {
-                            // The seated pose includes the stool legs. Keep them on the mat.
-                            if(!HasLianPo || f.Unit!=Slot.Boss)
-                                f.Feet.y-=12*Mathf.Sin(Mathf.PI*Mathf.Clamp01(ImpactAge/.4f));
-                            f.Flash=Mathf.Clamp01(1-ImpactAge/.16f);
                         }
                     }
                 }
@@ -1471,7 +1533,7 @@ namespace Shachang
                                     pose=3;
                                     f.FlipPose=(int)(t*8+f.Beat)%2==1;
                                 } else if(t>0 && t<=.68f) pose=(int)(t*8+f.Beat)%2;
-                            } else if(f.Flash>0) pose=4;
+                            }
                             f.Frame=TroopMesh.TigerRider(pose);
                         } else f.Frame=TroopMesh.Flank(FlankPose(f));
                         break;
@@ -1483,18 +1545,7 @@ namespace Shachang
                     f.Flash=Mathf.Max(f.Flash,.75f*ShieldPush);
                 }
             }
-            // Opening volleys have their own clock, independent of March and its attacker.
-            if(Riding && RideImpactAge>=0 && RideImpactAge<.32f) {
-                foreach(var f in troops) {
-                    if(!f.Red || f.Scale<=0 || !battle.Enemies[(int)f.Unit].Alive) continue;
-                    var hit=battle.RiderImpacts[(int)f.Unit];
-                    if(hit.Hits==0) continue;
-                    f.Flash=Mathf.Clamp01(1-RideImpactAge/.18f);
-                    if(HasLianPo && f.Unit==Slot.Boss) continue;
-                    float recoil=hit.Lost>0 ? 14 : 5;
-                    f.Feet.y-=Mathf.Round(recoil*UnitScale*Mathf.Sin(Mathf.PI*RideImpactAge/.32f));
-                }
-            }
+            foreach(var f in troops) if(f.Red && f.Scale>0) React(f);
             SizeFormation();
             // Track the middle soldier of the leading rank, excluding his
             // fixed file offset. This works even while the mesh is depth-sorted.
